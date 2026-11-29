@@ -68,3 +68,54 @@ func TestRemoveDesktopShortcutPreservesForeignLinks(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateAndRemoveInstalledShortcut(t *testing.T) {
+	cleanup, err := initCOM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+
+	root := t.TempDir()
+	desktop := filepath.Join(root, "Desktop")
+	if err := os.MkdirAll(desktop, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	iconDir := filepath.Join(root, "DesktopIcons")
+	exe := filepath.Join(root, "App", "Kinpage.exe")
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(desktop, shortcutName)
+	if err := createInstalledAt(path, iconDir, exe); err != nil {
+		t.Fatalf("createInstalledAt: %v", err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("expected created shortcut: %v", err)
+	}
+
+	// Repeat calls must preserve an existing shortcut without overwriting it.
+	if err := createInstalledAt(path, iconDir, filepath.Join(root, "Other", "Kinpage.exe")); err != nil {
+		t.Fatalf("repeat createInstalledAt: %v", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read existing shortcut: %v", err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("existing desktop shortcut was modified")
+	}
+
+	// Uninstall cleanup must recognize and remove the installer-created shortcut.
+	if err := removeDesktopShortcutAt(path, iconDir, exe); err != nil {
+		t.Fatalf("removeDesktopShortcutAt: %v", err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected installer-created shortcut to be removed, got %v", err)
+	}
+}

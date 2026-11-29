@@ -68,6 +68,39 @@ func Apply(icon resources.AppIcon, create bool) (bool, error) {
 	return applyAt(path, iconDir, target, icon, create)
 }
 
+// CreateInstalled creates the current user's desktop shortcut pointing to exe
+// with the managed classic icon if no Kinpage.lnk already exists on the Desktop.
+// Existing shortcuts (including user-customized icons or other apps) are never overwritten.
+func CreateInstalled(exe string) error {
+	cleanup, err := initCOM()
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	desktop, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, windows.KF_FLAG_DONT_VERIFY)
+	if err != nil {
+		return err
+	}
+	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, windows.KF_FLAG_DEFAULT)
+	if err != nil {
+		return err
+	}
+	return createInstalledAt(filepath.Join(desktop, shortcutName), filepath.Join(local, "Kinpage", "DesktopIcons"), exe)
+}
+
+func createInstalledAt(path, iconDir, exe string) error {
+	if _, err := os.Lstat(path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_, err := applyAt(path, iconDir, shortcutTarget{exe: exe}, resources.ClassicIcon, true)
+	if errors.Is(err, ErrOccupied) {
+		return nil
+	}
+	return err
+}
+
 func initCOM() (func(), error) {
 	runtime.LockOSThread()
 	err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED)
