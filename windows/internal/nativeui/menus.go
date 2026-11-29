@@ -8,7 +8,7 @@ import (
 	"windows/internal/store"
 )
 
-func (a *App) sidebarSiteContextMenu(site store.Site) func(m *ui.Menu) {
+func (a *App) sidebarSiteContextMenu(c *ui.Context, site store.Site) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		if m.Item(a.t("menu.siteNewPost")).Shortcut(ui.Ctrl, ui.KeyN).Chosen() {
 			a.guardUnsaved(func() { a.startNewDraft(site.ID) })
@@ -35,6 +35,14 @@ func (a *App) sidebarSiteContextMenu(site store.Site) func(m *ui.Menu) {
 		if outcome, ok := a.publicationResults[site.ID]; ok && m.Item(a.t("menu.sitePublishResult")).Chosen() {
 			outcome.open = true
 			a.publishModal = outcome
+		}
+		if pubURL := sitePublicURL(a.PublicGateway(), site); pubURL != "" {
+			if m.Item(a.t("menu.siteCopyURL")).Chosen() {
+				a.copyToClipboard(c, pubURL, a.tf("status.copiedValue", a.t("siteSettings.publicAddress")))
+			}
+			if m.Item(a.t("menu.siteOpenURL")).Chosen() {
+				a.openSiteURL(c, pubURL)
+			}
 		}
 		if m.Item(a.t("menu.siteQuickRebuild")).Chosen() {
 			if a.backend != nil {

@@ -394,6 +394,35 @@ func (a *App) viewToolsGeneral(c *ui.Context) {
 		a.viewAppIcons(c)
 	}
 
+	// Public IPFS Gateway selector card (immediate effect).
+	macHighlightCard(c, pal, m.highlightID == "global-gateway", func() {
+		ui.Column(c).Gap(10).AlignSelf(ui.Stretch).Children(func() {
+			ui.Column(c).Gap(2).AlignSelf(ui.Stretch).Children(func() {
+				ui.Text(c, a.t("settings.gatewayTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.prefsInk)
+				ui.Text(c, a.t("settings.gatewayDesc")).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted)
+			})
+			labels := make([]string, len(publicGatewayOptions))
+			curIdx := 0
+			curGW := a.PublicGateway()
+			for i, opt := range publicGatewayOptions {
+				labels[i] = opt.Label
+				if opt.ID == curGW {
+					curIdx = i
+				}
+			}
+			prevIdx := curIdx
+			macSegmented(c, "settings-gateway-seg", &curIdx, labels, pal)
+			if curIdx != prevIdx && curIdx >= 0 && curIdx < len(publicGatewayOptions) {
+				chosen := publicGatewayOptions[curIdx]
+				a.SetPublicGateway(chosen.ID)
+				a.setStatus(a.tf("status.gatewaySwitched", chosen.Label))
+			}
+			if isRateLimitedPublicGateway(a.PublicGateway()) {
+				ui.Text(c, a.t("settings.gatewayRateLimitHint")).Font(macPlanetFont).FontSize(11.5).TextColor(pal.amber)
+			}
+		})
+	})
+
 	a.viewUpdateSettingsCard(c)
 
 	// System behavior card (immediate effect).

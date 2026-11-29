@@ -33,6 +33,12 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			keywords: []string{"desktop icon", "shortcut", "图标", "圖示", "快捷方式", "捷徑"},
 		},
 		{
+			tab: toolsTabGeneral, targetID: "global-gateway",
+			groupKey: "settings.groupGeneral", tabKey: "settings.tabGeneral",
+			titleKey: "settings.gatewayTitle", summaryKey: "settings.gatewayDesc",
+			keywords: []string{"gateway", "ipfs", "ipns", "eth.sucks", "dweb.link", "aleph", "ipfs.io", "网关", "閘道", "公共网关", "地址"},
+		},
+		{
 			tab: toolsTabGeneral, targetID: "global-sleep",
 			groupKey: "settings.groupGeneral", tabKey: "settings.tabGeneral",
 			titleKey: "menu.preventSleep", summaryKey: "settings.search.sleepSummary",
@@ -146,6 +152,12 @@ func siteSettingsSearchItems() []settingsSearchItem {
 			groupKey: "siteSettings.groupSite", tabKey: "siteSettings.navPodcast",
 			titleKey: "siteSettings.navPodcast", summaryKey: "siteSettings.search.podcastSummary",
 			keywords: []string{"podcast", "audio", "rss", "explicit", "播客", "音频"},
+		},
+		{
+			tab: siteSettingsTabPublish, targetID: "site-publish-address",
+			groupKey: "siteSettings.groupPublish", tabKey: "siteSettings.navPublishBehavior",
+			titleKey: "siteSettings.addressTitle", summaryKey: "siteSettings.addressDesc",
+			keywords: []string{"url", "address", "link", "ipns", "cid", "gateway", "eth.sucks", "地址", "链接", "連結", "网址", "網址", "网关", "訪問"},
 		},
 		{
 			tab: siteSettingsTabPublish, targetID: "site-publish-behavior",

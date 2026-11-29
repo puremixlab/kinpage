@@ -454,6 +454,55 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 							})
 
 						case siteSettingsTabPublish:
+							var curSite store.Site
+							for _, s := range a.sites {
+								if s.ID == st.siteID {
+									curSite = s
+									break
+								}
+							}
+							macHighlightCard(c, pal, st.highlightID == "site-publish-address", func() {
+								ui.Column(c).Gap(8).AlignSelf(ui.Stretch).Children(func() {
+									ui.Column(c).Gap(2).AlignSelf(ui.Stretch).Children(func() {
+										ui.Text(c, a.t("siteSettings.addressTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.prefsInk)
+										ui.Text(c, a.tf("siteSettings.addressGatewayNote", publicGatewayLabel(a.PublicGateway()))).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted)
+									})
+									pubURL := sitePublicURL(a.PublicGateway(), curSite)
+									localURL := siteLocalGatewayURL(a.ipfsModal.status.Gateway, curSite)
+									cfURL := ""
+									if outcome, ok := a.publicationResults[st.siteID]; ok {
+										for _, dep := range outcome.result.Deployments {
+											if dep.Error == "" && strings.TrimSpace(dep.URL) != "" {
+												cfURL = strings.TrimSpace(dep.URL)
+												break
+											}
+										}
+									}
+									if pubURL == "" && localURL == "" && cfURL == "" && curSite.IPNS == "" && curSite.LastPublishedCID == "" {
+										ui.Text(c, a.t("siteSettings.addressUnpublished")).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted)
+									} else {
+										if pubURL != "" {
+											a.viewAddressRow(c, "ss-addr-pub", a.t("siteSettings.publicAddress"), pubURL, true, pal)
+										}
+										if localURL != "" {
+											prefsHairlineH(c, pal)
+											a.viewAddressRow(c, "ss-addr-local", a.t("siteSettings.localAddress"), localURL, true, pal)
+										}
+										if cfURL != "" {
+											prefsHairlineH(c, pal)
+											a.viewAddressRow(c, "ss-addr-cf", "Cloudflare Pages", cfURL, true, pal)
+										}
+										if curSite.IPNS != "" {
+											prefsHairlineH(c, pal)
+											a.viewAddressRow(c, "ss-addr-ipns", "IPNS", curSite.IPNS, false, pal)
+										}
+										if curSite.LastPublishedCID != "" {
+											prefsHairlineH(c, pal)
+											a.viewAddressRow(c, "ss-addr-cid", "CID", curSite.LastPublishedCID, false, pal)
+										}
+									}
+								})
+							})
 							macHighlightCard(c, pal, st.highlightID == "site-publish-behavior", func() {
 								ui.Text(c, a.t("siteSettings.publishBehaviorDesc")).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted)
 								ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
@@ -648,24 +697,58 @@ func (a *App) viewPublishModal(c *ui.Context) {
 		if pm.err != "" {
 			ui.Text(c, a.tf("publishModal.failed", pm.err)).Font(macPlanetFont).FontSize(13).TextColor(pal.danger)
 		} else {
-			ui.Column(c).Padding(12).Gap(6).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
+			siteForURL := store.Site{
+				IPNS:             pm.result.IPNS,
+				LastPublishedCID: pm.result.CID,
+			}
+			for _, s := range a.sites {
+				if s.Name == pm.siteName || (pm.result.IPNS != "" && s.IPNS == pm.result.IPNS) {
+					if siteForURL.Domain == "" {
+						siteForURL.Domain = s.Domain
+					}
+					if siteForURL.IPNS == "" {
+						siteForURL.IPNS = s.IPNS
+					}
+					if siteForURL.LastPublishedCID == "" {
+						siteForURL.LastPublishedCID = s.LastPublishedCID
+					}
+					break
+				}
+			}
+			pubURL := sitePublicURL(a.PublicGateway(), siteForURL)
+			localURL := siteLocalGatewayURL(a.ipfsModal.status.Gateway, siteForURL)
+
+			ui.Column(c).Padding(12).Gap(8).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
+				if pubURL != "" {
+					a.viewAddressRow(c, "pm-addr-pub", a.tf("publishModal.publicAddress", publicGatewayLabel(a.PublicGateway())), pubURL, true, pal)
+				}
+				if localURL != "" {
+					prefsHairlineH(c, pal)
+					a.viewAddressRow(c, "pm-addr-local", a.t("siteSettings.localAddress"), localURL, true, pal)
+				}
 				if pm.result.CID != "" {
-					ui.Text(c, "CID: "+pm.result.CID).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
+					if pubURL != "" || localURL != "" {
+						prefsHairlineH(c, pal)
+					}
+					a.viewAddressRow(c, "pm-addr-cid", "CID", pm.result.CID, false, pal)
 				}
 				if pm.result.IPNS != "" {
-					ui.Text(c, "IPNS: "+pm.result.IPNS).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
+					prefsHairlineH(c, pal)
+					a.viewAddressRow(c, "pm-addr-ipns", "IPNS", pm.result.IPNS, false, pal)
 				}
 				ui.Text(c, a.tf("publishModal.revision", pm.result.Revision)).Font(macPlanetFont).FontSize(12).TextColor(pal.muted)
-				for _, target := range pm.result.Deployments {
+				for i, target := range pm.result.Deployments {
 					if target.Error != "" {
 						ui.Text(c, a.tf("publishModal.targetFailed", target.Target, target.Error)).Font(macPlanetFont).FontSize(12).TextColor(pal.amber)
+					} else if target.URL != "" {
+						prefsHairlineH(c, pal)
+						a.viewAddressRow(c, fmt.Sprintf("pm-addr-dep-%d", i), a.tf("publishModal.targetDone", target.Target), target.URL, true, pal)
 					} else {
-						label := a.tf("publishModal.targetDone", target.Target)
-						if target.URL != "" {
-							label += " · " + target.URL
-						}
-						ui.Text(c, label).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
+						ui.Text(c, a.tf("publishModal.targetDone", target.Target)).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
 					}
+				}
+				if isRateLimitedPublicGateway(a.PublicGateway()) {
+					ui.Text(c, a.t("settings.gatewayRateLimitHint")).Font(macPlanetFont).FontSize(11.5).TextColor(pal.amber)
 				}
 				if pm.result.Pending {
 					ui.Text(c, a.t("publishModal.ipnsPending")).Font(macPlanetFont).FontSize(12).TextColor(pal.amber)

@@ -210,6 +210,7 @@ type App struct {
 	// Native platform hooks (TTS, external browser preview, embedded WebView, image loader).
 	speaker          Speaker
 	openExternal     func(string) error
+	copyClipboard    func(string)
 	newWebView       WebViewFactory
 	imgLoader        *imageLoader
 	subShowWebView   bool
@@ -217,6 +218,7 @@ type App struct {
 	subWebViewURL    string
 	pal              macPalette
 	locale           Locale
+	publicGateway    string
 	onLocaleChange   func(Locale)
 	bitmapCache      map[bitmapDataKey]*ui.Bitmap
 	settingsMenuOpen bool

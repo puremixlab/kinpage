@@ -6,6 +6,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Added
 
+- Restored the Public IPFS Gateway selector (`eth.sucks`, `Aleph Cloud`, `dweb.link`, `ipfs.io`, persisted in `nativeui-layout.json` and searchable in Global Settings) and added copyable, browser-openable published site addresses (Public Gateway, Local Gateway, Cloudflare Pages, IPNS, and CID) in Publish Details, Site Settings → Publish Behavior, and the sidebar site context menu.
 - Added a hover-only darkroom cover reveal for Writing Desk article and draft cards using eight embedded paper and bookbinding textures, keeping cards pure Letterpress paper at rest and gently developing a vertical-fade artwork veil on hover in both light and dark modes.
 
 ## [0.1.1] - 2026-11-29

@@ -21,6 +21,7 @@ type badgePos struct {
 
 type layoutPrefs struct {
 	Locale           string              `json:"locale,omitempty"`
+	PublicGateway    string              `json:"publicGateway,omitempty"`
 	AppIcon          resources.AppIcon   `json:"appIcon,omitempty"`
 	SidebarWidth     float32             `json:"sidebarWidth"`
 	PostsPanelWidth  float32             `json:"postsPanelWidth"`
@@ -41,6 +42,7 @@ type layoutPrefs struct {
 
 func layoutPrefsEqual(a, b layoutPrefs) bool {
 	return a.Locale == b.Locale &&
+		a.PublicGateway == b.PublicGateway &&
 		a.AppIcon == b.AppIcon &&
 		a.SidebarWidth == b.SidebarWidth &&
 		a.PostsPanelWidth == b.PostsPanelWidth &&
@@ -81,6 +83,7 @@ func (a *App) EnablePrefsPersistence(path string) {
 		a.locale = NormalizeLocale(p.Locale)
 		a.syncEditorLocale()
 	}
+	a.publicGateway = NormalizePublicGateway(p.PublicGateway)
 	a.appIcon = resources.NormalizeAppIcon(p.AppIcon)
 	if p.SidebarWidth >= 220 && p.SidebarWidth <= 420 {
 		a.sidebarWidth = p.SidebarWidth
@@ -165,6 +168,7 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 	}
 	return layoutPrefs{
 		Locale:           string(a.Locale()),
+		PublicGateway:    a.PublicGateway(),
 		AppIcon:          a.AppIcon(),
 		SidebarWidth:     float32(math.Round(float64(a.sidebarWidth))),
 		PostsPanelWidth:  float32(math.Round(float64(a.postsPanelWidth))),

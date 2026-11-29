@@ -683,7 +683,7 @@ func (a *App) jumpToSearchResult(res store.SearchResult) {
 // and Planet/IPFS/ENS subscriptions (via local Kubo gateway or public gateway).
 func (a *App) subscriptionBaseURL(cur subItemEntry) string {
 	if cid := strings.TrimSpace(cur.item.ContentCID); cid != "" {
-		gw := "https://eth.sucks"
+		gw := a.publicGatewayBaseURL()
 		if a.ipfsModal.status.Running && strings.TrimSpace(a.ipfsModal.status.Gateway) != "" {
 			gw = strings.TrimRight(strings.TrimSpace(a.ipfsModal.status.Gateway), "/")
 		}
