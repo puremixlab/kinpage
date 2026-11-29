@@ -2,6 +2,7 @@ package nativeui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
@@ -160,6 +161,7 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 		leftPad = a.topBarLeftPad(c)
 	}
 
+	stickyTitle, readProgress := a.activeReadingProgress()
 	ui.Row(c).Height(h).Shrink(0).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).
 		Background(pal.canvas).Padding(0, rightPad, 0, leftPad).DragWindow().Children(func() {
 		// Leading group: macOS toolbarPlanetView (always accessible in site/subscription mode).
@@ -233,8 +235,23 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 			}
 		})
 
-		// Flexible draggable middle area with subtle context title (site or subscription name).
+		// Flexible draggable middle area with TTS marquee (while speaking),
+		// sticky article title (when scrolled), or subtle context title.
 		ui.Row(c).Grow(1).MinWidth(12).Height(h).AlignItems(ui.Center).PaddingX(8).DragWindow().Children(func() {
+			if a.speaker != nil && a.speaker.Speaking() {
+				if speakingTitle := a.activeSpeakingTitle(); speakingTitle != "" {
+					a.viewTTSMarqueePill(c, speakingTitle)
+					return
+				}
+			} else if !a.ttsStartedAt.IsZero() {
+				a.ttsStartedAt = time.Time{}
+			}
+			if stickyTitle != "" {
+				ui.Text(c.Key("tb-sticky-title"), stickyTitle).Font(macPlanetFont).FontSize(13).FontWeight(600).
+					TextColor(pal.ink).MaxLines(1).Ellipsis("…").
+					Transition(stickyTitleTransition)
+				return
+			}
 			ctxTitle := ""
 			if a.mode == viewSite {
 				if site := a.currentSite(); site != nil {
@@ -244,7 +261,7 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 				ctxTitle = cur.subTitle
 			}
 			if ctxTitle != "" {
-				ui.Text(c, ctxTitle).Font(macPlanetFont).FontSize(13).FontWeight(500).
+				ui.Text(c.Key("tb-ctx-title"), ctxTitle).Font(macPlanetFont).FontSize(13).FontWeight(500).
 					TextColor(pal.secondary).MaxLines(1).Ellipsis("…")
 			}
 		})
@@ -262,7 +279,121 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 	})
 
 	if showBottomBorder {
-		hairlineH(c, pal)
+		if readProgress > 0 {
+			ui.Box(c).Height(1.5).AlignSelf(ui.Stretch).Background(pal.line).Children(func() {
+				ui.Row(c).Fill().Children(func() {
+					ui.Box(c).Grow(readProgress).Height(1.5).Background(pal.ink.Alpha(0.58))
+					if rem := 1 - readProgress; rem > 0.001 {
+						ui.Box(c).Grow(rem).Height(1.5)
+					}
+				})
+			})
+		} else {
+			hairlineH(c, pal)
+		}
+	}
+}
+
+var stickyTitleTransition = ui.ElementTransition{
+	Duration:     180 * time.Millisecond,
+	ExitDuration: 140 * time.Millisecond,
+	Enter:        &ui.Motion{Opacity: 0, Y: 5},
+	Exit:         &ui.Motion{Opacity: 0, Y: -4},
+}
+
+func (a *App) activeReadingProgress() (stickyTitle string, progress float32) {
+	const stickyThreshold float32 = 72
+	if a.mode == viewSite && !a.editing {
+		art := a.currentArticle()
+		if art == nil {
+			return "", 0
+		}
+		if a.readerScroll.Y > stickyThreshold {
+			stickyTitle = a.fallbackTitle(art.Title)
+		}
+		if a.readerScroll.MaxY > 0 && a.readerScroll.Y > 0 {
+			progress = a.readerScroll.Y / a.readerScroll.MaxY
+		}
+	} else if (a.mode == viewToday || a.mode == viewUnread || a.mode == viewStarred || a.mode == viewSubscription) && !a.subShowWebView {
+		cur, ok := a.currentSubItem()
+		if !ok {
+			return "", 0
+		}
+		if a.subReaderScroll.Y > stickyThreshold {
+			stickyTitle = a.fallbackTitle(cur.item.Title)
+		}
+		if a.subReaderScroll.MaxY > 0 && a.subReaderScroll.Y > 0 {
+			progress = a.subReaderScroll.Y / a.subReaderScroll.MaxY
+		}
+	}
+	if progress < 0 {
+		progress = 0
+	} else if progress > 1 {
+		progress = 1
+	}
+	return stickyTitle, progress
+}
+
+func (a *App) activeSpeakingTitle() string {
+	if a.mode == viewSite && !a.editing {
+		if art := a.currentArticle(); art != nil {
+			return a.fallbackTitle(art.Title)
+		}
+	}
+	if cur, ok := a.currentSubItem(); ok {
+		return a.fallbackTitle(cur.item.Title)
+	}
+	return ""
+}
+
+// viewTTSMarqueePill renders a compact, restrained speaking indicator whose
+// title gently scrolls horizontally when it exceeds the pill viewport.
+func (a *App) viewTTSMarqueePill(c *ui.Context, title string) {
+	pal := a.pal
+	if a.ttsStartedAt.IsZero() {
+		a.ttsStartedAt = time.Now()
+	}
+	const (
+		viewportW = float32(180)
+		speedPx   = float32(28) // gentle 28 DIP/sec
+		gapW      = float32(42)
+	)
+	textW, _ := c.MeasureText(0, ui.Span{Text: title, Font: macPlanetFont, Size: 12, Weight: 500})
+	offsetX := float32(0)
+	if textW > viewportW {
+		elapsed := float32(time.Since(a.ttsStartedAt).Seconds())
+		cycle := textW + gapW
+		pos := elapsed * speedPx
+		for pos >= cycle {
+			pos -= cycle
+		}
+		offsetX = -pos
+		c.Services().Invalidate()
+	}
+
+	pill := ui.ButtonBase(c.Key("tb-tts-marquee")).Label(a.t("toolbar.stopSpeak")).
+		Height(24).Padding(0, 10, 0, 8).Radius(12).
+		Background(pal.pillBg).Border(0.5, pal.prefsCardBorder).
+		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(a.t("toolbar.stopSpeak")).
+		Transition(rowHoverTransition)
+	if pill.Hovered() {
+		pill.Background(pal.hover)
+	}
+	pill.Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Icon(c, lucide.Volume2()).Size(12.5, 12.5).TextColor(pal.ink).Shrink(0)
+			ui.Box(c).Width(min(textW+4, viewportW)).Height(16).Clip().Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(gapW).Translate(offsetX, 0).Children(func() {
+					ui.Text(c, title).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.ink).NoWrap()
+					if textW > viewportW {
+						ui.Text(c, title).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.ink).NoWrap()
+					}
+				})
+			})
+		})
+	})
+	if pill.Clicked() {
+		a.toggleSpeak("", "")
 	}
 }
 

@@ -3,6 +3,7 @@ package nativeui
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
@@ -558,6 +559,11 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 			})
 
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
+				if macSecondaryButton(c, "badge-wall-year-review", a.t("yearReview.openBtn"), pal) {
+					a.badgeWallOpen = false
+					a.yearReviewScroll = ui.ScrollState{}
+					a.yearReviewOpen = true
+				}
 				toggleLabel := a.t("dashboard.badge.hideOnDesk")
 				if a.badgesHidden {
 					toggleLabel = a.t("dashboard.badge.showOnDesk")
@@ -569,6 +575,58 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 					if macSecondaryButton(c, "badge-wall-reset", a.t("dashboard.badge.resetLayout"), pal) {
 						a.resetBadgePositions()
 					}
+				}
+			})
+		})
+
+		// Horizontal 5-tier 3D Trophy Shelf (ScrollHorizontal).
+		tiers := []struct {
+			key      string
+			titleKey string
+		}{
+			{"bronze", "dashboard.badge.trophy.bronze"},
+			{"silver", "dashboard.badge.trophy.silver"},
+			{"gold", "dashboard.badge.trophy.gold"},
+			{"platinum", "dashboard.badge.trophy.platinum"},
+			{"orbit", "dashboard.badge.trophy.orbit"},
+		}
+		curTierIdx := 0
+		for i, tr := range tiers {
+			if tr.key == trophyTier {
+				curTierIdx = i
+				break
+			}
+		}
+		ui.ScrollHorizontal(c.Key("badge-wall-trophy-shelf")).Height(66).AlignSelf(ui.Stretch).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(2, 2, 2, 2).Children(func() {
+				for i, tr := range tiers {
+					reached := hasAnyBadge && i <= curTierIdx
+					isCur := hasAnyBadge && i == curTierIdx
+					border := pal.prefsCardBorder
+					bg := pal.prefsCard.Alpha(0.70)
+					if isCur {
+						border = pal.prefsInk.Alpha(0.32)
+						bg = pal.prefsCard
+					}
+					ui.Row(c.Key("trophy-shelf-"+tr.key)).Height(56).Padding(6, 10, 6, 8).Gap(8).Radius(10).
+						AlignItems(ui.Center).Shrink(0).Background(bg).Border(0.5, border).Children(func() {
+						if bmp := trophyBitmapFor(tr.key); bmp != nil {
+							img := ui.Image(c, bmp).Size(36, 36)
+							if !reached {
+								img.Grayscale().Opacity(0.32)
+							}
+						}
+						ui.Column(c).Gap(1).Children(func() {
+							fg := pal.prefsMuted
+							if reached {
+								fg = pal.prefsInk
+							}
+							ui.Text(c, a.t(tr.titleKey)).Font(macPlanetFont).FontSize(11.5).FontWeight(600).TextColor(fg).NoWrap()
+							if isCur {
+								ui.Text(c, a.t("dashboard.badge.currentTier")).Font(macPlanetFont).FontSize(10).TextColor(pal.prefsSecondary).NoWrap()
+							}
+						})
+					})
 				}
 			})
 		})
@@ -604,7 +662,14 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 							Grow(1).MinWidth(0).Height(178).Radius(14).Clip().
 							Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
 							Shadow(0, 3, 10, 0, pal.prefsCardShadow).
-							Tooltip(a.badgeWallTooltip(b))
+							Tooltip(a.badgeWallTooltip(b)).
+							Transition(ui.ElementTransition{
+								Animation: &ui.Animation{
+									Duration: 220 * time.Millisecond,
+									Delay:    time.Duration(idx) * 45 * time.Millisecond,
+								},
+								Enter: &ui.Motion{Opacity: 0, Y: 8},
+							})
 
 						hovered := card.Hovered()
 						if hovered {
