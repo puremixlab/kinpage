@@ -188,4 +188,21 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	app.mode = viewOverview
 	tt.Frame()
 	savePNG(t, outDir, "12-dashboard-dark.png", tt)
+
+	// Writing Desk darkroom cover hover snapshots (light & dark).
+	if rect, ok := tt.Find("一封写给秋天的信"); ok {
+		tt.SetDark(false)
+		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.Frame()
+		tt.Advance(320 * time.Millisecond)
+		tt.Frame()
+		savePNG(t, outDir, "16-dashboard-hover-light.png", tt)
+
+		tt.SetDark(true)
+		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.Frame()
+		tt.Advance(320 * time.Millisecond)
+		tt.Frame()
+		savePNG(t, outDir, "17-dashboard-hover-dark.png", tt)
+	}
 }

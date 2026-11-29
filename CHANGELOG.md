@@ -4,6 +4,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+### Added
+
+- Added a hover-only darkroom cover reveal for Writing Desk article and draft cards using eight embedded paper and bookbinding textures, keeping cards pure Letterpress paper at rest and gently developing a vertical-fade artwork veil on hover in both light and dark modes.
+
 ## [0.1.1] - 2026-11-29
 
 ### Added
