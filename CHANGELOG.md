@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-29
+
 ### Added
 
 - Added quick toolbar actions on the article reader page to open the current article's remote (public gateway / custom domain) and local (Kubo gateway) URLs directly in the browser.
