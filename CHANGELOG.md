@@ -4,6 +4,11 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+### Fixed
+
+- Create a Desktop shortcut (`Kinpage.lnk`) during standalone NSIS installation via `installer-guard` without overwriting existing shortcuts, matching the existing uninstaller cleanup.
+- Bind the bundled `ipfs.exe` daemon to a Windows `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` job object and shut down the node before quitting from the taskbar tray so no orphaned `ipfs.exe` process remains after exiting Kinpage.
+
 ## [0.1.3] - 2026-11-29
 
 ### Added
