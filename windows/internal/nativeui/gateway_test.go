@@ -133,3 +133,61 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 		t.Fatalf("expected site settings search for 地址 to match site-publish-address")
 	}
 }
+
+func TestArticleToolbarOpenRemoteAndLocal(t *testing.T) {
+	site := store.Site{
+		ID:               "s1",
+		Name:             "山野通信",
+		IPNS:             "k51qzi5uqu5dg8w1234567890abcdef",
+		LastPublishedCID: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+	}
+	artWithSlug := store.Article{ID: "art-1", SiteID: "s1", Title: "秋日笔记", Slug: "autumn-note", Content: "正文"}
+	artNoSlug := store.Article{ID: "art-2", SiteID: "s1", Title: "无别名文章", Content: "正文"}
+
+	if got := articlePublicURL(GatewayEthSucks, site, artWithSlug); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/autumn-note/" {
+		t.Fatalf("articlePublicURL(slug) = %q", got)
+	}
+	if got := articlePublicURL(GatewayAleph, site, artNoSlug); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/art-2/" {
+		t.Fatalf("articlePublicURL(id) = %q", got)
+	}
+	if got := articleLocalGatewayURL("http://127.0.0.1:8080", site, artWithSlug); got != "http://127.0.0.1:8080/ipns/k51qzi5uqu5dg8w1234567890abcdef/autumn-note/" {
+		t.Fatalf("articleLocalGatewayURL(slug) = %q", got)
+	}
+
+	backend := &fakeBackend{
+		sites:    []store.Site{site},
+		articles: []store.Article{artWithSlug},
+	}
+	app := New(backend)
+	app.ipfsModal.status.Gateway = "http://127.0.0.1:8080"
+	app.openArticleForRead("s1", "art-1")
+
+	var opened []string
+	app.openExternal = func(u string) error {
+		opened = append(opened, u)
+		return nil
+	}
+
+	tt := ui.NewTester(app.View, 1280, 820)
+	tt.Frame()
+
+	if err := tt.Click(app.t("toolbar.openRemote")); err != nil {
+		t.Fatalf("click remote open toolbar button %q: %v", app.t("toolbar.openRemote"), err)
+	}
+	tt.Frame()
+
+	if err := tt.Click(app.t("toolbar.openLocal")); err != nil {
+		t.Fatalf("click local open toolbar button %q: %v", app.t("toolbar.openLocal"), err)
+	}
+	tt.Frame()
+
+	if len(opened) != 2 {
+		t.Fatalf("expected 2 opened URLs (remote + local), got %v", opened)
+	}
+	if opened[0] != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/autumn-note/" {
+		t.Fatalf("remote opened = %q", opened[0])
+	}
+	if opened[1] != "http://127.0.0.1:8080/ipns/k51qzi5uqu5dg8w1234567890abcdef/autumn-note/" {
+		t.Fatalf("local opened = %q", opened[1])
+	}
+}

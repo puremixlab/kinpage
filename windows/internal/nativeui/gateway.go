@@ -170,6 +170,54 @@ func siteLocalGatewayURL(localGateway string, site store.Site) string {
 	return ""
 }
 
+func articlePathSegment(art store.Article) string {
+	if slug := strings.Trim(strings.TrimSpace(art.Slug), "/"); slug != "" {
+		return url.PathEscape(slug)
+	}
+	if id := strings.Trim(strings.TrimSpace(art.ID), "/"); id != "" {
+		return url.PathEscape(id)
+	}
+	return ""
+}
+
+// articlePublicURL returns the full public HTTP(S) URL for a published article
+// using the selected public gateway (or custom domain).
+func articlePublicURL(gw string, site store.Site, art store.Article) string {
+	base := sitePublicURL(gw, site)
+	if base == "" {
+		return ""
+	}
+	if seg := articlePathSegment(art); seg != "" {
+		return base + seg + "/"
+	}
+	return base
+}
+
+// articleLocalGatewayURL returns the local Kubo gateway URL for a published article.
+func articleLocalGatewayURL(localGateway string, site store.Site, art store.Article) string {
+	base := siteLocalGatewayURL(localGateway, site)
+	if base == "" {
+		return ""
+	}
+	if seg := articlePathSegment(art); seg != "" {
+		return base + seg + "/"
+	}
+	return base
+}
+
+func (a *App) resolvedLocalGateway() string {
+	if gw := strings.TrimSpace(a.ipfsModal.status.Gateway); gw != "" {
+		return gw
+	}
+	if a.backend != nil {
+		if st, err := a.backend.IPFSStatus(); err == nil {
+			a.ipfsModal.status = st
+			return strings.TrimSpace(st.Gateway)
+		}
+	}
+	return ""
+}
+
 func (a *App) PublicGateway() string {
 	return NormalizePublicGateway(a.publicGateway)
 }
