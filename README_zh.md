@@ -110,7 +110,7 @@
 
 | 版本 | 适用平台 | 运行环境 | 校验与说明 |
 | --- | --- | --- | --- |
-| **[邻页 · Kinpage v0.1.0](https://github.com/puremixlab/kinpage/releases/tag/v0.1.0)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release 页面](https://github.com/puremixlab/kinpage/releases)（支持 Microsoft Store MSIX / 独立 NSIS 安装包、SHA-256 与源码归档） |
+| **[邻页 · Kinpage v0.1.1](https://github.com/puremixlab/kinpage/releases/tag/v0.1.1)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release 页面](https://github.com/puremixlab/kinpage/releases)（支持 Microsoft Store MSIX / 独立 NSIS 安装包、SHA-256 与源码归档） |
 
 可从 Release 页面下载 Windows x64 安装包。商店构建和侧载要求见 [MSIX 打包文档](windows/docs/msix-packaging.md)。
 
