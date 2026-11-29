@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-11-29
+
 ### Fixed
 
 - Create a Desktop shortcut (`Kinpage.lnk`) during standalone NSIS installation via `installer-guard` without overwriting existing shortcuts, matching the existing uninstaller cleanup.
