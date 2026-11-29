@@ -78,10 +78,18 @@ func main() {
 		library.closeAPIServer()
 		library.closeUpdates()
 		cancelMaintenance()
-		maintenance.Wait()
 		library.closeNode()
 		library.closeAudio()
 		library.StopEditorMedia()
+		waitDone := make(chan struct{})
+		go func() {
+			maintenance.Wait()
+			close(waitDone)
+		}()
+		select {
+		case <-waitDone:
+		case <-time.After(3 * time.Second):
+		}
 	}()
 	mygo.App.WhenReady(func() {
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
@@ -157,6 +165,15 @@ func main() {
 				return
 			}
 			cancelMaintenance()
+			done := make(chan struct{})
+			go func() {
+				library.closeNode()
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(4 * time.Second):
+			}
 			mygo.RunOnMain(func() {
 				if tray != nil {
 					tray.Destroy()

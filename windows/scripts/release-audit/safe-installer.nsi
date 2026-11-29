@@ -150,9 +150,16 @@ record_done:
   nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" shortcut-create "$INSTDIR" "$PLUGINSDIR\planet-start.lnk" "$SMPROGRAMS\Kinpage.lnk"'
   Pop $0
   Pop $1
-  StrCmp $0 "0" install_done
+  StrCmp $0 "0" create_desktop_shortcut
 shortcut_failed:
   MessageBox MB_OK|MB_ICONEXCLAMATION "The app was installed, but its Start Menu shortcut could not be created. Existing shortcuts were not replaced." /SD IDOK
+create_desktop_shortcut:
+  ClearErrors
+  CreateShortCut "$PLUGINSDIR\planet-desktop.lnk" "$INSTDIR\Kinpage.exe"
+  IfErrors install_done
+  nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" desktop-shortcut-create "$INSTDIR" "$PLUGINSDIR\planet-desktop.lnk" "$DESKTOP\Kinpage.lnk"'
+  Pop $0
+  Pop $1
   Goto install_done
 install_failed:
   MessageBox MB_OK|MB_ICONSTOP "Installation failed. Existing files were not intentionally removed; inspect the chosen directory before retrying." /SD IDOK

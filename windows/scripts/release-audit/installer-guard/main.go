@@ -490,6 +490,67 @@ func createShortcut(installDir, source, destination string) error {
 	return k.SetStringValue("ShortcutPath", destination)
 }
 
+// createDesktopShortcut atomically places Kinpage.lnk on the Desktop without
+// overwriting an existing shortcut or altering the Start Menu registry record.
+func createDesktopShortcut(installDir, source, destination string) error {
+	installDir, err := safeDirectory(installDir)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(filepath.Base(destination), "Kinpage.lnk") {
+		return errors.New("unexpected shortcut name")
+	}
+	directory, err := safeDirectory(filepath.Dir(destination))
+	if err != nil {
+		return err
+	}
+	destination = filepath.Join(directory, filepath.Base(destination))
+	k, err := registry.OpenKey(registry.CURRENT_USER, stateKey, registry.QUERY_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	location, _, err := k.GetStringValue("InstallLocation")
+	if err != nil || !strings.EqualFold(filepath.Clean(location), installDir) {
+		return errors.New("registered installation path does not match")
+	}
+	sourceFile, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer sourceFile.Close()
+	temp, err := os.CreateTemp(directory, ".planet-desktop-shortcut-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if _, err = io.Copy(temp, sourceFile); err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	from, err := windows.UTF16PtrFromString(tempPath)
+	if err != nil {
+		return err
+	}
+	to, err := windows.UTF16PtrFromString(destination)
+	if err != nil {
+		return err
+	}
+	if err = windows.MoveFile(from, to); err != nil {
+		if errors.Is(err, windows.ERROR_ALREADY_EXISTS) || errors.Is(err, windows.ERROR_FILE_EXISTS) {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
 func removeShortcut(installDir, destination string) error {
 	installDir, err := safeDirectory(installDir)
 	if err != nil {
@@ -581,6 +642,11 @@ func run() error {
 			return errors.New("expected shortcut destination")
 		}
 		return removeShortcut(os.Args[2], os.Args[3])
+	case "desktop-shortcut-create":
+		if len(os.Args) != 5 {
+			return errors.New("expected desktop shortcut source and destination")
+		}
+		return createDesktopShortcut(os.Args[2], os.Args[3], os.Args[4])
 	case "desktop-shortcut-remove":
 		if len(os.Args) != 3 {
 			return errors.New("expected installation directory")

@@ -392,6 +392,7 @@ func (c *Client) startLocked(offline bool) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	assignDaemonJob(cmd.Process.Pid)
 	exited := make(chan error, 1)
 	go func() {
 		scanner := bufio.NewScanner(stdout)
