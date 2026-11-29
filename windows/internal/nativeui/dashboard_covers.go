@@ -29,10 +29,10 @@ var (
 )
 
 var darkroomRevealTransition = ui.ElementTransition{
-	Duration:     260 * time.Millisecond,
+	Duration:     280 * time.Millisecond,
 	ExitDuration: 220 * time.Millisecond,
-	Enter:        &ui.Motion{Opacity: 0},
-	Exit:         &ui.Motion{Opacity: 0},
+	Enter:        &ui.Motion{Opacity: 0, Y: -8},
+	Exit:         &ui.Motion{Opacity: 0, Y: -4},
 }
 
 func loadWritingDeskCovers() {
