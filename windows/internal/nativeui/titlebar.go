@@ -292,6 +292,47 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 			if toolbarIconBtn(c, "reader-edit", lucide.PencilLine(), a.t("toolbar.editArticle")).Clicked() {
 				a.openArticleForEdit(*art)
 			}
+
+			// Compact segmented icon pair for local & remote browser preview.
+			ui.Row(c.Key("reader-open-pair")).Height(28).Radius(6).Padding(1).
+				Background(pal.pillBg).Border(0.5, pal.prefsCardBorder).
+				AlignItems(ui.Center).Clip().Shrink(0).Children(func() {
+				pairBtn := func(key string, icon *ui.SVG, tip string) ui.Element {
+					btn := ui.ButtonBase(c.Key(key)).Label(tip).Size(26, 25).Radius(4.5).
+						Center().Cursor(ui.CursorPointer).Tooltip(tip).Transition(rowHoverTransition)
+					fg := pal.secondary
+					if btn.Pressed() {
+						btn.Background(pal.active)
+						fg = pal.ink
+					} else if btn.Hovered() {
+						btn.Background(pal.hover)
+						fg = pal.ink
+					}
+					btn.Children(func() {
+						ui.Icon(c, icon).Size(14, 14).TextColor(fg)
+					})
+					return btn
+				}
+				if pairBtn("reader-open-local", lucide.Monitor(), a.t("toolbar.openLocal")).Clicked() {
+					if site := a.currentSite(); site != nil {
+						if u := articleLocalGatewayURL(a.resolvedLocalGateway(), *site, *art); u != "" {
+							a.openSiteURL(c, u)
+						} else {
+							a.setError(a.t("status.articleLocalUnavailable"))
+						}
+					}
+				}
+				ui.Box(c).Width(0.5).Height(12).Background(pal.prefsCardBorder)
+				if pairBtn("reader-open-remote", lucide.Globe(), a.t("toolbar.openRemote")).Clicked() {
+					if site := a.currentSite(); site != nil {
+						if u := articlePublicURL(a.PublicGateway(), *site, *art); u != "" {
+							a.openSiteURL(c, u)
+						} else {
+							a.setError(a.t("status.articleRemoteUnavailable"))
+						}
+					}
+				}
+			})
 			speakLabel := a.t("toolbar.speak")
 			if a.speaker != nil && a.speaker.Speaking() {
 				speakLabel = a.t("toolbar.stopSpeak")
