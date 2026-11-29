@@ -110,7 +110,7 @@
 
 | Build | Platform | Requirements | Checksums & Notes |
 | --- | --- | --- | --- |
-| **[Kinpage v0.1.2](https://github.com/puremixlab/kinpage/releases/tag/v0.1.2)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release page](https://github.com/puremixlab/kinpage/releases) (MSIX / NSIS installer, SHA-256, source archive) |
+| **[Kinpage v0.1.3](https://github.com/puremixlab/kinpage/releases/tag/v0.1.3)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release page](https://github.com/puremixlab/kinpage/releases) (MSIX / NSIS installer, SHA-256, source archive) |
 
 Download the Windows x64 installation files from the Release page. See the [MSIX Packaging Guide](windows/docs/msix-packaging.md) for Store builds and sideloading.
 

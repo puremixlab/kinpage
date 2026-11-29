@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-29
+
 ### Added
 
 - Added restrained motion polish across Native UI: sticky article title with a hairline reading progress bar in the reader top toolbar, a hover mini-achievement card on the Writing Desk 3D trophy, staggered entrance animation for the 4 Writing Achievements medal pedestals, a horizontal 5-tier 3D trophy shelf, a local scroll-storytelling Writing Year in Review sheet, subtle Writing Desk masthead parallax, empty-workspace intro unfold, a TTS speaking title marquee pill, and a downward mask-unfurl reveal for Writing Desk darkroom card covers.
