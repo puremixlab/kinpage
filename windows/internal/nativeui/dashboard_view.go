@@ -745,6 +745,7 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 						}
 						dotColor := a.siteStatusDotColor(siteID)
 
+						coverBmp := writingDeskCoverFor(cacheKey)
 						card := ui.ButtonBase(c.Key(cardKey)).Label(label).
 							Grow(1).MinWidth(0).MinHeight(148).Radius(10).
 							Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
@@ -756,9 +757,10 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 						}
 						card.Children(func() {
 							ui.Column(c).Fill().Radius(10).Clip().AlignItems(ui.Start).Children(func() {
+								viewDarkroomCoverOverlay(c, "cover-"+cardKey, coverBmp, hovered, pal)
 								// Top 0.5px specular light edge (Letterpress Paper).
-								ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(topHighlight)
-								ui.Column(c).Fill().Padding(18, 20, 15, 20).Gap(8).AlignItems(ui.Start).Children(func() {
+								ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).ZIndex(1).Background(topHighlight)
+								ui.Column(c).Fill().ZIndex(1).Padding(18, 20, 15, 20).Gap(8).AlignItems(ui.Start).Children(func() {
 									// Top metadata: site dot + site name on left, date on right.
 									ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 										ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {
