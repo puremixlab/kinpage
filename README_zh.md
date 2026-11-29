@@ -31,7 +31,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workspace-dashboard-dark.png">
-  <img src="docs/screenshots/workspace-dashboard.png" alt="邻页（Kinpage）原生写作台，展示日期刊头、紧凑写作活动热力条、草稿大纸面与 3:2 活版印纸文章卡片" width="900">
+  <img src="docs/screenshots/workspace-dashboard.png" alt="邻页（Kinpage）原生写作台，展示日期刊头、可拖拽 3D 写作徽章、日/周/月写作热力条、草稿大纸面与 3:2 活版印纸文章卡片" width="900">
 </picture>
 
 <p><sub><strong>邻页 · Kinpage</strong> — 基于 macOS 原版 <a href="https://github.com/Planetable/Planet">Planetable/Planet</a> 独立开发的 Windows 原生桌面应用，采用 MyGo 原生界面构建。</sub></p>
@@ -46,11 +46,11 @@
   <tr>
     <td width="50%" valign="top">
       <strong>原生 macOS 风格写作台与内容管理</strong><br />
-      三栏 MyGo 原生界面，侧栏置顶 Sequoia 活版印纸风格<strong>写作台</strong>（日期刊头、14 周紧凑热力条、抬升草稿纸面与 3:2 文章卡片）；支持专注 Markdown 分栏编辑、快捷发文、自定义发布日期、跨站点移动文章、<code>.article.zip</code> 单篇导入导出、站点归档、附件媒体与 <code>podcast.xml</code> 播客生成。
+      三栏 MyGo 原生界面，侧栏置顶 Sequoia 活版印纸风格<strong>写作台</strong>（带轻微视差的日期刊头、日/周/月 14 周热力条、可拖拽 3D 写作徽章、写作荣誉墙、本地年度写作回顾与悬停暗房显影的 3:2 文章卡片）；内置编辑器苹果树写作灵感、可选 Amo 桌面小宠、4 款应用图标，支持 Markdown 分栏编辑、快捷发文、跨站点移动文章、<code>.article.zip</code> 单篇导入导出与 <code>podcast.xml</code> 播客生成。
     </td>
     <td width="50%" valign="top">
       <strong>内置 IPFS / IPNS 节点与本地 API</strong><br />
-      随包内置 Kubo 节点，支持自动发布、后台 IPNS 续期、快速/完整重建、<code>Ctrl+O</code> 打开 IPFS 资源（CID / IPNS / <code>.eth</code> / <code>.sol</code> / <code>.bit</code> / <code>.fc</code>）、实时流量与中继诊断、可切换公共网关，以及对齐原版的 Local API（<code>/v0/id</code>、<code>/public/*</code> 静态预览与内置 <code>/app/</code> Web 客户端）。
+      随包内置 Kubo 节点，支持自动发布、后台 IPNS 续期、快速/完整重建、<code>Ctrl+O</code> 打开 IPFS 资源（CID / IPNS / <code>.eth</code> / <code>.sol</code> / <code>.bit</code> / <code>.fc</code>）、实时流量与中继诊断、可切换公共 IPFS 网关（<code>eth.sucks</code>、<code>Aleph Cloud</code>、<code>dweb.link</code>、<code>ipfs.io</code>）、一键复制已发布地址与文章本地/公网浏览器预览，以及对齐原版的 Local API（<code>/v0/id</code>、<code>/public/*</code> 静态预览与内置 <code>/app/</code> Web 客户端）。
     </td>
   </tr>
   <tr>
@@ -98,10 +98,28 @@
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
-        <img src="docs/screenshots/settings.png" alt="邻页（Kinpage）分层设置窗口与多语言即时切换" width="100%">
+        <img src="docs/screenshots/settings.png" alt="邻页（Kinpage）分层全局设置窗口，展示多语言与公共 IPFS 网关切换" width="100%">
       </picture>
       <br />
-      <sub><strong>分层设置与多语言</strong> — 支持简体中文、繁體中文与 English 即时切换，集中管理本地 API、密钥与 AI 助手。</sub>
+      <sub><strong>分层设置与多语言</strong> — 即时切换简体中文、繁體中文、English、公共 IPFS 网关、应用图标与桌面小宠。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/writing-achievements-dark.png">
+        <img src="docs/screenshots/writing-achievements.png" alt="邻页（Kinpage）写作荣誉墙，展示五档 3D 奖杯架与四枚里程碑徽章底座" width="100%">
+      </picture>
+      <br />
+      <sub><strong>写作荣誉墙</strong> — 本地统计生成的五档 3D 奖杯架与四枚写作里程碑徽章。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/year-review-dark.png">
+        <img src="docs/screenshots/year-review.png" alt="邻页（Kinpage）本地四章节年度写作回顾" width="100%">
+      </picture>
+      <br />
+      <sub><strong>年度写作回顾</strong> — 纯本地生成的四章节写作节律叙事回顾，不上传任何数据。</sub>
     </td>
   </tr>
 </table>
@@ -115,7 +133,7 @@
 可从 Release 页面下载 Windows x64 安装包。商店构建和侧载要求见 [MSIX 打包文档](windows/docs/msix-packaging.md)。
 
 > [!NOTE]
-> **已发布的 v0.1.0 NSIS 和 MSIX 安装包均未签名。** 可用发行页公布的 SHA-256 校验下载文件的完整性。签名稳定版仍需核验发布者并完成 Windows 原生验收。详见[稳定版发行规范](docs/releasing.md)。
+> **已发布的 v0.1.3 NSIS 和 MSIX 安装包均未签名。** 可用发行页公布的 SHA-256 校验下载文件的完整性。签名稳定版仍需核验发布者并完成 Windows 原生验收。详见[稳定版发行规范](docs/releasing.md)。
 
 > [!WARNING]
 > 导出的 `.planet` 备份包含**未加密的 IPNS 私钥**，请妥善保管，切勿上传到公开仓库或网盘。

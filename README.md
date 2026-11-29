@@ -31,7 +31,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/workspace-dashboard-dark.png">
-  <img src="docs/screenshots/en/workspace-dashboard.png" alt="Kinpage Native UI Dashboard showing the date masthead, compact writing activity heatmap, elevated draft sheet, and article cards" width="900">
+  <img src="docs/screenshots/en/workspace-dashboard.png" alt="Kinpage Native UI Dashboard showing the date masthead, draggable 3D writing medals, Day/Week/Month activity heatmap, elevated draft sheet, and article cards" width="900">
 </picture>
 
 <p><sub><strong>Kinpage (邻页)</strong> — an independent Windows native app derived from <a href="https://github.com/Planetable/Planet">Planetable/Planet</a> for macOS, built with MyGo Native UI.</sub></p>
@@ -46,11 +46,11 @@
   <tr>
     <td width="50%" valign="top">
       <strong>Native macOS-Style Writing Desk</strong><br />
-      Three-column MyGo Native UI with a Sequoia Letterpress Writing Desk (<em>写作台</em>) pinned at the top of the sidebar: editorial date masthead, compact 14-week activity heatmap, elevated manuscript draft sheet, 3:2 article cards, Quick Post with media attachments, Markdown split editor, custom publish dates, cross-site article moves, portable <code>.article.zip</code> import/export, site archiving, and <code>podcast.xml</code> generation.
+      Three-column MyGo Native UI with a Sequoia Letterpress Writing Desk (<em>写作台</em>) pinned at the top of the sidebar: editorial date masthead with subtle parallax, Day/Week/Month 14-week activity heatmap, draggable 3D writing medals, Trophy Shelf, local Writing Year in Review, hover-only darkroom cover reveal on 3:2 article cards, Apple Tree writing prompts, optional Amo desktop pet, 4 custom app icons, Markdown split editor, Quick Post, cross-site article moves, <code>.article.zip</code> import/export, and <code>podcast.xml</code> generation.
     </td>
     <td width="50%" valign="top">
       <strong>Built-In IPFS, IPNS &amp; Local API</strong><br />
-      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable public gateways, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
+      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable Public IPFS Gateways (<code>eth.sucks</code>, <code>Aleph Cloud</code>, <code>dweb.link</code>, <code>ipfs.io</code>) with copyable published addresses and one-click local/remote browser preview, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
     </td>
   </tr>
   <tr>
@@ -98,10 +98,28 @@
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/settings-dark.png">
-        <img src="docs/screenshots/en/settings.png" alt="Kinpage layered Settings window with instant language switcher" width="100%">
+        <img src="docs/screenshots/en/settings.png" alt="Kinpage layered Global Settings window with instant language switcher and Public IPFS Gateway selector" width="100%">
       </picture>
       <br />
-      <sub><strong>Layered Settings &amp; Multi-Language</strong> — Switch between English, Simplified Chinese, and Traditional Chinese instantly.</sub>
+      <sub><strong>Layered Settings &amp; Multi-Language</strong> — Switch languages, Public IPFS Gateways, app icons, and desktop companion settings instantly.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/writing-achievements-dark.png">
+        <img src="docs/screenshots/en/writing-achievements.png" alt="Kinpage Writing Achievements sheet with 5-tier 3D trophy shelf and 4 medal pedestals" width="100%">
+      </picture>
+      <br />
+      <sub><strong>Writing Achievements</strong> — Locally computed 5-tier 3D trophy shelf and 4-medal milestone pedestals.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/year-review-dark.png">
+        <img src="docs/screenshots/en/year-review.png" alt="Kinpage local 4-chapter Writing Year in Review sheet" width="100%">
+      </picture>
+      <br />
+      <sub><strong>Writing Year in Review</strong> — Private, locally generated 4-chapter narrative recap of your writing cadence.</sub>
     </td>
   </tr>
 </table>
@@ -115,7 +133,7 @@
 Download the Windows x64 installation files from the Release page. See the [MSIX Packaging Guide](windows/docs/msix-packaging.md) for Store builds and sideloading.
 
 > [!NOTE]
-> **The published v0.1.0 NSIS and MSIX files are unsigned.** Compare the downloaded files with the published SHA-256 checksums to verify file integrity. A signed stable release still requires a verified publisher and native Windows acceptance. See the [stable release requirements](docs/releasing.md).
+> **The published v0.1.3 NSIS and MSIX files are unsigned.** Compare the downloaded files with the published SHA-256 checksums to verify file integrity. A signed stable release still requires a verified publisher and native Windows acceptance. See the [stable release requirements](docs/releasing.md).
 
 > [!WARNING]
 > Exported `.planet` backups contain **unencrypted IPNS private keys**. Keep backup archives private and stored safely.
