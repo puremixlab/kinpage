@@ -4,6 +4,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+### Fixed
+
+- Ensure standalone NSIS upgrades as well as fresh installs create the `Kinpage.lnk` Desktop shortcut via `desktopshortcut.CreateInstalled` (supporting OneDrive-backed Desktop folders, managed icon cleanup on uninstall, and immediate Explorer refresh).
+
 ## [0.1.4] - 2026-11-29
 
 ### Fixed

@@ -97,7 +97,7 @@ Section
   nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" upgrade-apply "$INSTDIR" "$PLUGINSDIR\update-payload" "$7" "$9"'
   Pop $0
   Pop $1
-  StrCmp $0 "0" install_done
+  StrCmp $0 "0" create_desktop_shortcut
   MessageBox MB_OK|MB_ICONSTOP "Update could not complete: $1. If an update is pending, close the app and rerun this same installer to resume." /SD IDOK
   SetErrorLevel 2
   Abort
@@ -154,10 +154,7 @@ record_done:
 shortcut_failed:
   MessageBox MB_OK|MB_ICONEXCLAMATION "The app was installed, but its Start Menu shortcut could not be created. Existing shortcuts were not replaced." /SD IDOK
 create_desktop_shortcut:
-  ClearErrors
-  CreateShortCut "$PLUGINSDIR\planet-desktop.lnk" "$INSTDIR\Kinpage.exe"
-  IfErrors install_done
-  nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" desktop-shortcut-create "$INSTDIR" "$PLUGINSDIR\planet-desktop.lnk" "$DESKTOP\Kinpage.lnk"'
+  nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" desktop-shortcut-create "$INSTDIR"'
   Pop $0
   Pop $1
   Goto install_done
