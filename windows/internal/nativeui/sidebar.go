@@ -83,7 +83,7 @@ func (a *App) viewSidebar(c *ui.Context) {
 					selected := a.mode == viewSite && a.selectedSiteID == siteID
 					row := sidebarNavRowElem(c, "site-"+siteID, siteName, selected, 0, func() {
 						a.siteAvatar(c, s, idx, 24)
-					}, pal).ContextMenu(a.sidebarSiteContextMenu(s))
+					}, pal).ContextMenu(a.sidebarSiteContextMenu(c, s))
 					if row.Clicked() {
 						a.guardUnsaved(func() { a.selectSite(siteID) })
 					}
@@ -115,7 +115,7 @@ func (a *App) viewSidebar(c *ui.Context) {
 							selected := a.mode == viewSite && a.selectedSiteID == siteID
 							row := sidebarNavRowElem(c, "site-"+siteID, siteName, selected, 0, func() {
 								a.siteAvatar(c, s, idx, 24)
-							}, pal).ContextMenu(a.sidebarSiteContextMenu(s))
+							}, pal).ContextMenu(a.sidebarSiteContextMenu(c, s))
 							if row.Clicked() {
 								a.guardUnsaved(func() { a.selectSite(siteID) })
 							}

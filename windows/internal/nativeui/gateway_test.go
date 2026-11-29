@@ -1,0 +1,135 @@
+package nativeui
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"windows/internal/publisher"
+	"windows/internal/store"
+)
+
+func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
+	if got := NormalizePublicGateway(""); got != GatewayEthSucks {
+		t.Fatalf("empty gateway = %q, want %q", got, GatewayEthSucks)
+	}
+	if got := NormalizePublicGateway("aleph"); got != GatewayAleph {
+		t.Fatalf("aleph gateway = %q, want %q", got, GatewayAleph)
+	}
+	if !isRateLimitedPublicGateway(GatewayDwebLink) || !isRateLimitedPublicGateway(GatewayIPFSIO) {
+		t.Fatalf("expected dweb.link and ipfs.io to be marked rate-limited")
+	}
+	if isRateLimitedPublicGateway(GatewayEthSucks) || isRateLimitedPublicGateway(GatewayAleph) {
+		t.Fatalf("expected eth.sucks and aleph not to be marked rate-limited")
+	}
+
+	site := store.Site{
+		ID:               "s1",
+		Name:             "Test",
+		IPNS:             "k51qzi5uqu5dg8w1234567890abcdef",
+		LastPublishedCID: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+	}
+	if got := sitePublicURL(GatewayEthSucks, site); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/" {
+		t.Fatalf("eth.sucks IPNS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayAleph, site); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("aleph IPNS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayDwebLink, site); got != "https://dweb.link/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("dweb.link IPNS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayIPFSIO, site); got != "https://ipfs.io/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("ipfs.io IPNS URL = %q", got)
+	}
+
+	ensSite := store.Site{Domain: "planetable.eth"}
+	if got := sitePublicURL(GatewayEthSucks, ensSite); got != "https://planetable.eth.sucks/" {
+		t.Fatalf("eth.sucks ENS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayAleph, ensSite); got != "https://ipfs.aleph.cloud/ipns/planetable.eth/" {
+		t.Fatalf("aleph ENS URL = %q", got)
+	}
+
+	customSite := store.Site{Domain: "blog.example.com", IPNS: site.IPNS}
+	if got := sitePublicURL(GatewayEthSucks, customSite); got != "https://blog.example.com/" {
+		t.Fatalf("custom domain URL = %q", got)
+	}
+
+	if got := siteLocalGatewayURL("http://127.0.0.1:8080/", site); got != "http://127.0.0.1:8080/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("local gateway URL = %q", got)
+	}
+}
+
+func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) {
+	prefsFile := filepath.Join(t.TempDir(), "nativeui-layout.json")
+	site := store.Site{
+		ID:               "s1",
+		Name:             "山野通信",
+		IPNS:             "k51qzi5uqu5dg8w1234567890abcdef",
+		LastPublishedCID: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+	}
+	backend := &fakeBackend{sites: []store.Site{site}}
+
+	app := New(backend)
+	app.EnablePrefsPersistence(prefsFile)
+	app.SetPublicGateway(GatewayAleph)
+
+	// Reload in a fresh App instance to verify persistence.
+	reloaded := New(backend)
+	reloaded.EnablePrefsPersistence(prefsFile)
+	if got := reloaded.PublicGateway(); got != GatewayAleph {
+		t.Fatalf("persisted PublicGateway = %q, want %q", got, GatewayAleph)
+	}
+
+	var copied, opened string
+	reloaded.copyClipboard = func(s string) { copied = s }
+	reloaded.openExternal = func(u string) error { opened = u; return nil }
+	reloaded.ipfsModal.status.Gateway = "http://127.0.0.1:8080"
+
+	tt := ui.NewTester(reloaded.View, 1280, 820)
+
+	// 1. Verify Global Settings -> General displays the Public Gateway selector.
+	reloaded.openToolsModal(toolsTabGeneral)
+	tt.Frame()
+	if _, ok := tt.Find("Aleph Cloud"); !ok {
+		t.Fatalf("expected Public IPFS Gateway selector in Global Settings -> General")
+	}
+	reloaded.toolsModal.open = false
+
+	// 2. Verify Site Settings -> Publish Behavior displays the persisted site URLs.
+	reloaded.openSiteSettings(site)
+	reloaded.siteSettings.tab = siteSettingsTabPublish
+	tt.Frame()
+	wantAlephURL := "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/"
+	if _, ok := tt.Find(wantAlephURL); !ok {
+		t.Fatalf("expected site public URL %q in Site Settings -> Publish Behavior", wantAlephURL)
+	}
+	reloaded.siteSettings.open = false
+
+	// 3. Verify Publish Details modal shows the computed public URL and supports copy/open.
+	reloaded.publishModal = publishModalState{
+		open:     true,
+		siteName: site.Name,
+		result:   publisher.Result{CID: site.LastPublishedCID, IPNS: site.IPNS, Revision: 3},
+	}
+	tt.Frame()
+	if _, ok := tt.Find(wantAlephURL); !ok {
+		t.Fatalf("expected publish modal to show public URL %q", wantAlephURL)
+	}
+
+	// Exercise copy & open helpers directly.
+	reloaded.copyToClipboard(nil, wantAlephURL, "copied")
+	reloaded.openSiteURL(nil, wantAlephURL)
+	if copied != wantAlephURL || opened != wantAlephURL {
+		t.Fatalf("copy/open hooks mismatch: copied=%q opened=%q", copied, opened)
+	}
+
+	// Verify Global & Site Settings search find the new gateway and address entries.
+	if matches := reloaded.matchSettingsSearch("网关", globalSettingsSearchItems()); len(matches) == 0 || !strings.Contains(matches[0].targetID, "gateway") {
+		t.Fatalf("expected global settings search for 网关 to match global-gateway, got %+v", matches)
+	}
+	if matches := reloaded.matchSettingsSearch("地址", siteSettingsSearchItems()); len(matches) == 0 {
+		t.Fatalf("expected site settings search for 地址 to match site-publish-address")
+	}
+}
