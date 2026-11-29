@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
 ### Added
 
 - Wired the 3D metallic enamel writing medal and 5-tier trophy artwork (`bronze` to `orbit`) into the Writing Desk draggable badges, masthead trophy trigger, and Writing Achievements showcase using 256×256 scaled embedded assets while keeping the original high-resolution master PNGs untouched.
