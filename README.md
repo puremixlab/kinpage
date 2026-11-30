@@ -18,6 +18,15 @@
 </p>
 
 <p>
+  <a href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?mode=direct">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg">
+      <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200">
+    </picture>
+  </a>
+</p>
+
+<p>
   <strong>English</strong> ·
   <a href="README_zh.md">简体中文</a> ·
   <a href="#download">Download</a> ·

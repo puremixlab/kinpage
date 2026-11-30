@@ -18,6 +18,15 @@
 </p>
 
 <p>
+  <a href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?hl=zh-cn&gl=CN&mode=direct">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20light.svg">
+      <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" alt="从 Microsoft 获取" width="200">
+    </picture>
+  </a>
+</p>
+
+<p>
   <a href="README.md">English</a> ·
   <strong>简体中文</strong> ·
   <a href="#下载安装">下载安装</a> ·
