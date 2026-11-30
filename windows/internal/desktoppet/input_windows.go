@@ -59,7 +59,7 @@ func setInputTarget(hwnd uintptr) error {
 	return nil
 }
 
-func readInputEvent(handle uintptr) inputEvent {
+func readInputEvent(handle uintptr) (inputEvent, bool) {
 	var event struct {
 		header rawInputHeader
 		data   [24]byte // RAWMOUSE is the larger of the two registered payloads.
@@ -69,9 +69,10 @@ func readInputEvent(handle uintptr) inputEvent {
 	n, _, _ := getRawInputData.Call(handle, rawInputData, uintptr(unsafe.Pointer(&event)),
 		uintptr(unsafe.Pointer(&size)), headerSize)
 	if n < headerSize || n-headerSize > uintptr(len(event.data)) {
-		return inputEvent{}
+		return inputEvent{}, false
 	}
-	return decodeInput(event.header.kind, event.data[:n-headerSize])
+	data := event.data[:n-headerSize]
+	return decodeInput(event.header.kind, data), event.header.kind == rawMouse && len(data) == 24
 }
 
 // Keep only visible keycap IDs and button changes. The renderer uses a single
