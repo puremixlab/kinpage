@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,16 +44,20 @@ func (c *Client) ListKeys() ([]KeyInfo, error) {
 }
 
 func (c *Client) EnsureKey(name string) (string, error) {
+	return c.EnsureKeyContext(context.Background(), name)
+}
+
+func (c *Client) EnsureKeyContext(ctx context.Context, name string) (string, error) {
 	if !safeName.MatchString(name) || name == "self" {
 		return "", errors.New("invalid key name")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key, err := c.lookupKey(context.Background(), name)
+	key, err := c.lookupKey(ctx, name)
 	if err != nil || key != "" {
 		return key, err
 	}
-	return c.run("key", "gen", "--type=ed25519", name)
+	return c.runContext(ctx, 3*time.Minute, "key", "gen", "--type=ed25519", name)
 }
 
 func (c *Client) LookupKey(name string) (string, error) {
@@ -255,6 +261,9 @@ func (c *Client) validateKeyAPI() error {
 		return errors.New("Kubo API 地址文件无效")
 	}
 	if c.process == nil || c.ownedAPI == "" {
+		if c.process == nil && c.tryCleanupStaleAPI(path, info) {
+			return nil
+		}
 		return errors.New("Kubo API 不属于本程序，不能删除密钥")
 	}
 	select {
@@ -263,20 +272,102 @@ func (c *Client) validateKeyAPI() error {
 		return errors.New("Kubo 服务已停止，不能核对 API")
 	default:
 	}
-	f, err := os.Open(path)
+	content, err := readSmallRegularFile(path, info)
 	if err != nil {
 		return err
+	}
+	if content != c.ownedAPI {
+		return errors.New("Kubo API 地址与本程序启动的服务不一致")
+	}
+	return nil
+}
+
+func readSmallRegularFile(path string, info os.FileInfo) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
 	}
 	defer f.Close()
 	actual, err := f.Stat()
 	if err != nil || !actual.Mode().IsRegular() || !os.SameFile(info, actual) {
-		return errors.New("Kubo API 地址文件已改变")
+		return "", errors.New("Kubo API 地址文件已改变")
 	}
 	b, err := io.ReadAll(io.LimitReader(f, 513))
-	if err != nil || len(b) > 512 || strings.TrimSpace(string(b)) != c.ownedAPI {
-		return errors.New("Kubo API 地址与本程序启动的服务不一致")
+	if err != nil || len(b) > 512 {
+		return "", errors.New("Kubo API 地址与本程序启动的服务不一致")
 	}
-	return nil
+	return strings.TrimSpace(string(b)), nil
+}
+
+func parseLoopbackTCPPort(addr string) (int, bool) {
+	if !loopbackAPI.MatchString(addr) {
+		return 0, false
+	}
+	port, err := strconv.Atoi(strings.TrimPrefix(addr, "/ip4/127.0.0.1/tcp/"))
+	if err != nil || port < 1 || port > 65535 {
+		return 0, false
+	}
+	return port, true
+}
+
+func parseLoopbackGatewayPort(addr string) (int, bool) {
+	if port, ok := parseLoopbackTCPPort(addr); ok {
+		return port, true
+	}
+	trimmed := strings.TrimSuffix(addr, "/")
+	if !strings.HasPrefix(trimmed, "http://127.0.0.1:") {
+		return 0, false
+	}
+	port, err := strconv.Atoi(strings.TrimPrefix(trimmed, "http://127.0.0.1:"))
+	if err != nil || port < 1 || port > 65535 {
+		return 0, false
+	}
+	return port, true
+}
+
+func loopbackPortListening(port int) bool {
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+// tryCleanupStaleAPI removes a repository's leftover api (and matching gateway)
+// file when Kubo terminated ungracefully (e.g. crash or job-object kill) and
+// nothing is listening on the recorded loopback port. Active or non-loopback
+// API files are never removed.
+func (c *Client) tryCleanupStaleAPI(path string, info os.FileInfo) bool {
+	addr, err := readSmallRegularFile(path, info)
+	if err != nil {
+		return false
+	}
+	port, ok := parseLoopbackTCPPort(addr)
+	if !ok || loopbackPortListening(port) {
+		return false
+	}
+	current, err := os.Lstat(path)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(info, current) {
+		return false
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	gwPath := filepath.Join(c.repo, "gateway")
+	if gwInfo, err := os.Lstat(gwPath); err == nil && gwInfo.Mode().IsRegular() && gwInfo.Size() <= 512 {
+		if gwAddr, err := readSmallRegularFile(gwPath, gwInfo); err == nil {
+			if gwPort, ok := parseLoopbackGatewayPort(gwAddr); ok && !loopbackPortListening(gwPort) {
+				if gwCurrent, err := os.Lstat(gwPath); err == nil && gwCurrent.Mode().IsRegular() && os.SameFile(gwInfo, gwCurrent) {
+					_ = os.Remove(gwPath)
+				}
+			}
+		}
+	}
+	return true
 }
 
 // RemoveKeyIfMatches makes retries safe and refuses to delete an unrelated key.

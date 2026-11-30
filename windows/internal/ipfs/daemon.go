@@ -101,7 +101,12 @@ func (c *Client) Init() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.process != nil {
-		return errors.New("Kubo 正在运行，不能修改仓库配置")
+		select {
+		case <-c.exited:
+			c.clearDaemonState()
+		default:
+			return errors.New("Kubo 正在运行，不能修改仓库配置")
+		}
 	}
 	repoInfo, repoErr := os.Lstat(c.repo)
 	if repoErr == nil {
@@ -205,7 +210,7 @@ func (c *Client) Init() error {
 	if err != nil {
 		return err
 	}
-	if err = applyLowPowerDefaults(config); err != nil {
+	if err = applyKuboDefaults(config, c.repo); err != nil {
 		return err
 	}
 	if err = applyWebUICORS(config); err != nil {
@@ -236,9 +241,9 @@ func (c *Client) Init() error {
 	return os.Rename(name, path)
 }
 
-// applyLowPowerDefaults applies Kubo's desktop-friendly lowpower profile
-// settings while preserving explicit user overrides and unknown fields.
-func applyLowPowerDefaults(config map[string]json.RawMessage) error {
+// applyKuboDefaults sets desktop defaults while preserving explicit overrides
+// and unknown configuration fields.
+func applyKuboDefaults(config map[string]json.RawMessage, repo string) error {
 	unmarshalObject := func(raw json.RawMessage, label string) (map[string]json.RawMessage, error) {
 		var obj map[string]json.RawMessage
 		if len(raw) > 0 && string(bytes.TrimSpace(raw)) != "null" {
@@ -272,7 +277,17 @@ func applyLowPowerDefaults(config map[string]json.RawMessage) error {
 		_ = json.Unmarshal(raw, &routingType)
 	}
 	if routingType == "" || routingType == "auto" {
+		routingType = "autoclient"
 		routing["Type"] = json.RawMessage(`"autoclient"`)
+	}
+	if routingType == "autoclient" && hasOnlyAuto(routing["DelegatedRouters"]) && usesMainnetAutoConf(config, repo) {
+		// Kubo's "auto" excludes delegated endpoints that also use Amino DHT.
+		// Add its mainnet service as a second viewpoint for provider and IPNS reads.
+		routing["DelegatedRouters"] = json.RawMessage(`[
+			"auto",
+			"https://delegated-ipfs.dev/routing/v1/providers",
+			"https://delegated-ipfs.dev/routing/v1/ipns"
+		]`)
 	}
 	if config["Routing"], err = json.Marshal(routing); err != nil {
 		return err
@@ -317,6 +332,32 @@ func applyLowPowerDefaults(config map[string]json.RawMessage) error {
 	return err
 }
 
+func hasOnlyAuto(raw json.RawMessage) bool {
+	var values []string
+	return json.Unmarshal(raw, &values) == nil && len(values) == 1 && values[0] == "auto"
+}
+
+func usesMainnetAutoConf(config map[string]json.RawMessage, repo string) bool {
+	if !hasOnlyAuto(config["Bootstrap"]) || os.Getenv("LIBP2P_FORCE_PNET") == "1" {
+		return false
+	}
+	var autoConf struct {
+		Enabled *bool
+		URL     string
+	}
+	if raw, exists := config["AutoConf"]; exists && json.Unmarshal(raw, &autoConf) != nil {
+		return false
+	}
+	if autoConf.Enabled != nil && !*autoConf.Enabled {
+		return false
+	}
+	if autoConf.URL != "" && autoConf.URL != "https://conf.ipfs-mainnet.org/autoconf.json" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(repo, "swarm.key"))
+	return errors.Is(err, os.ErrNotExist)
+}
+
 // Start owns the daemon process it creates. Offline mode is intended for tests.
 func (c *Client) Start(offline bool) error {
 	c.mu.Lock()
@@ -326,7 +367,12 @@ func (c *Client) Start(offline bool) error {
 
 func (c *Client) startLocked(offline bool) error {
 	if c.process != nil {
-		return errors.New("Kubo is already running")
+		select {
+		case <-c.exited:
+			c.clearDaemonState()
+		default:
+			return errors.New("Kubo is already running")
+		}
 	}
 	if err := c.validateKeyAPI(); err != nil {
 		return err
@@ -356,6 +402,7 @@ func (c *Client) startLocked(offline bool) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	assignDaemonJob(cmd.Process.Pid)
 	exited := make(chan error, 1)
 	go func() {
 		scanner := bufio.NewScanner(stdout)

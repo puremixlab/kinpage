@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"log"
 	"os"
@@ -13,13 +12,12 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"windows/internal/desktopshortcut"
 	"windows/internal/nativeui"
 	"windows/internal/services"
 	"windows/internal/store"
+	"windows/resources"
 )
-
-//go:embed resources/icon.png
-var appIconPNG []byte
 
 func main() {
 	// MyGo CLI invokes the executable with MYGO_GENERATE set during builds.
@@ -50,11 +48,6 @@ func main() {
 		mygo.App.SetPath(mygo.PathUserData, filepath.Join(path, "development"))
 	}
 	defaultUserDataDir, _ := mygo.App.Path(mygo.PathUserData)
-	if defaultUserDataDir != "" {
-		if resolved := store.ResolveDataDir(defaultUserDataDir); resolved != "" && resolved != defaultUserDataDir {
-			mygo.App.SetPath(mygo.PathUserData, resolved)
-		}
-	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
@@ -64,6 +57,19 @@ func main() {
 		log.Fatal(err)
 	}
 	defer releaseUpdateLock()
+	if defaultUserDataDir != "" {
+		resolved, err := store.ApplyScheduledDataDirMigration(defaultUserDataDir)
+		if err != nil {
+			if resolved == "" {
+				showStartupError(err)
+				return
+			}
+			showStartupError(fmt.Errorf("无法应用数据仓库位置，当前使用 %s：%w", resolved, err))
+		}
+		if resolved != defaultUserDataDir {
+			mygo.App.SetPath(mygo.PathUserData, resolved)
+		}
+	}
 	library := &Library{defaultDataDir: defaultUserDataDir}
 	maintenanceCtx, cancelMaintenance := context.WithCancel(context.Background())
 	var maintenance sync.WaitGroup
@@ -72,10 +78,18 @@ func main() {
 		library.closeAPIServer()
 		library.closeUpdates()
 		cancelMaintenance()
-		maintenance.Wait()
 		library.closeNode()
 		library.closeAudio()
 		library.StopEditorMedia()
+		waitDone := make(chan struct{})
+		go func() {
+			maintenance.Wait()
+			close(waitDone)
+		}()
+		select {
+		case <-waitDone:
+		case <-time.After(3 * time.Second):
+		}
 	}()
 	mygo.App.WhenReady(func() {
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
@@ -105,8 +119,19 @@ func main() {
 			Content:        ui.View(nativeApp.View),
 		}
 		win := mygo.NewWindow(opts)
-		if len(appIconPNG) > 0 {
-			_ = win.SetIcon(appIconPNG)
+		nativeApp.SetBackgroundContext(maintenanceCtx, win.Invalidate)
+		nativeApp.CheckUpdatesOnStartup()
+		maintenance.Add(1)
+		go func() {
+			defer maintenance.Done()
+			library.maintainSubscriptions(maintenanceCtx, func() {
+				nativeApp.MarkSubscriptionsDirty()
+				win.Invalidate()
+			})
+		}()
+		appIconPNG := nativeApp.AppIcon().PNG()
+		if err := win.SetIcon(appIconPNG); err != nil {
+			log.Printf("window icon unavailable: %v", err)
 		}
 		nativeApp.SetWebViewFactory(func() (nativeui.WebViewHost, error) {
 			wv, err := win.NewWebView(mygo.WebViewOptions{
@@ -117,6 +142,8 @@ func main() {
 			}
 			return &mygoWebViewHost{wv: wv}, nil
 		})
+		nativeApp.RestoreDesktopPet(win.NativeHandle())
+		win.OnClosed(nativeApp.CloseDesktopPet)
 
 		showMainWindow := func() {
 			if win.IsDestroyed() {
@@ -133,15 +160,49 @@ func main() {
 		var quitting atomic.Bool
 		var closing atomic.Bool
 
-		quitApp := func() {
-			if !closing.CompareAndSwap(false, true) {
+		finishQuit := func() {
+			if !quitting.CompareAndSwap(false, true) {
 				return
 			}
+			cancelMaintenance()
+			done := make(chan struct{})
 			go func() {
-				defer closing.Store(false)
-				if library.ActivePublishCount() > 0 {
-					showMainWindow()
-					title, msg, detail, cancelBtn, quitBtn := trayQuitConfirmStrings(nativeApp.Locale())
+				library.closeNode()
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(4 * time.Second):
+			}
+			mygo.RunOnMain(func() {
+				if tray != nil {
+					tray.Destroy()
+					tray = nil
+				}
+				nativeApp.Close()
+				if !win.IsDestroyed() {
+					win.Destroy()
+				}
+				mygo.App.Quit()
+			})
+		}
+
+		quitApp := func() {
+			if quitting.Load() || !closing.CompareAndSwap(false, true) {
+				return
+			}
+			win.Update(func() {
+				showMainWindow()
+				requestEditorExit := func() {
+					closing.Store(false)
+					nativeApp.RequestExit(func() { go finishQuit() })
+				}
+				if library.ActivePublishCount() == 0 && !nativeApp.HasPendingPublications() {
+					requestEditorExit()
+					return
+				}
+				title, msg, detail, cancelBtn, quitBtn := trayQuitConfirmStrings(nativeApp.Locale())
+				go func() {
 					result, err := mygo.Dialog.Message(mygo.MessageOptions{
 						Parent:        win,
 						Type:          mygo.MessageQuestion,
@@ -153,41 +214,56 @@ func main() {
 						CancelButton:  0,
 					})
 					if err != nil || result.Button != 1 {
+						closing.Store(false)
 						return
 					}
-				}
-				quitting.Store(true)
-				if tray != nil {
-					tray.Destroy()
-					tray = nil
-				}
-				nativeApp.Close()
-				if !win.IsDestroyed() {
-					win.Destroy()
-				}
-				mygo.App.Quit()
-			}()
+					win.Update(requestEditorExit)
+				}()
+			})
 		}
 
 		buildTrayMenu := func(loc nativeui.Locale) *mygo.Menu {
 			showLabel, quitLabel := trayMenuStrings(loc)
-			return mygo.NewMenu([]*mygo.MenuItem{
+			items := []*mygo.MenuItem{
 				{
 					Label: showLabel,
 					Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
 						showMainWindow()
 					},
 				},
-				mygo.Separator(),
-				{
+			}
+			if nativeApp.DesktopPetAvailable() {
+				items = append(items, &mygo.MenuItem{
+					Label:   nativeApp.DesktopPetLabel(),
+					Type:    mygo.MenuItemCheckbox,
+					Checked: nativeApp.DesktopPetEnabled(),
+					Click: func(item *mygo.MenuItem, _ *mygo.Window) {
+						if quitting.Load() {
+							return
+						}
+						if !nativeApp.SetDesktopPetEnabled(item.IsChecked()) {
+							item.SetChecked(nativeApp.DesktopPetEnabled())
+							showMainWindow()
+							win.Invalidate()
+						}
+					},
+				})
+			}
+			return mygo.NewMenu(append(items, mygo.Separator(),
+				&mygo.MenuItem{
 					Label: quitLabel,
 					Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
 						quitApp()
 					},
 				},
-			})
+			))
 		}
 
+		refreshTrayMenu := func(loc nativeui.Locale) {
+			if tray != nil {
+				tray.SetMenu(buildTrayMenu(loc))
+			}
+		}
 		if createdTray, err := mygo.NewTray(mygo.TrayOptions{
 			ID:      "kinpage-tray",
 			Icon:    appIconPNG,
@@ -196,14 +272,24 @@ func main() {
 		}); err == nil {
 			tray = createdTray
 			tray.OnClick(showMainWindow)
-			nativeApp.SetOnLocaleChange(func(loc nativeui.Locale) {
-				if tray != nil {
-					tray.SetMenu(buildTrayMenu(loc))
-				}
-			})
+			nativeApp.SetOnLocaleChange(refreshTrayMenu)
 		} else {
 			log.Printf("system tray unavailable: %v", err)
 		}
+		nativeApp.SetOnDesktopPetChange(func() {
+			refreshTrayMenu(nativeApp.Locale())
+			win.Invalidate()
+		})
+		nativeApp.SetAppIconHandlers(func(icon resources.AppIcon) error {
+			png := icon.PNG()
+			if err := win.SetIcon(png); err != nil {
+				return err
+			}
+			if tray != nil {
+				return tray.SetIcon(png, false)
+			}
+			return nil
+		}, desktopshortcut.Apply)
 
 		win.OnClose(func(event *mygo.CloseEvent) {
 			if quitting.Load() {
@@ -216,23 +302,7 @@ func main() {
 				win.Hide()
 				return
 			}
-			// Fallback when system tray is unavailable: confirm and exit.
-			if !closing.CompareAndSwap(false, true) {
-				return
-			}
-			go func() {
-				defer closing.Store(false)
-				detail := "尚未保存的文章更改将会丢失。"
-				if library.ActivePublishCount() > 0 {
-					detail = "当前正在进行 IPNS 发布，强制关闭可能导致发布中断或站点无法解析。"
-				}
-				result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageQuestion, Title: "关闭邻页", Message: "确定关闭窗口？", Detail: detail, Buttons: []string{"取消", "关闭"}, DefaultButton: 0, CancelButton: 0})
-				if err == nil && result.Button == 1 {
-					quitting.Store(true)
-					nativeApp.Close()
-					win.Destroy()
-				}
-			}()
+			quitApp()
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -97,7 +97,7 @@ Section
   nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" upgrade-apply "$INSTDIR" "$PLUGINSDIR\update-payload" "$7" "$9"'
   Pop $0
   Pop $1
-  StrCmp $0 "0" install_done
+  StrCmp $0 "0" create_desktop_shortcut
   MessageBox MB_OK|MB_ICONSTOP "Update could not complete: $1. If an update is pending, close the app and rerun this same installer to resume." /SD IDOK
   SetErrorLevel 2
   Abort
@@ -150,9 +150,13 @@ record_done:
   nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" shortcut-create "$INSTDIR" "$PLUGINSDIR\planet-start.lnk" "$SMPROGRAMS\Kinpage.lnk"'
   Pop $0
   Pop $1
-  StrCmp $0 "0" install_done
+  StrCmp $0 "0" create_desktop_shortcut
 shortcut_failed:
   MessageBox MB_OK|MB_ICONEXCLAMATION "The app was installed, but its Start Menu shortcut could not be created. Existing shortcuts were not replaced." /SD IDOK
+create_desktop_shortcut:
+  nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" desktop-shortcut-create "$INSTDIR"'
+  Pop $0
+  Pop $1
   Goto install_done
 install_failed:
   MessageBox MB_OK|MB_ICONSTOP "Installation failed. Existing files were not intentionally removed; inspect the chosen directory before retrying." /SD IDOK
@@ -184,6 +188,14 @@ uninstall_allowed:
   SetErrorLevel 2
   Abort
 shortcut_checked:
+  nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" desktop-shortcut-remove "$INSTDIR"'
+  Pop $0
+  Pop $1
+  StrCmp $0 "0" desktop_shortcut_checked
+  MessageBox MB_OK|MB_ICONSTOP "Uninstall refused: desktop shortcut could not be removed: $1" /SD IDOK
+  SetErrorLevel 2
+  Abort
+desktop_shortcut_checked:
   !insertmacro DeleteOwned "Kinpage.exe"
   !insertmacro DeleteOwned "ipfs.exe"
   !insertmacro DeleteOwned "icon.png"

@@ -1,6 +1,7 @@
 package nativeui
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -9,7 +10,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
+	"windows/internal/desktoppet"
 	"windows/internal/store"
+	"windows/resources"
 )
 
 type viewMode int
@@ -72,6 +75,7 @@ type App struct {
 	editorHeroImage   string
 	editorState       *editor.State
 	editorBuffer      *editor.Buffer
+	editorInspiration editorInspiration
 	markdownOpts      markdown.Options
 	previewScroll     ui.ScrollState
 	readerScroll      ui.ScrollState
@@ -139,11 +143,25 @@ type App struct {
 	articleFilterSiteID string
 	composePickerOpen   bool
 	badgeWallOpen       bool
+	yearReviewOpen      bool
+	yearReviewScroll    ui.ScrollState
+	ttsStartedAt        time.Time
 	badgesHidden        bool
 	badgePositions      map[string]ui.Point
 	badgeDragOffsets    map[string]*ui.Point
 	badgeZOrder         []string
 	badgeDraggingID     string
+
+	// Background operations.
+	backgroundContext context.Context
+	invalidateWindow  func()
+
+	subscriptionsDirty atomic.Bool
+	subscriptionTask   *subscriptionTask
+	publicationQueue   []sitePublishRequest
+	publication        *sitePublishTask
+	publicationResults map[string]publishModalState
+	updateSettings     updateSettingsState
 
 	// Subscriptions & global search state.
 	selectedSubURL        string
@@ -195,6 +213,7 @@ type App struct {
 	// Native platform hooks (TTS, external browser preview, embedded WebView, image loader).
 	speaker          Speaker
 	openExternal     func(string) error
+	copyClipboard    func(string)
 	newWebView       WebViewFactory
 	imgLoader        *imageLoader
 	subShowWebView   bool
@@ -202,6 +221,7 @@ type App struct {
 	subWebViewURL    string
 	pal              macPalette
 	locale           Locale
+	publicGateway    string
 	onLocaleChange   func(Locale)
 	bitmapCache      map[bitmapDataKey]*ui.Bitmap
 	settingsMenuOpen bool
@@ -211,6 +231,15 @@ type App struct {
 	lastSavedPrefs   layoutPrefs
 	siteOrder        []string
 	subOrder         []string
+	appIcon          resources.AppIcon
+	appIconPreviews  map[resources.AppIcon]*ui.Bitmap
+	applyAppIcon     func(resources.AppIcon) error
+	applyShortcut    func(resources.AppIcon, bool) (bool, error)
+
+	desktopPetPrefs    desktopPetPrefs
+	desktopPet         *desktoppet.Window
+	desktopPetAnchor   uintptr
+	onDesktopPetChange func()
 
 	// Feedback status (dispatched as non-blocking macOS bottom-right toasts).
 	statusText     string
@@ -251,6 +280,12 @@ func New(backend Backend) *App {
 		openExternal:     openBrowserFile,
 		imgLoader:        newImageLoader(),
 		locale:           LocaleZhCN,
+	}
+	a.editorState.OnInput = func(event ui.InputEvent) bool {
+		if event.Kind == ui.InputPointerDown {
+			a.editorInspiration.phase = inspirationClosed
+		}
+		return false
 	}
 	a.syncEditorLocale()
 	a.Reload()
@@ -312,9 +347,7 @@ func (a *App) Reload() {
 	} else {
 		a.sites = sites
 	}
-	if subs, err := a.backend.Subscriptions(); err == nil {
-		a.subscriptions = subs
-	}
+	a.reloadSubscriptions()
 	if st, err := a.backend.IPFSStatus(); err == nil {
 		a.ipfsModal.status = st
 	}
@@ -587,7 +620,7 @@ func (a *App) publishCurrentDraft() {
 	a.editorTagsDirty = false
 	a.editorBuffer.MarkSaved()
 	a.Reload()
-	a.setStatus(a.tf("status.published", a.fallbackTitle(art.Title)))
+	a.setStatus(a.tf("status.articleSavedPending", a.fallbackTitle(art.Title)))
 }
 
 func (a *App) deleteCurrentDraft() {
@@ -629,7 +662,7 @@ func (a *App) currentArticle() *store.Article {
 }
 
 func (a *App) anyModalOpen() bool {
-	return a.createSiteOpen || a.composePickerOpen || a.badgeWallOpen || a.articleSettingsOpen ||
+	return a.createSiteOpen || a.composePickerOpen || a.badgeWallOpen || a.yearReviewOpen || a.articleSettingsOpen ||
 		a.moveArticleOpen || a.quickPostOpen || a.deleteArticleOpen || a.unsavedDialogOpen ||
 		a.followModalOpen || a.editSubOpen || a.unfollowOpen ||
 		a.searchModalOpen || a.relatedModalOpen ||

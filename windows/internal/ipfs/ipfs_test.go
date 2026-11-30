@@ -5,12 +5,15 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -99,7 +102,7 @@ func TestInitEnablesIPv4AndIPv6TCPAndQUICListeners(t *testing.T) {
 	}
 }
 
-func TestApplyLowPowerDefaultsAndPreservesOverrides(t *testing.T) {
+func TestApplyKuboDefaultsPreservesLowPowerOverrides(t *testing.T) {
 	raw := `{
 		"AutoNAT": {},
 		"Routing": {"Type": "auto", "DelegatedRouters": ["auto"]},
@@ -110,7 +113,7 @@ func TestApplyLowPowerDefaultsAndPreservesOverrides(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &config); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyLowPowerDefaults(config); err != nil {
+	if err := applyKuboDefaults(config, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	merged, err := json.Marshal(config)
@@ -171,7 +174,7 @@ func TestApplyLowPowerDefaultsAndPreservesOverrides(t *testing.T) {
 	if err := json.Unmarshal([]byte(overrideRaw), &override); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyLowPowerDefaults(override); err != nil {
+	if err := applyKuboDefaults(override, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	mergedOverride, err := json.Marshal(override)
@@ -200,6 +203,74 @@ func TestApplyLowPowerDefaultsAndPreservesOverrides(t *testing.T) {
 	}
 	if gotOverride.AutoNAT.ServiceMode != "enabled" || gotOverride.Routing.Type != "custom" || gotOverride.Swarm.ConnMgr.HighWater != 120 || gotOverride.Swarm.ConnMgr.LowWater != 20 || !gotOverride.Swarm.RelayService.Enabled {
 		t.Fatalf("explicit overrides were overwritten: %+v", gotOverride)
+	}
+}
+
+func TestApplyKuboDefaultsAddsReadRoutesOnlyToDefaultMainnetRouting(t *testing.T) {
+	const stockRouting = `{"Type":"autoclient","DelegatedRouters":["auto"]}`
+	const stockBootstrap = `["auto"]`
+	const publisherConfig = `{"DelegatedPublishers":["auto"]}`
+	stockRouters := []string{"auto"}
+	defaultRouters := []string{
+		"auto",
+		"https://delegated-ipfs.dev/routing/v1/providers",
+		"https://delegated-ipfs.dev/routing/v1/ipns",
+	}
+	cases := []struct {
+		name, routing, bootstrap, autoConf string
+		swarmKey, forcePrivate             bool
+		want                               []string
+	}{
+		{name: "fresh", routing: `{"DelegatedRouters":["auto"]}`, bootstrap: stockBootstrap, want: defaultRouters},
+		{name: "existing autoclient", routing: stockRouting, bootstrap: stockBootstrap, want: defaultRouters},
+		{name: "auto routing", routing: `{"Type":"auto","DelegatedRouters":["auto"]}`, bootstrap: stockBootstrap, want: defaultRouters},
+		{name: "explicit mainnet", routing: stockRouting, bootstrap: stockBootstrap, autoConf: `{"Enabled":true,"URL":"https://conf.ipfs-mainnet.org/autoconf.json"}`, want: defaultRouters},
+		{name: "DHT only", routing: `{"Type":"dhtclient","DelegatedRouters":["auto"]}`, bootstrap: stockBootstrap, want: stockRouters},
+		{name: "custom router", routing: `{"Type":"autoclient","DelegatedRouters":["auto","https://router.example/routing/v1/providers"]}`, bootstrap: stockBootstrap, want: []string{"auto", "https://router.example/routing/v1/providers"}},
+		{name: "delegation disabled", routing: `{"Type":"autoclient","DelegatedRouters":[]}`, bootstrap: stockBootstrap, want: []string{}},
+		{name: "delegation unset", routing: `{"Type":"autoclient"}`, bootstrap: stockBootstrap},
+		{name: "custom bootstrap", routing: stockRouting, bootstrap: `["/dnsaddr/bootstrap.example"]`, want: stockRouters},
+		{name: "AutoConf disabled", routing: stockRouting, bootstrap: stockBootstrap, autoConf: `{"Enabled":false}`, want: stockRouters},
+		{name: "custom AutoConf", routing: stockRouting, bootstrap: stockBootstrap, autoConf: `{"URL":"https://conf.example/autoconf.json"}`, want: stockRouters},
+		{name: "private swarm", routing: stockRouting, bootstrap: stockBootstrap, swarmKey: true, want: stockRouters},
+		{name: "force private swarm", routing: stockRouting, bootstrap: stockBootstrap, forcePrivate: true, want: stockRouters},
+	}
+	t.Setenv("LIBP2P_FORCE_PNET", "")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := t.TempDir()
+			if tc.swarmKey {
+				if err := os.WriteFile(filepath.Join(repo, "swarm.key"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.forcePrivate {
+				t.Setenv("LIBP2P_FORCE_PNET", "1")
+			}
+			config := map[string]json.RawMessage{
+				"Routing":   json.RawMessage(tc.routing),
+				"Bootstrap": json.RawMessage(tc.bootstrap),
+				"Ipns":      json.RawMessage(publisherConfig),
+			}
+			if tc.autoConf != "" {
+				config["AutoConf"] = json.RawMessage(tc.autoConf)
+			}
+			for range 2 {
+				if err := applyKuboDefaults(config, repo); err != nil {
+					t.Fatal(err)
+				}
+				var routing struct{ DelegatedRouters []string }
+				if err := json.Unmarshal(config["Routing"], &routing); err != nil {
+					t.Fatal(err)
+				}
+				if (routing.DelegatedRouters == nil) != (tc.want == nil) || !slices.Equal(routing.DelegatedRouters, tc.want) {
+					t.Fatalf("delegated routers = %#v, want %#v", routing.DelegatedRouters, tc.want)
+				}
+			}
+			if string(config["Bootstrap"]) != tc.bootstrap || string(config["Ipns"]) != publisherConfig {
+				t.Fatal("bootstrap or publisher configuration changed")
+			}
+		})
 	}
 }
 
@@ -935,4 +1006,115 @@ func TestResolveAndReadIPNSContentSubdirectoryOffline(t *testing.T) {
 	if err != nil || string(b) != `{"name":"Nested"}` {
 		t.Fatalf("data=%q err=%v", b, err)
 	}
+}
+
+func closedLoopbackPort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return port
+}
+
+func TestValidateKeyAPICleansUpStaleLoopbackFiles(t *testing.T) {
+	repo := t.TempDir()
+	apiPort := closedLoopbackPort(t)
+	gwPort := closedLoopbackPort(t)
+
+	apiPath := filepath.Join(repo, "api")
+	gwPath := filepath.Join(repo, "gateway")
+	if err := os.WriteFile(apiPath, []byte(fmt.Sprintf("/ip4/127.0.0.1/tcp/%d\n", apiPort)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gwPath, []byte(fmt.Sprintf("http://127.0.0.1:%d\n", gwPort)), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	client := New("missing", repo)
+	if err := client.ValidateKeyAPI(); err != nil {
+		t.Fatalf("expected stale api file to be cleaned up, got: %v", err)
+	}
+	if _, err := os.Lstat(apiPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale api file was not removed: %v", err)
+	}
+	if _, err := os.Lstat(gwPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale gateway file was not removed: %v", err)
+	}
+}
+
+func TestValidateKeyAPIRejectsListeningForeignLoopbackAPI(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	repo := t.TempDir()
+	apiPath := filepath.Join(repo, "api")
+	if err := os.WriteFile(apiPath, []byte(fmt.Sprintf("/ip4/127.0.0.1/tcp/%d", port)), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	client := New("missing", repo)
+	if err := client.ValidateKeyAPI(); err == nil {
+		t.Fatal("listening foreign loopback api file was accepted")
+	}
+	if _, err := os.Lstat(apiPath); err != nil {
+		t.Fatalf("active foreign api file should not be removed: %v", err)
+	}
+}
+
+func TestValidateKeyAPIRejectsNonLoopbackAndTamperedOwnedAPI(t *testing.T) {
+	t.Run("non-loopback", func(t *testing.T) {
+		repo := t.TempDir()
+		apiPath := filepath.Join(repo, "api")
+		if err := os.WriteFile(apiPath, []byte("/ip4/192.168.1.2/tcp/5001"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		client := New("missing", repo)
+		if err := client.ValidateKeyAPI(); err == nil {
+			t.Fatal("non-loopback api file was accepted")
+		}
+		if _, err := os.Lstat(apiPath); err != nil {
+			t.Fatalf("non-loopback api file should not be removed: %v", err)
+		}
+	})
+
+	t.Run("port zero", func(t *testing.T) {
+		repo := t.TempDir()
+		apiPath := filepath.Join(repo, "api")
+		if err := os.WriteFile(apiPath, []byte("/ip4/127.0.0.1/tcp/0"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		client := New("missing", repo)
+		if err := client.ValidateKeyAPI(); err == nil {
+			t.Fatal("port-zero api file was accepted")
+		}
+		if _, err := os.Lstat(apiPath); err != nil {
+			t.Fatalf("port-zero api file should not be removed: %v", err)
+		}
+	})
+
+	t.Run("tampered while owned daemon running", func(t *testing.T) {
+		repo := t.TempDir()
+		closedPort := closedLoopbackPort(t)
+		apiPath := filepath.Join(repo, "api")
+		if err := os.WriteFile(apiPath, []byte(fmt.Sprintf("/ip4/127.0.0.1/tcp/%d", closedPort)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		client := New("missing", repo)
+		client.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/5001", "http://127.0.0.1:8080")
+		if err := client.ValidateKeyAPI(); err == nil {
+			t.Fatal("tampered owned api file was accepted")
+		}
+		if _, err := os.Lstat(apiPath); err != nil {
+			t.Fatalf("api file should not be removed while daemon is running: %v", err)
+		}
+	})
 }

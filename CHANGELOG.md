@@ -7,12 +7,89 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Added
 
 - Added the iOS and Android Kinpage companion with on-device Markdown drafts, offline subscription reading, and authenticated IPFS publication through Kinpage on Windows.
+
+### Fixed
+
+- Automatically clean up stale loopback Kubo `api` and `gateway` files left behind after an ungraceful exit or job-object termination when no process is listening on the recorded port, preventing the IPFS node from getting stuck with a false foreign-API error on startup while continuing to reject active external or non-loopback API files.
+
+## [0.1.6] - 2026-11-30
+
+### Added
+
+- Amo pats the page in time with keyboard and mouse clicks, follows the pointer, and reacts to scrolling, quick pointer shakes, and gentle head strokes. It dozes off after inactivity and wakes with the next input.
+- Added a miniature keyboard and mouse beneath Amo. Keycaps, mouse buttons, and the scroll wheel react to input, and the latest letter or digit appears briefly on the page.
+- Added a right-click visibility menu for Amo that shares the desktop pet setting with the system tray.
+
+### Fixed
+
+- Made Amo track the pointer more smoothly while being dragged.
+
+## [0.1.5] - 2026-11-30
+
+### Fixed
+
+- Ensure standalone NSIS upgrades as well as fresh installs create the `Kinpage.lnk` Desktop shortcut via `desktopshortcut.CreateInstalled` (supporting OneDrive-backed Desktop folders, managed icon cleanup on uninstall, and immediate Explorer refresh).
+
+## [0.1.4] - 2026-11-29
+
+### Fixed
+
+- Create a Desktop shortcut (`Kinpage.lnk`) during standalone NSIS installation via `installer-guard` without overwriting existing shortcuts, matching the existing uninstaller cleanup.
+- Bind the bundled `ipfs.exe` daemon to a Windows `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` job object and shut down the node before quitting from the taskbar tray so no orphaned `ipfs.exe` process remains after exiting Kinpage.
+
+## [0.1.3] - 2026-11-29
+
+### Added
+
+- Added restrained motion polish across Native UI: sticky article title with a hairline reading progress bar in the reader top toolbar, a hover mini-achievement card on the Writing Desk 3D trophy, staggered entrance animation for the 4 Writing Achievements medal pedestals, a horizontal 5-tier 3D trophy shelf, a local scroll-storytelling Writing Year in Review sheet, subtle Writing Desk masthead parallax, empty-workspace intro unfold, a TTS speaking title marquee pill, and a downward mask-unfurl reveal for Writing Desk darkroom card covers.
+
+## [0.1.2] - 2026-11-29
+
+### Added
+
+- Added quick toolbar actions on the article reader page to open the current article's remote (public gateway / custom domain) and local (Kubo gateway) URLs directly in the browser.
+- Restored the Public IPFS Gateway selector (`eth.sucks`, `Aleph Cloud`, `dweb.link`, `ipfs.io`, persisted in `nativeui-layout.json` and searchable in Global Settings) and added copyable, browser-openable published site addresses (Public Gateway, Local Gateway, Cloudflare Pages, IPNS, and CID) in Publish Details, Site Settings → Publish Behavior, and the sidebar site context menu.
+- Added a hover-only darkroom cover reveal for Writing Desk article and draft cards using eight embedded paper and bookbinding textures, keeping cards pure Letterpress paper at rest and gently developing a vertical-fade artwork veil on hover in both light and dark modes.
+
+## [0.1.1] - 2026-11-29
+
+### Added
+
+- Wired the 3D metallic enamel writing medal and 5-tier trophy artwork (`bronze` to `orbit`) into the Writing Desk draggable badges, masthead trophy trigger, and Writing Achievements showcase using 256×256 scaled embedded assets while keeping the original high-resolution master PNGs untouched.
+
+- Added Dawn, Tide, and Orbit app icons alongside the classic Kinpage icon. Choose an icon in General settings to update the window, notification area, and existing Kinpage desktop shortcut. General settings can also create the shortcut.
+- Added Amo, an optional desktop pet that blinks, looks toward the pointer, and taps its page when clicked. Show or hide it in General settings or from the system tray. Drag it to move it, and Kinpage remembers where you left it.
+- Added an apple tree to the Markdown editor. An apple lands on the page, reveals a local writing prompt, and lets the writer resume at the original cursor.
+- Added eight original site templates with sample previews for magazines, portfolios, public notebooks, newsletters, changelogs, podcasts, travel journals, and link collections.
 - Restored Day / Week / Month heatmap modes (`日` / `周` / `月`) on the Writing Desk masthead with a compact segmented switcher positioned directly below the Trophy icon and persisted in `nativeui-layout.json`.
 - Added locally computed, freely draggable low-saturation writing badges (Active Days, Best Streak, Published Posts, and Live Planets) to the right of the Writing Desk date masthead alongside the 14-week activity heatmap, with persistent placement and collapse state in `nativeui-layout.json`, narrow-window trophy fallback, and a full Writing Achievements sheet (`macSheet`) with milestone progress and one-click layout reset.
 
 ### Changed
 
 - Replaced the built-in site avatars with 12 original illustrations and centered the picker rows at wide and narrow window sizes.
+
+### Changed
+
+- Unified Global Settings and Site Settings window structure: added persistent current-site identity in Site Settings, moved Data Repository into Data & Storage and Publish Behavior (IPNS + Prewarm) into Publish & Pinning with per-page save isolation, upgraded both windows with field-level search, target highlighting, and "Back to Search Results", aligned Deployment targets to Cloudflare Pages and SSH (rsync) with persisted backend summaries and isolated modal drafts, separated Custom Code enable checkboxes from expand-to-edit controls, added per-action IPFS prerequisite notes, isolated AI Assistant and Local API modal drafts with distinct connection-test and save-vs-start feedback, and added in-page keyword filtering to App Logs.
+
+### Fixed
+
+- Preserve the Kinpage desktop shortcut when changing its icon on Windows installations that use short path aliases.
+- Keep the window responsive while following, editing, or refreshing subscriptions. Show the article list as soon as it is saved and load the site icon in the background, with WebP support and a separate timeout per icon candidate.
+- Allow slow article images to keep downloading while data arrives, and display registered relative images in the article reader and editor preview.
+- Move the data repository on the next startup so recent saves, article and draft attachments, and local integration settings move together.
+- Preserve registered cover images and regenerate recognized tag pages when exporting a previously imported `.planet` backup again.
+- Save editor articles with a pending-publication status. Queue site publication in the background and keep newer content pending when an earlier revision finishes.
+- Prompt to save or discard unsaved draft changes when quitting from the tray or closing a window without a tray.
+- Refresh stale subscriptions at startup and every 15 minutes while running. Keep cached articles during outages and use the local calendar day for Today.
+- Restore Check for Updates in General settings, with an optional startup check against a configured trusted source and verified installer downloads.
+- Remove the installation's own desktop shortcut during NSIS uninstall while preserving shortcuts to other programs or with custom icons.
+
+### Security
+
+- Build bundled Kubo 0.43.2 from pinned upstream source with Go 1.27.4. Match the Kubo binary and its license materials across NSIS and MSIX, and link the vulnerability scan to both package hashes.
+- Update the bundled Kubo build to gRPC 1.83.2, klauspost/compress 1.20.2, and OpenTelemetry 1.47.0 for four upstream advisory fixes.
+- Query the IPFS Foundation's delegated read endpoint alongside the DHT for CID providers and signed IPNS records on the default mainnet profile. Keep provider announcements and IPNS publishing on the DHT.
 
 ## [0.1.0] - 2026-11-26
 

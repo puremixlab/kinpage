@@ -15,6 +15,16 @@ func (a *App) View(c *ui.Context) {
 	if !a.loaded || a.externalDirty.Swap(false) {
 		a.Reload()
 	}
+	if a.subscriptionsDirty.Swap(false) {
+		a.reloadSubscriptions()
+	}
+	a.finishSubscriptionTask()
+	a.finishSitePublication()
+	a.finishUpdateOperation()
+	if a.editorInspiration.phase != inspirationClosed &&
+		(!a.editing || a.mode != viewSite || a.editorBuffer.Version() != a.editorInspiration.bufferVersion) {
+		a.editorInspiration.phase = inspirationClosed
+	}
 
 	if !a.anyModalOpen() {
 		if a.editing && c.Shortcut(ui.Ctrl, ui.KeyS) {
@@ -88,6 +98,7 @@ func (a *App) View(c *ui.Context) {
 	a.viewCreateSiteModal(c)
 	a.viewComposePickerModal(c)
 	a.viewBadgeWallModal(c)
+	a.viewYearReviewModal(c)
 	a.viewArticleSettingsModal(c)
 	a.viewMoveArticleSheet(c)
 	a.viewQuickPostModal(c)

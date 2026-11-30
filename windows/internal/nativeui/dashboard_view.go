@@ -1,12 +1,14 @@
 package nativeui
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/display"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"windows/internal/feeds"
 	"windows/internal/store"
 )
 
@@ -24,23 +26,35 @@ var featuredPlanetAddresses = []string{
 }
 
 func (a *App) followFeaturedPlanets() {
-	if a.backend == nil {
-		return
-	}
-	followed := 0
-	var lastErr error
-	for _, addr := range featuredPlanetAddresses {
-		if _, err := a.backend.Follow(addr); err != nil {
-			lastErr = err
-		} else {
-			followed++
+	backend := a.backend
+	if a.startSubscriptionTask(followFeaturedTask, func(ctx context.Context) func() {
+		followed := 0
+		var lastErr error
+		var icons []feeds.IconLoader
+		for _, addr := range featuredPlanetAddresses {
+			if ctx.Err() != nil {
+				break
+			}
+			if update, err := backend.FollowContext(ctx, addr); err != nil {
+				lastErr = err
+			} else {
+				followed++
+				icons = append(icons, update.FinishIcon)
+			}
 		}
-	}
-	a.Reload()
-	if followed > 0 {
-		a.setStatus(a.tf("status.followedFeatured", followed))
-	} else if lastErr != nil {
-		a.setError(a.tf("status.followFeaturedErr", lastErr.Error()))
+		return func() {
+			a.reloadSubscriptions()
+			for _, load := range icons {
+				a.loadSubscriptionIcon(load)
+			}
+			if followed > 0 {
+				a.setStatus(a.tf("status.followedFeatured", followed))
+			} else if lastErr != nil {
+				a.setError(a.tf("status.followFeaturedErr", lastErr.Error()))
+			}
+		}
+	}) {
+		a.setStatus(a.t("status.followingFeatured"))
 	}
 }
 
@@ -161,9 +175,10 @@ func (a *App) viewDashboard(c *ui.Context) {
 		ui.Column(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).PaddingX(36).PaddingY(28).Children(func() {
 			ui.Column(c).Width(containerW).Gap(24).Children(func() {
 				if a.dashboard.SiteCount == 0 {
-					ui.Column(c).AlignSelf(ui.Stretch).Padding(40).Radius(12).
+					ui.Column(c.Key("dash-onboarding-card")).AlignSelf(ui.Stretch).Padding(40).Radius(12).
 						Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
-						Shadow(0, 4, 14, 0, pal.prefsCardShadow).Children(func() {
+						Shadow(0, 4, 14, 0, pal.prefsCardShadow).
+						Transition(onboardingIntroTransition).Children(func() {
 						display.Empty(c, display.EmptyProps{
 							Icon:        lucide.Globe(),
 							Title:       a.t("dashboard.emptyTitle"),
@@ -198,6 +213,11 @@ func (a *App) viewDashboard(c *ui.Context) {
 	})
 }
 
+var onboardingIntroTransition = ui.ElementTransition{
+	Duration: 340 * time.Millisecond,
+	Enter:    &ui.Motion{Opacity: 0, Y: 12, Scale: 0.985},
+}
+
 func (a *App) viewDashboardMasthead(c *ui.Context, containerW float32) {
 	pal := a.pal
 	dateText := a.formatMastheadDate(time.Now())
@@ -215,8 +235,23 @@ func (a *App) viewDashboardMasthead(c *ui.Context, containerW float32) {
 	dateW, _ := c.MeasureText(0, ui.Span{Text: dateText, Font: macPlanetFont, Size: dateSize, Weight: 600})
 	availBadgeW := containerW - dateW - utilityRailW - heatmapW - mastheadGaps
 
+	// Subtle vertical parallax as the user scrolls down into their articles.
+	parallaxY := a.dashboardScroll.Y * 0.28
+	if parallaxY < 0 {
+		parallaxY = 0
+	} else if parallaxY > 18 {
+		parallaxY = 18
+	}
+	parallaxOpacity := 1 - a.dashboardScroll.Y/320
+	if parallaxOpacity < 0.72 {
+		parallaxOpacity = 0.72
+	} else if parallaxOpacity > 1 {
+		parallaxOpacity = 1
+	}
+
 	badgesVisible := false
-	ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
+	ui.Row(c.Key("dash-masthead")).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).
+		Translate(0, parallaxY).Opacity(parallaxOpacity).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(18).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, dateText).
 				Font(macPlanetFont).FontSize(dateSize).FontWeight(600).LetterSpacing(-0.02).
@@ -258,25 +293,111 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 				}
 			}
 
-			wallBtn := ui.ButtonBase(c.Key("dash-badges-wall")).
-				Label(a.t("dashboard.badge.wallTitle")).
-				Size(24, 24).Radius(6).Center().Cursor(ui.CursorPointer).
-				Tooltip(a.t("dashboard.badge.wallTooltip")).
-				Transition(rowHoverTransition)
-			if wallBtn.Hovered() {
-				wallBtn.Background(pal.hover)
-			}
-			wallBtn.Children(func() {
-				ui.Icon(c, lucide.Trophy()).Size(13.5, 13.5).TextColor(pal.prefsMuted)
+			badges := a.writingBadges()
+			trophyTier, trophyTitleKey, hasAnyBadge := writingTrophyRank(badges)
+			ui.Box(c.Key("dash-trophy-anchor")).Children(func() {
+				wallBtn := ui.ButtonBase(c.Key("dash-badges-wall")).
+					Label(a.t("dashboard.badge.wallTitle")).
+					Size(28, 28).Radius(6).Center().Cursor(ui.CursorPointer).
+					Tooltip(a.t(trophyTitleKey) + " · " + a.t("dashboard.badge.wallTooltip")).
+					Transition(rowHoverTransition)
+				trophyHovered := wallBtn.Hovered()
+				if trophyHovered {
+					wallBtn.Background(pal.hover)
+				}
+				wallBtn.Children(func() {
+					if bmp := trophyBitmapFor(trophyTier); bmp != nil {
+						img := ui.Image(c, bmp).Size(24, 24)
+						if !hasAnyBadge {
+							img.Grayscale().Opacity(0.50)
+						}
+					} else {
+						ui.Icon(c, lucide.Trophy()).Size(13.5, 13.5).TextColor(pal.prefsMuted)
+					}
+				})
+				if wallBtn.Clicked() {
+					a.badgeWallOpen = true
+				}
+				if trophyHovered && !a.badgeWallOpen {
+					a.viewTrophyHoverCard(c, badges, trophyTier, trophyTitleKey, hasAnyBadge)
+				}
 			})
-			if wallBtn.Clicked() {
-				a.badgeWallOpen = true
-			}
 		})
 
 		// Directly below the Trophy: compact Day / Week / Month heatmap mode switcher.
 		a.viewHeatmapModeSwitcher(c)
 	})
+}
+
+var trophyHoverCardTransition = ui.ElementTransition{
+	Duration:     160 * time.Millisecond,
+	ExitDuration: 120 * time.Millisecond,
+	Enter:        &ui.Motion{Opacity: 0, X: 6},
+	Exit:         &ui.Motion{Opacity: 0, X: 4},
+}
+
+func (a *App) viewTrophyHoverCard(c *ui.Context, badges []store.WritingBadge, trophyTier, trophyTitleKey string, hasAnyBadge bool) {
+	pal := a.pal
+	unlocked := 0
+	for _, b := range badges {
+		if b.Unlocked {
+			unlocked++
+		}
+	}
+	progress := float32(0)
+	if len(badges) > 0 {
+		progress = float32(unlocked) / float32(len(badges))
+	}
+
+	ui.Column(c.Key("dash-trophy-hover-card")).
+		Absolute().Top(-6).Right(78).ZIndex(50).
+		Width(206).Padding(10, 12, 10, 12).Gap(7).Radius(10).
+		Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
+		Shadow(0, 6, 18, 0, pal.prefsCardShadow).
+		Transition(trophyHoverCardTransition).
+		Children(func() {
+			ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(7).MinWidth(0).Children(func() {
+					if bmp := trophyBitmapFor(trophyTier); bmp != nil {
+						img := ui.Image(c, bmp).Size(22, 22)
+						if !hasAnyBadge {
+							img.Grayscale().Opacity(0.45)
+						}
+					}
+					ui.Text(c, a.t(trophyTitleKey)).Font(macPlanetFont).FontSize(12).FontWeight(600).
+						TextColor(pal.prefsInk).NoWrap().Ellipsis("…")
+				})
+				ui.Box(c).Padding(1, 5, 1, 5).Radius(4).Background(pal.hover).Shrink(0).Children(func() {
+					ui.Text(c, fmt.Sprintf("%d/%d", unlocked, len(badges))).
+						Font(macPlanetFont).FontSize(10.5).FontWeight(600).FontFeatures("tnum").
+						TextColor(pal.prefsSecondary).NoWrap()
+				})
+			})
+			ui.Row(c).AlignSelf(ui.Stretch).Height(3).Radius(1.5).Clip().Background(pal.hover).Children(func() {
+				if progress > 0 {
+					ui.Box(c).Grow(progress).Height(3).Background(pal.prefsInk.Alpha(0.75))
+				}
+				if rem := 1 - progress; rem > 0.001 {
+					ui.Box(c).Grow(rem).Height(3)
+				}
+			})
+			ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+					for _, b := range badges {
+						spec := badgeVisualFor(b.Kind)
+						dot := pal.prefsMuted.Alpha(0.25)
+						if b.Unlocked {
+							dot = spec.lightAccent
+							if pal.dark {
+								dot = spec.darkAccent
+							}
+						}
+						ui.Box(c).Size(6, 6).Radius(3).Background(dot)
+					}
+				})
+				ui.Text(c, a.t("dashboard.badge.wallTitle")).Font(macPlanetFont).FontSize(10.5).TextColor(pal.prefsMuted).NoWrap()
+			})
+		})
 }
 
 func (a *App) viewHeatmapModeSwitcher(c *ui.Context) {
@@ -723,6 +844,7 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 						}
 						dotColor := a.siteStatusDotColor(siteID)
 
+						coverBmp := writingDeskCoverFor(cacheKey)
 						card := ui.ButtonBase(c.Key(cardKey)).Label(label).
 							Grow(1).MinWidth(0).MinHeight(148).Radius(10).
 							Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
@@ -734,9 +856,10 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 						}
 						card.Children(func() {
 							ui.Column(c).Fill().Radius(10).Clip().AlignItems(ui.Start).Children(func() {
+								viewDarkroomCoverOverlay(c, "cover-"+cardKey, coverBmp, hovered, pal)
 								// Top 0.5px specular light edge (Letterpress Paper).
-								ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(topHighlight)
-								ui.Column(c).Fill().Padding(18, 20, 15, 20).Gap(8).AlignItems(ui.Start).Children(func() {
+								ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).ZIndex(1).Background(topHighlight)
+								ui.Column(c).Fill().ZIndex(1).Padding(18, 20, 15, 20).Gap(8).AlignItems(ui.Start).Children(func() {
 									// Top metadata: site dot + site name on left, date on right.
 									ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 										ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {

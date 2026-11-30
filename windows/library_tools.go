@@ -28,7 +28,7 @@ func (l *Library) ensureAPIServer() *localapi.Server {
 				return err
 			},
 			PublishMobile: func(article store.Article) (publisher.Result, error) {
-				return l.publishSite(article.SiteID, &article)
+				return l.publishSite(context.Background(), article.SiteID, &article)
 			},
 		})
 	}
@@ -65,7 +65,7 @@ func (l *Library) MoveDataDir(ctx context.Context) (string, error) {
 	if defaultDir == "" {
 		defaultDir = currentDir
 	}
-	if err := store.MigrateDataDir(defaultDir, currentDir, dirs[0]); err != nil {
+	if err := store.ScheduleDataDirMigration(defaultDir, currentDir, dirs[0]); err != nil {
 		return "", err
 	}
 	return dirs[0], nil
@@ -176,7 +176,8 @@ func (l *Library) ConfigureLocalAPI(enabled bool, port int, authEnabled bool, us
 	}
 	srv := l.ensureAPIServer()
 	if err := srv.Sync(root); err != nil {
-		return localapi.Status{}, err
+		st, _ := srv.Status(root)
+		return st, fmt.Errorf("配置已保存，但服务启动失败: %w", err)
 	}
 	return srv.Status(root)
 }
