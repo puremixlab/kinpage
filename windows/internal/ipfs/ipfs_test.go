@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1004,4 +1006,115 @@ func TestResolveAndReadIPNSContentSubdirectoryOffline(t *testing.T) {
 	if err != nil || string(b) != `{"name":"Nested"}` {
 		t.Fatalf("data=%q err=%v", b, err)
 	}
+}
+
+func closedLoopbackPort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return port
+}
+
+func TestValidateKeyAPICleansUpStaleLoopbackFiles(t *testing.T) {
+	repo := t.TempDir()
+	apiPort := closedLoopbackPort(t)
+	gwPort := closedLoopbackPort(t)
+
+	apiPath := filepath.Join(repo, "api")
+	gwPath := filepath.Join(repo, "gateway")
+	if err := os.WriteFile(apiPath, []byte(fmt.Sprintf("/ip4/127.0.0.1/tcp/%d\n", apiPort)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gwPath, []byte(fmt.Sprintf("http://127.0.0.1:%d\n", gwPort)), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	client := New("missing", repo)
+	if err := client.ValidateKeyAPI(); err != nil {
+		t.Fatalf("expected stale api file to be cleaned up, got: %v", err)
+	}
+	if _, err := os.Lstat(apiPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale api file was not removed: %v", err)
+	}
+	if _, err := os.Lstat(gwPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale gateway file was not removed: %v", err)
+	}
+}
+
+func TestValidateKeyAPIRejectsListeningForeignLoopbackAPI(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	repo := t.TempDir()
+	apiPath := filepath.Join(repo, "api")
+	if err := os.WriteFile(apiPath, []byte(fmt.Sprintf("/ip4/127.0.0.1/tcp/%d", port)), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	client := New("missing", repo)
+	if err := client.ValidateKeyAPI(); err == nil {
+		t.Fatal("listening foreign loopback api file was accepted")
+	}
+	if _, err := os.Lstat(apiPath); err != nil {
+		t.Fatalf("active foreign api file should not be removed: %v", err)
+	}
+}
+
+func TestValidateKeyAPIRejectsNonLoopbackAndTamperedOwnedAPI(t *testing.T) {
+	t.Run("non-loopback", func(t *testing.T) {
+		repo := t.TempDir()
+		apiPath := filepath.Join(repo, "api")
+		if err := os.WriteFile(apiPath, []byte("/ip4/192.168.1.2/tcp/5001"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		client := New("missing", repo)
+		if err := client.ValidateKeyAPI(); err == nil {
+			t.Fatal("non-loopback api file was accepted")
+		}
+		if _, err := os.Lstat(apiPath); err != nil {
+			t.Fatalf("non-loopback api file should not be removed: %v", err)
+		}
+	})
+
+	t.Run("port zero", func(t *testing.T) {
+		repo := t.TempDir()
+		apiPath := filepath.Join(repo, "api")
+		if err := os.WriteFile(apiPath, []byte("/ip4/127.0.0.1/tcp/0"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		client := New("missing", repo)
+		if err := client.ValidateKeyAPI(); err == nil {
+			t.Fatal("port-zero api file was accepted")
+		}
+		if _, err := os.Lstat(apiPath); err != nil {
+			t.Fatalf("port-zero api file should not be removed: %v", err)
+		}
+	})
+
+	t.Run("tampered while owned daemon running", func(t *testing.T) {
+		repo := t.TempDir()
+		closedPort := closedLoopbackPort(t)
+		apiPath := filepath.Join(repo, "api")
+		if err := os.WriteFile(apiPath, []byte(fmt.Sprintf("/ip4/127.0.0.1/tcp/%d", closedPort)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		client := New("missing", repo)
+		client.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/5001", "http://127.0.0.1:8080")
+		if err := client.ValidateKeyAPI(); err == nil {
+			t.Fatal("tampered owned api file was accepted")
+		}
+		if _, err := os.Lstat(apiPath); err != nil {
+			t.Fatalf("api file should not be removed while daemon is running: %v", err)
+		}
+	})
 }

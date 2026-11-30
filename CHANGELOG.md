@@ -4,6 +4,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+### Fixed
+
+- Automatically clean up stale loopback Kubo `api` and `gateway` files left behind after an ungraceful exit or job-object termination when no process is listening on the recorded port, preventing the IPFS node from getting stuck with a false foreign-API error on startup while continuing to reject active external or non-loopback API files.
+
 ## [0.1.6] - 2026-11-30
 
 ### Added
