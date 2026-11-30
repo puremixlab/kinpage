@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-11-30
+
 ### Added
 
 - Amo pats the page in time with keyboard and mouse clicks, follows the pointer, and reacts to scrolling, quick pointer shakes, and gentle head strokes. It dozes off after inactivity and wakes with the next input.
