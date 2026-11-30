@@ -7,6 +7,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Added
 
 - Amo pats the page in time with keyboard and mouse clicks, follows the pointer, and reacts to scrolling, quick pointer shakes, and gentle head strokes. It dozes off after inactivity and wakes with the next input.
+- Added a miniature keyboard and mouse beneath Amo. Keycaps, mouse buttons, and the scroll wheel react to input, and the latest letter or digit appears briefly on the page.
 
 ## [0.1.5] - 2026-11-30
 

@@ -101,10 +101,11 @@ type pointerPress struct {
 type Window struct {
 	handle       uintptr
 	position     image.Point
-	sprite       *sprite
+	scene        *scene
 	surface      *surface
 	motion       motion
-	lastPose     pose
+	controls     controls
+	lastPose     scenePose
 	press        pointerPress
 	layoutNeeded bool
 	inputActive  bool
@@ -207,8 +208,12 @@ func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			w.layoutNeeded = true
 		case wmInput:
 			if w.inputActive {
-				if pulse := readInputPulse(lp); pulse != 0 {
-					w.motion.input(time.Now(), pulse)
+				if event := readInputEvent(lp); event != (inputEvent{}) {
+					now := time.Now()
+					w.controls.input(now, event)
+					if event.pulse != 0 {
+						w.motion.input(now, event.pulse)
+					}
 				}
 			}
 			if wp&0xff == 0 { // RIM_INPUT needs the default cleanup.
@@ -278,13 +283,13 @@ func (w *Window) tick(now time.Time) {
 	}
 	var target gazeAim
 	if ok != 0 {
-		bounds := image.Rectangle{Min: w.position, Max: w.position.Add(w.surface.size)}
-		overHead := w.sprite.overHead(cursor.Sub(w.position))
+		bounds := w.scene.catBounds.Add(w.position)
+		overHead := w.scene.cat.overHead(cursor.Sub(bounds.Min))
 		target = w.motion.trackPointer(now, cursor, bounds, overHead, w.press.key != 0)
 	}
-	next := w.motion.frame(now, target, w.press.dragged)
+	next := scenePose{cat: w.motion.frame(now, target, w.press.dragged), controls: w.controls.frame(now)}
 	if next != w.lastPose {
-		if err := w.surface.paint(w.handle, w.position, w.sprite.paint(next)); err == nil {
+		if err := w.surface.paint(w.handle, w.position, w.scene.paint(next)); err == nil {
 			w.lastPose = next
 		}
 	}
@@ -292,7 +297,7 @@ func (w *Window) tick(now time.Time) {
 
 func (w *Window) drag(cursor image.Point) {
 	delta := cursor.Sub(w.press.cursor)
-	threshold := max(3, w.surface.size.X/38)
+	threshold := max(3, w.scene.catBounds.Dx()/38)
 	if !w.press.dragged && delta.In(image.Rect(1-threshold, 1-threshold, threshold, threshold)) {
 		return
 	}
@@ -309,7 +314,7 @@ func (w *Window) release(cursor image.Point, now time.Time) {
 		w.finishDrag()
 	} else {
 		local := cursor.Sub(w.position)
-		if w.sprite.frame.RGBAAt(local.X, local.Y).A != 0 {
+		if w.scene.frame.RGBAAt(local.X, local.Y).A != 0 {
 			w.motion.tap(now)
 		}
 	}
@@ -334,7 +339,7 @@ func (w *Window) place(position image.Point, dpi int, work image.Rectangle) erro
 	if w.surface != nil && w.surface.size == size {
 		return w.move(position)
 	}
-	spr, err := newSprite(size)
+	scene, err := newScene(size)
 	if err != nil {
 		return err
 	}
@@ -342,14 +347,14 @@ func (w *Window) place(position image.Point, dpi int, work image.Rectangle) erro
 	if err != nil {
 		return err
 	}
-	if err := buf.paint(w.handle, position, spr.paint(w.lastPose)); err != nil {
+	if err := buf.paint(w.handle, position, scene.paint(w.lastPose)); err != nil {
 		buf.close()
 		return err
 	}
 	if w.surface != nil {
 		w.surface.close()
 	}
-	w.sprite, w.surface, w.position = spr, buf, position
+	w.scene, w.surface, w.position = scene, buf, position
 	return nil
 }
 
@@ -376,8 +381,8 @@ func windowDPI(hwnd uintptr) int {
 }
 
 func petSize(dpi int, work image.Rectangle) image.Point {
-	width := min((152*dpi+48)/96, work.Dx(), work.Dy()*spriteCrop.Dx()/spriteCrop.Dy())
-	return image.Pt(width, (width*spriteCrop.Dy()+spriteCrop.Dx()/2)/spriteCrop.Dx())
+	width := min((sceneWidth*dpi+48)/96, work.Dx(), work.Dy()*sceneWidth/sceneHeight)
+	return image.Pt(width, (width*sceneHeight+sceneWidth/2)/sceneWidth)
 }
 
 func workArea(hwnd uintptr, position *image.Point) (image.Rectangle, error) {
