@@ -101,7 +101,12 @@ func (c *Client) Init() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.process != nil {
-		return errors.New("Kubo 正在运行，不能修改仓库配置")
+		select {
+		case <-c.exited:
+			c.clearDaemonState()
+		default:
+			return errors.New("Kubo 正在运行，不能修改仓库配置")
+		}
 	}
 	repoInfo, repoErr := os.Lstat(c.repo)
 	if repoErr == nil {
@@ -362,7 +367,12 @@ func (c *Client) Start(offline bool) error {
 
 func (c *Client) startLocked(offline bool) error {
 	if c.process != nil {
-		return errors.New("Kubo is already running")
+		select {
+		case <-c.exited:
+			c.clearDaemonState()
+		default:
+			return errors.New("Kubo is already running")
+		}
 	}
 	if err := c.validateKeyAPI(); err != nil {
 		return err
