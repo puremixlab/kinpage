@@ -122,7 +122,7 @@ export function ArticleScreen({ route }: NativeStackScreenProps<Routes, 'Article
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{entry.title || copy.untitledEntry}</Text>
       {entry.publishedAt !== null && <Text style={[layout.small, { color: colors.muted }]}>{formatDate(entry.publishedAt)}</Text>}
       <View style={[layout.wrap, { marginTop: 8 }]}>
-        <Button label={entry.starred ? copy.unsaveArticle : copy.saveArticle} icon={Bookmark} tone="quiet"
+        <Button label={entry.starred ? copy.unsaveArticle : copy.saveArticle} icon={Bookmark} tone="quiet" selected={!!entry.starred}
           onPress={() => update(() => setStarred(db, key, !entry.starred))} />
         <Button label={entry.readAt === null ? copy.markRead : copy.markUnread} icon={Check} tone="quiet"
           onPress={() => update(() => markRead(db, key, entry.readAt === null))} />

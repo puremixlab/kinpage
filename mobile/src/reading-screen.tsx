@@ -6,6 +6,7 @@ import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { copy, errorMessage, formatDate } from './copy';
 import { loadFeed } from './feeds';
+import { useReducedMotion } from './motion';
 import type { Routes } from './routes';
 import { type EntrySummary, listEntries, listSubscriptions, type ReadingFilter, saveFeed, type Subscription } from './storage';
 import { serif, usePalette } from './theme';
@@ -19,7 +20,8 @@ export function ReadingScreen() {
   const [entries, setEntries] = useState<EntrySummary[]>([]);
   const [filter, setFilter] = useState<ReadingFilter>('all');
   const [source, setSource] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const [refreshSource, setRefreshSource] = useState<'button' | 'pull' | null>(null);
   const activeRefresh = useRef(false);
   const [error, setError] = useState('');
 
@@ -38,10 +40,10 @@ export function ReadingScreen() {
   const selection = useRef({ filter, source });
   selection.current = { filter, source };
 
-  async function refresh() {
+  async function refresh(trigger: 'button' | 'pull') {
     if (activeRefresh.current || sources.length === 0) return;
     activeRefresh.current = true;
-    setRefreshing(true);
+    setRefreshSource(trigger);
     setError('');
     const targets = source ? sources.filter((item) => item.id === source) : sources;
     let failed = 0;
@@ -56,18 +58,21 @@ export function ReadingScreen() {
       readCache(selection.current.filter, selection.current.source);
     } finally {
       activeRefresh.current = false;
-      setRefreshing(false);
+      setRefreshSource(null);
     }
   }
 
   return <Screen tab>
     <FlatList data={entries} keyExtractor={(item) => JSON.stringify([item.subscriptionId, item.entryId])}
-      contentContainerStyle={layout.page} refreshing={refreshing} onRefresh={refresh}
+      contentContainerStyle={layout.page} refreshing={refreshSource === 'pull' && !reducedMotion}
+      onRefresh={sources.length ? () => refresh('pull') : undefined}
       ListHeaderComponent={<>
         <ScreenHeading title={copy.reading} actions={<>
           <Button label={copy.addFeed} icon={Plus} onPress={() => navigation.navigate('Subscribe')} />
           {sources.length > 0 && <>
-            <IconButton label={copy.refresh} icon={RefreshCw} disabled={refreshing} onPress={refresh} />
+            <IconButton label={refreshSource ? copy.refreshing : copy.refresh} icon={RefreshCw}
+              disabled={refreshSource !== null} busy={refreshSource === 'button' || (reducedMotion && refreshSource === 'pull')}
+              onPress={() => refresh('button')} />
             <IconButton label={copy.manageFeeds} icon={List} onPress={() => navigation.navigate('Subscriptions')} />
           </>}
         </>} />

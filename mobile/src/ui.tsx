@@ -1,11 +1,12 @@
-import type { LucideIcon } from 'lucide-react-native';
-import type { PropsWithChildren, ReactNode } from 'react';
+import { Hourglass, type LucideIcon } from 'lucide-react-native';
+import { type PropsWithChildren, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Animated, Easing, I18nManager, Image, Pressable, ScrollView, StyleSheet, Text, TextInput,
   type TextInputProps, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { copy } from './copy';
+import { useReducedMotion } from './motion';
 import { serif, usePalette } from './theme';
 
 export const layout = StyleSheet.create({
@@ -54,45 +55,103 @@ type ButtonProps = {
   icon?: LucideIcon;
   tone?: 'primary' | 'quiet' | 'danger';
   busy?: boolean;
+  selected?: boolean;
   disabled?: boolean;
 };
 
-export function Button({ label, onPress, icon: Icon, tone = 'primary', busy, disabled }: ButtonProps) {
+function SelectionIcon({ icon: Icon, color, selected }: { icon: LucideIcon; color: string; selected: boolean }) {
+  const reducedMotion = useReducedMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const previouslySelected = useRef(selected);
+  useLayoutEffect(() => {
+    const justSelected = selected && !previouslySelected.current;
+    previouslySelected.current = selected;
+    scale.setValue(1);
+    if (!justSelected || reducedMotion) return;
+    const pulse = Animated.sequence([
+      Animated.timing(scale, { toValue: 1.18, duration: 85, useNativeDriver: true, isInteraction: false }),
+      Animated.timing(scale, { toValue: 1, duration: 115, useNativeDriver: true, isInteraction: false }),
+    ]);
+    pulse.start();
+    return () => pulse.stop();
+  }, [selected, reducedMotion, scale]);
+  return <Animated.View style={{ transform: [{ scale }] }}>
+    <Icon size={18} color={color} fill={selected ? color : 'none'} accessible={false} />
+  </Animated.View>;
+}
+
+export function Button({ label, onPress, icon: Icon, tone = 'primary', busy, disabled, selected }: ButtonProps) {
   const { colors } = usePalette();
   const primary = tone === 'primary';
   const color = primary ? colors.onAccent : tone === 'danger' ? colors.danger : colors.text;
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy }}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy, selected }}
     onPress={onPress} disabled={disabled || busy}
     style={({ pressed }) => [
       styles.button, { backgroundColor: primary ? colors.accent : colors.paper, borderColor: primary ? colors.accent : colors.line },
       (pressed || disabled) && styles.dim,
     ]}>
-    {busy ? <ActivityIndicator color={color} /> : Icon && <Icon size={18} color={color} accessible={false} />}
+    {busy ? <ActivityIndicator color={color} /> : Icon && (selected === undefined
+      ? <Icon size={18} color={color} accessible={false} />
+      : <SelectionIcon icon={Icon} color={color} selected={selected} />)}
     <Text style={[layout.label, { color, flexShrink: 1 }]}>{label}</Text>
   </Pressable>;
 }
 
-export function IconButton({ label, icon: Icon, onPress, active, disabled }: {
-  label: string; icon: LucideIcon; onPress: () => void; active?: boolean; disabled?: boolean;
+export function IconButton({ label, icon: Icon, onPress, active, disabled, busy }: {
+  label: string; icon: LucideIcon; onPress: () => void; active?: boolean; disabled?: boolean; busy?: boolean;
 }) {
   const { colors } = usePalette();
+  const reducedMotion = useReducedMotion();
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ selected: active, disabled }} onPress={onPress} disabled={disabled}
+    accessibilityState={{ selected: active, disabled, busy }} onPress={onPress} disabled={disabled}
     style={({ pressed }) => [styles.iconButton, { backgroundColor: active || pressed ? colors.soft : 'transparent' }, disabled && styles.dim]}>
-    <Icon size={22} color={active ? colors.accent : colors.text} accessible={false} />
+    {busy ? (reducedMotion
+      ? <Hourglass size={22} color={colors.accent} accessible={false} />
+      : <ActivityIndicator size="small" color={colors.accent} />)
+      : <Icon size={22} color={active ? colors.accent : colors.text} accessible={false} />}
   </Pressable>;
 }
+
+const segmentGap = 2;
 
 export function Segments<T extends string>({ tabs, value, onChange }: {
   tabs: { id: T; label: string }[]; value: T; onChange: (id: T) => void;
 }) {
   const { colors } = usePalette();
+  const reducedMotion = useReducedMotion();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [position] = useState(() => new Animated.Value(0));
+  const selected = tabs.findIndex((tab) => tab.id === value);
+  const width = tabs.length ? (trackWidth - segmentGap * (tabs.length - 1)) / tabs.length : 0;
+  const offset = selected * (width + segmentGap) * (I18nManager.isRTL ? -1 : 1);
+  const previous = useRef({ selected, width });
+  const showIndicator = !reducedMotion && width > 0 && selected >= 0;
+
+  useLayoutEffect(() => {
+    const last = previous.current;
+    previous.current = { selected, width };
+    if (!showIndicator || width !== last.width || last.selected < 0 || selected === last.selected) {
+      position.setValue(offset);
+      return;
+    }
+    const slide = Animated.timing(position, {
+      toValue: offset, duration: 160, easing: Easing.out(Easing.cubic),
+      useNativeDriver: true, isInteraction: false,
+    });
+    slide.start();
+    return () => slide.stop();
+  }, [offset, position, selected, showIndicator, width]);
+
   return <View accessibilityRole="tablist" style={[styles.segments, { borderColor: colors.line }]}>
-    {tabs.map(({ id, label }) => <Pressable key={id} accessibilityRole="tab"
-      accessibilityState={{ selected: value === id }} onPress={() => onChange(id)}
-      style={({ pressed }) => [styles.segment, { backgroundColor: value === id || pressed ? colors.soft : 'transparent' }]}>
-      <Text style={[layout.label, { color: value === id ? colors.text : colors.muted, textAlign: 'center' }]}>{label}</Text>
-    </Pressable>)}
+    <View style={styles.segmentTrack} onLayout={({ nativeEvent }) => setTrackWidth(nativeEvent.layout.width)}>
+      {showIndicator && <Animated.View accessible={false} pointerEvents="none"
+        style={[styles.segmentIndicator, { width, backgroundColor: colors.soft, transform: [{ translateX: position }] }]} />}
+      {tabs.map(({ id, label }) => <Pressable key={id} accessibilityRole="tab"
+        accessibilityState={{ selected: value === id }} onPress={() => onChange(id)}
+        style={({ pressed }) => [styles.segment, (pressed || (!showIndicator && value === id)) && { backgroundColor: colors.soft }]}>
+        <Text style={[layout.label, { color: value === id ? colors.text : colors.muted, textAlign: 'center' }]}>{label}</Text>
+      </Pressable>)}
+    </View>
   </View>;
 }
 
@@ -139,7 +198,9 @@ const styles = StyleSheet.create({
     minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, gap: 8, borderRadius: 9, borderWidth: 1,
   },
   iconButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
-  segments: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 3, gap: 2 },
+  segments: { borderWidth: 1, borderRadius: 10, padding: 3 },
+  segmentTrack: { flexDirection: 'row', gap: segmentGap },
+  segmentIndicator: { position: 'absolute', start: 0, top: 0, bottom: 0, borderRadius: 7 },
   segment: { flex: 1, minHeight: 44, padding: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 7 },
   empty: { borderWidth: 1, borderRadius: 14, padding: 22, gap: 12, marginTop: 14 },
   emptyIcon: { width: 49, height: 49, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },

@@ -7,6 +7,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Added
 
 - Added the iOS and Android Kinpage companion with on-device Markdown drafts, offline subscription reading, and authenticated IPFS publication through Kinpage on Windows.
+- Mobile writing and reading filters now slide to the selected tab. Subscription refresh shows progress at the initiating control, and saving an article briefly emphasizes its bookmark. Each interaction respects the system setting for reduced motion.
 
 ### Fixed
 

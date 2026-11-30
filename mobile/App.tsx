@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { copy } from './src/copy';
 import { DesktopScreen, SettingsScreen } from './src/desktop-screens';
 import { DraftScreen } from './src/draft-screen';
+import { MotionProvider } from './src/motion';
 import { PublicationScreen } from './src/publication-screen';
 import { ArticleScreen, SubscribeScreen, SubscriptionsScreen } from './src/reader-screens';
 import { ReadingScreen } from './src/reading-screen';
@@ -60,6 +61,10 @@ class StorageBoundary extends Component<PropsWithChildren, { failed: boolean }> 
 }
 
 export default function App() {
+  return <MotionProvider><Kinpage /></MotionProvider>;
+}
+
+function Kinpage() {
   const { colors, isDark } = usePalette();
   const defaultTheme = isDark ? DarkTheme : DefaultTheme;
   const theme = {
