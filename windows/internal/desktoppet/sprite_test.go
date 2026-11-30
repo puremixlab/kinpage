@@ -31,9 +31,15 @@ func TestAmoSpriteKeepsItsTransparentSilhouette(t *testing.T) {
 			}
 			check(pose{}, 530, 505, true)
 			check(pose{lid: eyesClosed}, 530, 505, false)
-			check(pose{gaze: gazeLeft}, 530, 505, false)
-			check(pose{gaze: gazeRight}, 530, 505, true)
-			check(pose{paw: pawReach}, 875, 683, false)
+			check(pose{gazeAim: gazeAim{side: gazeLeft}}, 530, 505, false)
+			check(pose{gazeAim: gazeAim{side: gazeRight}}, 530, 505, true)
+			check(pose{gazeAim: gazeAim{side: gazeCenter, pitch: -1}}, 530, 485, true)
+			check(pose{face: faceHunting}, 530, 475, true)
+			check(pose{face: facePetted}, 556, 508, true)
+			check(pose{face: faceSleeping}, 1090, 274, true)
+			check(pose{left: pawReach, right: pawReach, writing: true}, 570, 650, false)
+			check(pose{left: pawReach, right: pawReach, writing: true}, 875, 683, false)
+			check(pose{writing: true}, 475, 759, false)
 			check(pose{}, 875, 683, true)
 		})
 	}

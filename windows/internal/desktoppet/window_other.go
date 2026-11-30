@@ -16,3 +16,5 @@ func Open(uintptr, *image.Point, func(image.Point)) (*Window, error) {
 }
 
 func (*Window) Close() {}
+
+func (*Window) SetOnContextMenu(func()) {}

@@ -3,6 +3,7 @@ package nativeui
 import (
 	"image"
 
+	"github.com/egoist/mygo"
 	"windows/internal/desktoppet"
 )
 
@@ -55,6 +56,7 @@ func (a *App) SetDesktopPetEnabled(enabled bool) bool {
 			return false
 		}
 		a.desktopPet = pet
+		pet.SetOnContextMenu(func() { a.desktopPetVisibilityMenu().Popup(nil) })
 	} else {
 		a.CloseDesktopPet()
 	}
@@ -64,6 +66,17 @@ func (a *App) SetDesktopPetEnabled(enabled bool) bool {
 		a.onDesktopPetChange()
 	}
 	return true
+}
+
+func (a *App) desktopPetVisibilityMenu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{{
+		Label:   a.DesktopPetLabel(),
+		Type:    mygo.MenuItemCheckbox,
+		Checked: a.DesktopPetEnabled(),
+		Click: func(item *mygo.MenuItem, _ *mygo.Window) {
+			a.SetDesktopPetEnabled(item.IsChecked())
+		},
+	}})
 }
 
 func (a *App) rememberDesktopPetPosition(point image.Point) {

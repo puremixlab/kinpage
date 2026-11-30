@@ -244,8 +244,8 @@ func main() {
 						if !nativeApp.SetDesktopPetEnabled(item.IsChecked()) {
 							item.SetChecked(nativeApp.DesktopPetEnabled())
 							showMainWindow()
+							win.Invalidate()
 						}
-						win.Invalidate()
 					},
 				})
 			}
@@ -259,6 +259,11 @@ func main() {
 			))
 		}
 
+		refreshTrayMenu := func(loc nativeui.Locale) {
+			if tray != nil {
+				tray.SetMenu(buildTrayMenu(loc))
+			}
+		}
 		if createdTray, err := mygo.NewTray(mygo.TrayOptions{
 			ID:      "kinpage-tray",
 			Icon:    appIconPNG,
@@ -267,18 +272,14 @@ func main() {
 		}); err == nil {
 			tray = createdTray
 			tray.OnClick(showMainWindow)
-			refreshTrayMenu := func(loc nativeui.Locale) {
-				if tray != nil {
-					tray.SetMenu(buildTrayMenu(loc))
-				}
-			}
 			nativeApp.SetOnLocaleChange(refreshTrayMenu)
-			nativeApp.SetOnDesktopPetChange(func() {
-				refreshTrayMenu(nativeApp.Locale())
-			})
 		} else {
 			log.Printf("system tray unavailable: %v", err)
 		}
+		nativeApp.SetOnDesktopPetChange(func() {
+			refreshTrayMenu(nativeApp.Locale())
+			win.Invalidate()
+		})
 		nativeApp.SetAppIconHandlers(func(icon resources.AppIcon) error {
 			png := icon.PNG()
 			if err := win.SetIcon(png); err != nil {

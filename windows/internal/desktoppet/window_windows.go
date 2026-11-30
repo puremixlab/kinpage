@@ -3,6 +3,7 @@ package desktoppet
 import (
 	"fmt"
 	"image"
+	"log"
 	"sync"
 	"time"
 	"unsafe"
@@ -27,6 +28,7 @@ const (
 	wmSettingChange  = 0x001a
 	wmCancelMode     = 0x001f
 	wmMouseActivate  = 0x0021
+	wmContextMenu    = 0x007b
 	wmDisplayChange  = 0x007e
 	wmNCDestroy      = 0x0082
 	wmTimer          = 0x0113
@@ -38,11 +40,14 @@ const (
 	monitorNearest   = 2
 	petTimer         = 1
 	petTickMS        = 32
+	dragTickMS       = 10
 	spiGetAnimations = 0x1042 // SPI_GETCLIENTAREAANIMATION
 	smSwapButton     = 23
 	vkLeftButton     = 0x01
 	vkRightButton    = 0x02
 )
+
+const dragSampleInterval = time.Second / 120
 
 var (
 	user32               = windows.NewLazySystemDLL("user32.dll")
@@ -92,21 +97,30 @@ type windowClass struct {
 
 type pointerPress struct {
 	cursor, origin image.Point
+	sampled        time.Time
 	key            uintptr
 	dragged        bool
 }
 
+func (p pointerPress) sampleDue(now time.Time) bool {
+	return p.key != 0 && now.Sub(p.sampled) >= dragSampleInterval
+}
+
 // Window is a native desktop overlay. It and its callback run on the UI thread.
 type Window struct {
-	handle       uintptr
-	position     image.Point
-	sprite       *sprite
-	surface      *surface
-	motion       motion
-	lastPose     pose
-	press        pointerPress
-	layoutNeeded bool
-	onMove       func(image.Point)
+	handle          uintptr
+	position        image.Point
+	scene           *scene
+	surface         *surface
+	motion          motion
+	controls        controls
+	lastPose        scenePose
+	press           pointerPress
+	layoutNeeded    bool
+	inputActive     bool
+	onMove          func(image.Point)
+	onContextMenu   func()
+	contextMenuOpen bool
 }
 
 func registerPetClass() (windows.Handle, error) {
@@ -147,9 +161,10 @@ func Open(anchor uintptr, saved *image.Point, onMove func(image.Point)) (*Window
 	if hwnd == 0 {
 		return nil, fmt.Errorf("CreateWindowExW: %w", err)
 	}
+	now := time.Now()
 	w := &Window{
 		handle: hwnd, position: start, onMove: onMove,
-		motion: motion{started: time.Now(), reduced: animationsDisabled()},
+		motion: motion{started: now, lastActivity: now, reduced: animationsDisabled()},
 	}
 	petWindows[hwnd] = w
 
@@ -173,6 +188,11 @@ func Open(anchor uintptr, saved *image.Point, onMove func(image.Point)) (*Window
 		w.Close()
 		return nil, fmt.Errorf("show desktop pet: %w", err)
 	}
+	if err := setInputTarget(hwnd); err != nil {
+		log.Printf("desktop pet input: %v", err)
+	} else {
+		w.inputActive = true
+	}
 	return w, nil
 }
 
@@ -183,6 +203,9 @@ func (w *Window) Close() {
 	}
 }
 
+// SetOnContextMenu sets the callback that opens the pet's right-click menu.
+func (w *Window) SetOnContextMenu(open func()) { w.onContextMenu = open }
+
 func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 	if w := petWindows[hwnd]; w != nil {
 		switch msg {
@@ -192,11 +215,29 @@ func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			return 1
 		case wmClose:
 			return 0 // Visibility is controlled by the app preference.
+		case wmContextMenu:
+			if w.onContextMenu != nil {
+				// A native menu has its own message loop. Ignore nested openings.
+				if !w.contextMenuOpen && w.press.key == 0 {
+					w.contextMenuOpen = true
+					w.onContextMenu()
+					w.contextMenuOpen = false
+				}
+				return 0
+			}
 		case wmDisplayChange, wmDPIChanged:
 			w.layoutNeeded = true
 		case wmSettingChange:
 			w.motion.reduced = animationsDisabled()
 			w.layoutNeeded = true
+		case wmInput:
+			if w.inputActive {
+				w.rawInput(lp)
+			}
+			if wp&0xff == 0 { // RIM_INPUT needs the default cleanup.
+				defWindowProc.Call(hwnd, uintptr(msg), wp, lp)
+			}
+			return 0
 		case wmTimer:
 			if wp == petTimer {
 				w.tick(time.Now())
@@ -208,16 +249,30 @@ func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				key = vkRightButton
 			}
 			w.press = pointerPress{cursor: w.screenPoint(lp), origin: w.position, key: key}
+			setTimer.Call(hwnd, petTimer, dragTickMS, 0)
 			return 0
 		case wmLButtonUp:
-			w.release(w.screenPoint(lp), time.Now())
+			cursor := w.screenPoint(lp)
+			if w.press.dragged {
+				// Raw input may have moved the window after this message was queued.
+				if current, ok := cursorPosition(); ok {
+					cursor = current
+				}
+			}
+			w.release(cursor, time.Now())
 			return 0
 		case wmCancelMode:
 			w.finishDrag()
-			w.press = pointerPress{}
+			w.clearPress()
 		case wmNCDestroy:
 			delete(petWindows, hwnd)
 			killTimer.Call(hwnd, petTimer)
+			if w.inputActive {
+				if err := setInputTarget(0); err != nil {
+					log.Printf("desktop pet release input: %v", err)
+				}
+				w.inputActive = false
+			}
 			if w.surface != nil {
 				w.surface.close()
 				w.surface = nil
@@ -233,18 +288,48 @@ func (w *Window) screenPoint(lparam uintptr) image.Point {
 	return w.position.Add(image.Pt(int(int16(lparam)), int(int16(lparam>>16))))
 }
 
-func (w *Window) tick(now time.Time) {
+func cursorPosition() (image.Point, bool) {
 	var point winPoint
 	ok, _, _ := getCursorPos.Call(uintptr(unsafe.Pointer(&point)))
-	cursor := image.Pt(int(point.x), int(point.y))
-	if ok != 0 && w.press.key != 0 {
-		// The overlay leaves focus and capture with the foreground app. Poll
-		// the pressed button so a drag continues off the pet's visible pixels.
-		if state, _, _ := getAsyncKeyState.Call(w.press.key); state&0x8000 != 0 {
-			w.drag(cursor)
-		} else {
-			w.release(cursor, now)
+	return image.Pt(int(point.x), int(point.y)), ok != 0
+}
+
+func (w *Window) rawInput(handle uintptr) {
+	event, mouse := readInputEvent(handle)
+	trackDrag := mouse && w.press.key != 0
+	if !trackDrag && event == (inputEvent{}) {
+		return
+	}
+	now := time.Now()
+	// Raw mouse messages keep arriving off the sprite. Coalesce them so
+	// high-polling devices do not submit a window move for each packet.
+	if trackDrag && w.press.sampleDue(now) {
+		if cursor, ok := cursorPosition(); ok {
+			w.samplePress(cursor, now)
 		}
+	}
+	if event != (inputEvent{}) {
+		w.controls.input(now, event)
+		if event.pulse != 0 {
+			w.motion.input(now, event.pulse)
+		}
+	}
+}
+
+func (w *Window) samplePress(cursor image.Point, now time.Time) {
+	w.press.sampled = now
+	// The overlay leaves focus and mouse capture with the foreground app.
+	if state, _, _ := getAsyncKeyState.Call(w.press.key); state&0x8000 != 0 {
+		w.drag(cursor)
+	} else {
+		w.release(cursor, now)
+	}
+}
+
+func (w *Window) tick(now time.Time) {
+	cursor, haveCursor := cursorPosition()
+	if haveCursor && w.press.sampleDue(now) {
+		w.samplePress(cursor, now)
 	}
 	if w.layoutNeeded && w.press.key == 0 {
 		w.layoutNeeded = false
@@ -252,13 +337,15 @@ func (w *Window) tick(now time.Time) {
 			_ = w.place(w.position, windowDPI(w.handle), work)
 		}
 	}
-	target := gazeRest
-	if ok != 0 {
-		target = gazeToward(cursor, image.Rectangle{Min: w.position, Max: w.position.Add(w.surface.size)})
+	var target gazeAim
+	if haveCursor {
+		bounds := w.scene.catBounds.Add(w.position)
+		overHead := w.scene.cat.overHead(cursor.Sub(bounds.Min))
+		target = w.motion.trackPointer(now, cursor, bounds, overHead, w.press.key != 0)
 	}
-	next := w.motion.frame(now, target)
+	next := scenePose{cat: w.motion.frame(now, target, w.press.dragged), controls: w.controls.frame(now)}
 	if next != w.lastPose {
-		if err := w.surface.paint(w.handle, w.position, w.sprite.paint(next)); err == nil {
+		if err := w.surface.paint(w.handle, w.position, w.scene.paint(next)); err == nil {
 			w.lastPose = next
 		}
 	}
@@ -266,7 +353,7 @@ func (w *Window) tick(now time.Time) {
 
 func (w *Window) drag(cursor image.Point) {
 	delta := cursor.Sub(w.press.cursor)
-	threshold := max(3, w.surface.size.X/38)
+	threshold := max(3, w.scene.catBounds.Dx()/38)
 	if !w.press.dragged && delta.In(image.Rect(1-threshold, 1-threshold, threshold, threshold)) {
 		return
 	}
@@ -283,11 +370,18 @@ func (w *Window) release(cursor image.Point, now time.Time) {
 		w.finishDrag()
 	} else {
 		local := cursor.Sub(w.position)
-		if w.sprite.frame.RGBAAt(local.X, local.Y).A != 0 {
-			w.motion.tapped = now
+		if w.scene.frame.RGBAAt(local.X, local.Y).A != 0 {
+			w.motion.tap(now)
 		}
 	}
-	w.press = pointerPress{}
+	w.clearPress()
+}
+
+func (w *Window) clearPress() {
+	if w.press.key != 0 {
+		w.press = pointerPress{}
+		setTimer.Call(w.handle, petTimer, petTickMS, 0)
+	}
 }
 
 func (w *Window) finishDrag() {
@@ -308,7 +402,7 @@ func (w *Window) place(position image.Point, dpi int, work image.Rectangle) erro
 	if w.surface != nil && w.surface.size == size {
 		return w.move(position)
 	}
-	spr, err := newSprite(size)
+	scene, err := newScene(size)
 	if err != nil {
 		return err
 	}
@@ -316,14 +410,14 @@ func (w *Window) place(position image.Point, dpi int, work image.Rectangle) erro
 	if err != nil {
 		return err
 	}
-	if err := buf.paint(w.handle, position, spr.paint(w.lastPose)); err != nil {
+	if err := buf.paint(w.handle, position, scene.paint(w.lastPose)); err != nil {
 		buf.close()
 		return err
 	}
 	if w.surface != nil {
 		w.surface.close()
 	}
-	w.sprite, w.surface, w.position = spr, buf, position
+	w.scene, w.surface, w.position = scene, buf, position
 	return nil
 }
 
@@ -350,8 +444,8 @@ func windowDPI(hwnd uintptr) int {
 }
 
 func petSize(dpi int, work image.Rectangle) image.Point {
-	width := min((152*dpi+48)/96, work.Dx(), work.Dy()*spriteCrop.Dx()/spriteCrop.Dy())
-	return image.Pt(width, (width*spriteCrop.Dy()+spriteCrop.Dx()/2)/spriteCrop.Dx())
+	width := min((sceneWidth*dpi+48)/96, work.Dx(), work.Dy()*sceneWidth/sceneHeight)
+	return image.Pt(width, (width*sceneHeight+sceneWidth/2)/sceneWidth)
 }
 
 func workArea(hwnd uintptr, position *image.Point) (image.Rectangle, error) {

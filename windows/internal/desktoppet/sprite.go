@@ -23,8 +23,8 @@ var decodeSprite = sync.OnceValues(func() (image.Image, error) {
 })
 
 type sprite struct {
-	base, frame     *image.RGBA
-	ivory, charcoal color.RGBA
+	base, frame           *image.RGBA
+	ivory, charcoal, moss color.RGBA
 }
 
 func newSprite(size image.Point) (*sprite, error) {
@@ -41,12 +41,17 @@ func newSprite(size image.Point) (*sprite, error) {
 			clear(s.base.Pix[i : i+4])
 		}
 	}
-	ivory, charcoal := s.point(512, 501), s.point(600, 470)
-	s.ivory = s.base.RGBAAt(ivory.X, ivory.Y)
-	s.ivory.A = 255
-	s.charcoal = s.base.RGBAAt(charcoal.X, charcoal.Y)
-	s.charcoal.A = 255
+	s.ivory = s.sample(512, 501)
+	s.charcoal = s.sample(600, 470)
+	s.moss = s.sample(1020, 240)
 	return s, nil
+}
+
+func (s *sprite) sample(x, y int) color.RGBA {
+	p := s.point(x, y)
+	c := s.base.RGBAAt(p.X, p.Y)
+	c.A = 255
+	return c
 }
 
 func (s *sprite) point(x, y int) image.Point {
@@ -60,6 +65,10 @@ func (s *sprite) area(x, y, width, height int) image.Rectangle {
 	return image.Rectangle{Min: s.point(x, y), Max: s.point(x+width, y+height)}
 }
 
+func (s *sprite) overHead(point image.Point) bool {
+	return point.In(s.area(426, 375, 566, 152))
+}
+
 func (s *sprite) fill(x, y, width, height int, c color.RGBA) {
 	draw.Draw(s.frame, s.area(x, y, width, height), image.NewUniform(c), image.Point{}, draw.Src)
 }
@@ -71,26 +80,91 @@ func (s *sprite) coverEye(left, width, height int) {
 func (s *sprite) paint(p pose) *image.RGBA {
 	copy(s.frame.Pix, s.base.Pix)
 	for _, eye := range eyeBands {
-		if p.gaze != gazeRest {
+		switch p.face {
+		case faceHunting:
+			s.paintHuntingEye(eye.left, eye.width, p.gazeAim)
+		case faceSleeping:
 			s.coverEye(eye.left, eye.width, 55)
-			s.fill(eye.left, 490, eye.width, 32, s.ivory)
-			s.fill(eye.left+21, 522, eye.width-42, 17, s.ivory)
-			pupil := eye.left + (eye.width-28)/2 + (int(p.gaze)-int(gazeCenter))*40
-			s.fill(pupil, 490, 28, 39, s.charcoal)
-		}
-		switch p.lid {
-		case eyesHalfClosed:
-			s.coverEye(eye.left, eye.width, 35)
-		case eyesClosed:
+			s.fill(eye.left+30, 520, eye.width-60, 12, s.ivory)
+		case facePetted:
 			s.coverEye(eye.left, eye.width, 55)
+			s.fill(eye.left+40, 503, eye.width-80, 12, s.ivory)
+			s.fill(eye.left+25, 515, 18, 12, s.ivory)
+			s.fill(eye.left+eye.width-43, 515, 18, 12, s.ivory)
+		default:
+			s.paintRelaxedEye(eye.left, eye.width, p)
 		}
 	}
-	switch p.paw {
+	if p.face == faceSleeping {
+		// A small pixel Z printed on the rear page keeps the outer hit area.
+		s.fill(1062, 270, 50, 10, s.ivory)
+		s.fill(1092, 280, 12, 12, s.ivory)
+		s.fill(1075, 292, 17, 12, s.ivory)
+		s.fill(1062, 304, 50, 10, s.ivory)
+	}
+	if p.writing {
+		s.fill(439, 756, 139, 10, s.moss)
+		s.fill(439, 783, 99, 10, s.moss)
+	}
+	s.paintPaws(p.left, p.right)
+	return s.frame
+}
+
+func (s *sprite) paintRelaxedEye(left, width int, p pose) {
+	if p.side == gazeRest {
+		switch p.lid {
+		case eyesHalfClosed:
+			s.coverEye(left, width, 35)
+		case eyesClosed:
+			s.coverEye(left, width, 55)
+		}
+		return
+	}
+	s.coverEye(left, width, 55)
+	if p.lid == eyesClosed {
+		return
+	}
+	top := 490 + int(p.pitch)*11
+	if p.lid == eyesOpen {
+		s.fill(left, top, width, 32, s.ivory)
+	}
+	s.fill(left+21, top+32, width-42, 17, s.ivory)
+	if p.lid == eyesOpen {
+		pupil := left + (width-28)/2 + (int(p.side)-int(gazeCenter))*40
+		s.fill(pupil, top, 28, 39, s.charcoal)
+	}
+}
+
+func (s *sprite) paintHuntingEye(left, width int, aim gazeAim) {
+	s.coverEye(left, width, 55)
+	y := 468 + int(aim.pitch)*8
+	s.fill(left+25, y, width-50, 81, s.ivory)
+	s.fill(left+10, y+13, width-20, 55, s.ivory)
+	pupil := left + (width-54)/2
+	switch aim.side {
+	case gazeLeft:
+		pupil -= 21
+	case gazeRight:
+		pupil += 21
+	}
+	s.fill(pupil, y+12, 54, 57, s.charcoal)
+	s.fill(pupil+8, y+19, 15, 13, s.ivory)
+}
+
+func (s *sprite) paintPaws(left, right paw) {
+	switch left {
+	case pawLift:
+		s.fill(527, 579, 99, 21, s.charcoal)
+		s.fill(547, 600, 58, 15, s.charcoal)
+	case pawReach:
+		s.fill(527, 579, 99, 62, s.charcoal)
+		s.fill(547, 641, 58, 28, s.charcoal)
+	}
+	switch right {
 	case pawLift:
 		draw.Draw(s.frame, s.area(829, 638, 106, 30), s.base, s.point(829, 706), draw.Src)
 	case pawReach:
 		s.fill(830, 633, 104, 36, s.charcoal)
 		s.fill(854, 669, 56, 29, s.charcoal)
 	}
-	return s.frame
 }
