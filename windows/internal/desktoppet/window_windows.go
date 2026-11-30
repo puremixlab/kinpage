@@ -3,6 +3,7 @@ package desktoppet
 import (
 	"fmt"
 	"image"
+	"log"
 	"sync"
 	"time"
 	"unsafe"
@@ -106,6 +107,7 @@ type Window struct {
 	lastPose     pose
 	press        pointerPress
 	layoutNeeded bool
+	inputActive  bool
 	onMove       func(image.Point)
 }
 
@@ -147,9 +149,10 @@ func Open(anchor uintptr, saved *image.Point, onMove func(image.Point)) (*Window
 	if hwnd == 0 {
 		return nil, fmt.Errorf("CreateWindowExW: %w", err)
 	}
+	now := time.Now()
 	w := &Window{
 		handle: hwnd, position: start, onMove: onMove,
-		motion: motion{started: time.Now(), reduced: animationsDisabled()},
+		motion: motion{started: now, lastActivity: now, reduced: animationsDisabled()},
 	}
 	petWindows[hwnd] = w
 
@@ -172,6 +175,11 @@ func Open(anchor uintptr, saved *image.Point, onMove func(image.Point)) (*Window
 		swpNoSize|swpNoMove|swpNoActivate|swpShowWindow); ok == 0 {
 		w.Close()
 		return nil, fmt.Errorf("show desktop pet: %w", err)
+	}
+	if err := setInputTarget(hwnd); err != nil {
+		log.Printf("desktop pet input: %v", err)
+	} else {
+		w.inputActive = true
 	}
 	return w, nil
 }
@@ -197,6 +205,16 @@ func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		case wmSettingChange:
 			w.motion.reduced = animationsDisabled()
 			w.layoutNeeded = true
+		case wmInput:
+			if w.inputActive {
+				if pulse := readInputPulse(lp); pulse != 0 {
+					w.motion.input(time.Now(), pulse)
+				}
+			}
+			if wp&0xff == 0 { // RIM_INPUT needs the default cleanup.
+				defWindowProc.Call(hwnd, uintptr(msg), wp, lp)
+			}
+			return 0
 		case wmTimer:
 			if wp == petTimer {
 				w.tick(time.Now())
@@ -218,6 +236,12 @@ func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		case wmNCDestroy:
 			delete(petWindows, hwnd)
 			killTimer.Call(hwnd, petTimer)
+			if w.inputActive {
+				if err := setInputTarget(0); err != nil {
+					log.Printf("desktop pet release input: %v", err)
+				}
+				w.inputActive = false
+			}
 			if w.surface != nil {
 				w.surface.close()
 				w.surface = nil
@@ -252,11 +276,13 @@ func (w *Window) tick(now time.Time) {
 			_ = w.place(w.position, windowDPI(w.handle), work)
 		}
 	}
-	target := gazeRest
+	var target gazeAim
 	if ok != 0 {
-		target = gazeToward(cursor, image.Rectangle{Min: w.position, Max: w.position.Add(w.surface.size)})
+		bounds := image.Rectangle{Min: w.position, Max: w.position.Add(w.surface.size)}
+		overHead := w.sprite.overHead(cursor.Sub(w.position))
+		target = w.motion.trackPointer(now, cursor, bounds, overHead, w.press.key != 0)
 	}
-	next := w.motion.frame(now, target)
+	next := w.motion.frame(now, target, w.press.dragged)
 	if next != w.lastPose {
 		if err := w.surface.paint(w.handle, w.position, w.sprite.paint(next)); err == nil {
 			w.lastPose = next
@@ -284,7 +310,7 @@ func (w *Window) release(cursor image.Point, now time.Time) {
 	} else {
 		local := cursor.Sub(w.position)
 		if w.sprite.frame.RGBAAt(local.X, local.Y).A != 0 {
-			w.motion.tapped = now
+			w.motion.tap(now)
 		}
 	}
 	w.press = pointerPress{}

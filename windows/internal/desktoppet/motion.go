@@ -30,50 +30,164 @@ const (
 	pawReach
 )
 
-type pose struct {
-	gaze gaze
-	lid  eyelid
-	paw  paw
+type gazeAim struct {
+	side  gaze
+	pitch int8
 }
+
+type expression uint8
+
+const (
+	faceRelaxed expression = iota
+	faceHunting
+	facePetted
+	faceSleeping
+)
+
+type pose struct {
+	gazeAim
+	face        expression
+	lid         eyelid
+	left, right paw
+	writing     bool
+}
+
+type inputPulse uint8
+
+const (
+	keyPulse inputPulse = 1 << iota
+	leftButtonPulse
+	rightButtonPulse
+	scrollUpPulse
+	scrollDownPulse
+)
+
+const sleepAfter = 30 * time.Second
 
 type motion struct {
-	started        time.Time
-	tapped         time.Time
-	gaze           gaze
-	requestedGaze  gaze
-	requestChanged time.Time
-	reduced        bool
+	started, lastActivity   time.Time
+	tapped, typed, scrolled time.Time
+	leftStroke, rightStroke time.Time
+	scrollPitch             int8
+	nextKeyRight            bool
+	aim, requestedAim       gazeAim
+	requestChanged          time.Time
+	pointer                 pointerMotion
+	reduced                 bool
 }
 
-func (m *motion) frame(now time.Time, target gaze) pose {
-	if target != m.requestedGaze {
-		m.requestedGaze = target
+func recent(now, at time.Time, duration time.Duration) bool {
+	return !at.IsZero() && now.Sub(at) >= 0 && now.Sub(at) < duration
+}
+
+func (m *motion) wake(now time.Time) {
+	if now.Sub(m.lastActivity) >= sleepAfter {
+		m.started = now
+	}
+	m.lastActivity = now
+}
+
+func (m *motion) tap(now time.Time) {
+	m.wake(now)
+	m.tapped = now
+}
+
+func (m *motion) input(now time.Time, pulse inputPulse) {
+	m.wake(now)
+	if pulse&keyPulse != 0 {
+		m.typed = now
+		stroke := &m.leftStroke
+		if m.nextKeyRight {
+			stroke = &m.rightStroke
+		}
+		m.nextKeyRight = !m.nextKeyRight
+		strike(stroke, now)
+	}
+	if pulse&leftButtonPulse != 0 {
+		strike(&m.leftStroke, now)
+	}
+	if pulse&rightButtonPulse != 0 {
+		strike(&m.rightStroke, now)
+	}
+	switch {
+	case pulse&scrollUpPulse != 0:
+		m.scrolled, m.scrollPitch = now, -1
+	case pulse&scrollDownPulse != 0:
+		m.scrolled, m.scrollPitch = now, 1
+	}
+}
+
+func strike(stroke *time.Time, now time.Time) {
+	// Give each paw time to complete its downstroke during rapid typing.
+	if !recent(now, *stroke, 115*time.Millisecond) {
+		*stroke = now
+	}
+}
+
+func pawAt(now, stroke time.Time, lift, reach time.Duration) paw {
+	switch {
+	case recent(now, stroke, lift):
+		return pawLift
+	case recent(now, stroke, reach):
+		return pawReach
+	default:
+		return pawRest
+	}
+}
+
+func (m *motion) frame(now time.Time, target gazeAim, dragging bool) pose {
+	if target != m.requestedAim {
+		m.requestedAim = target
 		m.requestChanged = now
 	}
 	delay := 135 * time.Millisecond
-	if target == gazeRest {
+	if target.side == gazeRest {
 		delay = 210 * time.Millisecond
 	}
 	if m.reduced || now.Sub(m.requestChanged) >= delay {
-		m.gaze = target
+		m.aim = target
 	}
-	frame := pose{gaze: m.gaze}
-	if !m.reduced {
-		frame.lid = blinkAt(now.Sub(m.started))
+	if dragging {
+		frame := pose{gazeAim: gazeAim{side: gazeCenter}}
+		if !m.reduced {
+			frame.left, frame.right = pawReach, pawReach
+		}
+		return frame
+	}
+	if now.Sub(m.lastActivity) >= sleepAfter {
+		return pose{face: faceSleeping}
 	}
 
-	sinceTap := now.Sub(m.tapped)
-	if !m.tapped.IsZero() && 0 <= sinceTap && sinceTap < 580*time.Millisecond {
-		frame.gaze = gazeCenter
+	frame := pose{gazeAim: m.aim}
+	if !m.reduced {
+		frame.lid = blinkAt(now.Sub(m.started))
+		frame.left = pawAt(now, m.leftStroke, 42*time.Millisecond, 145*time.Millisecond)
+		frame.right = pawAt(now, m.rightStroke, 42*time.Millisecond, 145*time.Millisecond)
+		frame.writing = recent(now, m.typed, 420*time.Millisecond)
+	}
+	if recent(now, m.tapped, 580*time.Millisecond) {
+		frame.gazeAim = gazeAim{side: gazeCenter}
 		frame.lid = eyesOpen
 		if !m.reduced {
-			switch {
-			case sinceTap < 110*time.Millisecond:
-				frame.paw = pawLift
-			case sinceTap < 320*time.Millisecond:
-				frame.paw = pawReach
-			}
+			frame.right = pawAt(now, m.tapped, 110*time.Millisecond, 320*time.Millisecond)
 		}
+		return frame
+	}
+	if m.reduced {
+		return frame
+	}
+
+	switch {
+	case recent(now, m.pointer.petted, 1100*time.Millisecond):
+		frame.face = facePetted
+	case recent(now, m.pointer.hunting, 900*time.Millisecond):
+		frame.face = faceHunting
+		frame.gazeAim = target
+	case recent(now, m.scrolled, 240*time.Millisecond):
+		if frame.side == gazeRest {
+			frame.side = gazeCenter
+		}
+		frame.pitch = m.scrollPitch
 	}
 	return frame
 }
@@ -95,20 +209,23 @@ func blinkAt(elapsed time.Duration) eyelid {
 	}
 }
 
-func gazeToward(cursor image.Point, bounds image.Rectangle) gaze {
-	if !cursor.In(bounds.Inset(-bounds.Dx() * 3 / 8)) {
-		return gazeRest
-	}
-	offset := cursor.X - (bounds.Min.X + bounds.Dx()/2)
-	deadZone := bounds.Dx() / 10
+func aimToward(cursor image.Point, bounds image.Rectangle) gazeAim {
+	x := cursor.X - (bounds.Min.X + bounds.Dx()/2)
+	y := cursor.Y - (bounds.Min.Y + bounds.Dy()*2/5)
+	aim := gazeAim{side: gazeCenter}
 	switch {
-	case offset < -deadZone:
-		return gazeLeft
-	case offset > deadZone:
-		return gazeRight
-	default:
-		return gazeCenter
+	case x < -bounds.Dx()/10:
+		aim.side = gazeLeft
+	case x > bounds.Dx()/10:
+		aim.side = gazeRight
 	}
+	switch {
+	case y < -bounds.Dy()/8:
+		aim.pitch = -1
+	case y > bounds.Dy()/8:
+		aim.pitch = 1
+	}
+	return aim
 }
 
 func clampPosition(position, size image.Point, workArea image.Rectangle) image.Point {
