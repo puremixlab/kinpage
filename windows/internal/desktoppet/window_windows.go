@@ -28,6 +28,7 @@ const (
 	wmSettingChange  = 0x001a
 	wmCancelMode     = 0x001f
 	wmMouseActivate  = 0x0021
+	wmContextMenu    = 0x007b
 	wmDisplayChange  = 0x007e
 	wmNCDestroy      = 0x0082
 	wmTimer          = 0x0113
@@ -107,17 +108,19 @@ func (p pointerPress) sampleDue(now time.Time) bool {
 
 // Window is a native desktop overlay. It and its callback run on the UI thread.
 type Window struct {
-	handle       uintptr
-	position     image.Point
-	scene        *scene
-	surface      *surface
-	motion       motion
-	controls     controls
-	lastPose     scenePose
-	press        pointerPress
-	layoutNeeded bool
-	inputActive  bool
-	onMove       func(image.Point)
+	handle          uintptr
+	position        image.Point
+	scene           *scene
+	surface         *surface
+	motion          motion
+	controls        controls
+	lastPose        scenePose
+	press           pointerPress
+	layoutNeeded    bool
+	inputActive     bool
+	onMove          func(image.Point)
+	onContextMenu   func()
+	contextMenuOpen bool
 }
 
 func registerPetClass() (windows.Handle, error) {
@@ -200,6 +203,9 @@ func (w *Window) Close() {
 	}
 }
 
+// SetOnContextMenu sets the callback that opens the pet's right-click menu.
+func (w *Window) SetOnContextMenu(open func()) { w.onContextMenu = open }
+
 func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 	if w := petWindows[hwnd]; w != nil {
 		switch msg {
@@ -209,6 +215,16 @@ func petWindowProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			return 1
 		case wmClose:
 			return 0 // Visibility is controlled by the app preference.
+		case wmContextMenu:
+			if w.onContextMenu != nil {
+				// A native menu has its own message loop. Ignore nested openings.
+				if !w.contextMenuOpen && w.press.key == 0 {
+					w.contextMenuOpen = true
+					w.onContextMenu()
+					w.contextMenuOpen = false
+				}
+				return 0
+			}
 		case wmDisplayChange, wmDPIChanged:
 			w.layoutNeeded = true
 		case wmSettingChange:
