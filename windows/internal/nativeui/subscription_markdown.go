@@ -291,7 +291,7 @@ func promoteMarkdownImages(md string) string {
 	lines := strings.Split(md, "\n")
 	var out []string
 	inFence := false
-	for _, line := range lines {
+	for idx, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
 			inFence = !inFence
@@ -302,9 +302,31 @@ func promoteMarkdownImages(md string) string {
 			out = append(out, line)
 			continue
 		}
-		out = append(out, promoteLineMarkdownImages(line))
+		promoted := promoteLineMarkdownImages(line)
+		// If the line is a standalone image adjacent to non-blank lines (single
+		// newline without a blank line), CommonMark still merges it into the
+		// surrounding text paragraph, which causes lobe-mygo to fall back to
+		// "[alt]". Ensure blank lines around standalone image lines too.
+		if promoted == line && isStandaloneImageLine(trimmed) {
+			prevNonBlank := idx > 0 && strings.TrimSpace(lines[idx-1]) != ""
+			nextNonBlank := idx+1 < len(lines) && strings.TrimSpace(lines[idx+1]) != ""
+			if prevNonBlank {
+				out = append(out, "")
+			}
+			out = append(out, promoted)
+			if nextNonBlank {
+				out = append(out, "")
+			}
+			continue
+		}
+		out = append(out, promoted)
 	}
 	return strings.Join(out, "\n")
+}
+
+func isStandaloneImageLine(trimmed string) bool {
+	end, ok := matchMarkdownImageEnd(trimmed, 0)
+	return ok && end == len(trimmed)
 }
 
 func promoteLineMarkdownImages(line string) string {

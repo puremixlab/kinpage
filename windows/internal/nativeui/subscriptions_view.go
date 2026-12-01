@@ -387,14 +387,14 @@ func (a *App) viewSubscriptionReader(c *ui.Context) {
 							Title: a.t("reader.subNoContent"),
 						})
 					} else {
-						lobemd.Markdown(c.Key("sub-md-"+cur.effective), mdBody, lobemd.MarkdownProps{
+						a.viewMarkdownWithFlowcharts(c, "sub-md-"+cur.effective, mdBody, lobemd.MarkdownProps{
 							FontSize:              15,
 							LineHeight:            1.8,
 							HeaderMultiple:        0.65,
 							MarginMultiple:        1.2,
 							FullFeaturedCodeBlock: true,
 							LoadImage:             a.markdownImageLoader(baseURL, nil),
-						})
+						}, pal)
 					}
 				})
 			})

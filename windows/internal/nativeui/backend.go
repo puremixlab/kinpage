@@ -112,6 +112,7 @@ type Backend interface {
 	Drafts(siteID string) ([]store.Draft, error)
 	SaveDraft(siteID, draftID, articleID, title, content string) (store.Draft, error)
 	SaveDraftWithTags(siteID, draftID, articleID, title, content, tagsJSON string) (store.Draft, error)
+	SaveDraftWithSlug(siteID, draftID, articleID, title, content, tagsJSON, slug string) (store.Draft, error)
 	PublishDraft(siteID, draftID, title, content string) (store.Article, error)
 	PublishDraftWithTags(siteID, draftID, title, content, tagsJSON string) (store.Article, error)
 	DeleteDraft(siteID, draftID string) error

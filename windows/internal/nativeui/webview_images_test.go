@@ -75,6 +75,10 @@ func TestPromoteMarkdownImages(t *testing.T) {
 	if !strings.Contains(got, "`![code](https://ignore.example/x.png)`") {
 		t.Fatalf("expected inline code image to stay untouched:\n%s", got)
 	}
+	adj := promoteMarkdownImages("第一行文字\n![图片1.png](图片1.png)\n第二行文字")
+	if !strings.Contains(adj, "第一行文字\n\n![图片1.png](图片1.png)\n\n第二行文字") {
+		t.Fatalf("expected adjacent-line image promoted to standalone paragraph:\n%s", adj)
+	}
 }
 
 func TestImageLoaderReferer403Fallback(t *testing.T) {

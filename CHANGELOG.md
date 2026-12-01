@@ -7,6 +7,17 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Added
 
 - Added ENS (`.eth`) binding controls to Site Settings -> Publish Behavior, with one-click `ipns://` Content Hash copy and IPNS display suffixed with the bound `.eth` name.
+- Added native flowchart diagram rendering for `` ```flowchart `` and `` ```mermaid `` (`flowchart`/`graph`) blocks in article reading, editor preview, subscription reading views, and generated static HTML pages (as self-contained inline SVG).
+- Added custom article slug editing directly in draft metadata so drafts can save and publish with a custom URL slug.
+
+### Changed
+
+- Sorted site article lists in reverse chronological order (newest first), while keeping pinned articles at the top.
+- Automatically trigger background site publication after clicking Publish on an article draft, eliminating the extra manual Publish Site step.
+
+### Fixed
+
+- Promote inline and adjacent-line Markdown images to standalone image paragraphs in native editor preview and article reading views so inserted attachment images render as images instead of falling back to `[filename]` text.
 
 ## [0.1.7] - 2026-12-01
 

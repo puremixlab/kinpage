@@ -35,6 +35,9 @@ func (a *App) viewEditor(c *ui.Context) {
 				// Metadata floating popover trigger + crisp Segmented switch aligned flush with editor body.
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).AlignSelf(ui.Stretch).PaddingX(8).Gap(8).Shrink(0).Children(func() {
 					metaSummary := a.tf("editor.metaSummary", len(a.editorTags), len(a.editorAttachments))
+					if slug := strings.ToLower(strings.TrimSpace(a.editorSlug)); slug != "" {
+						metaSummary += " · /" + slug
+					}
 					metaBg := pal.subtle
 					if a.editorMetaOpen {
 						metaBg = pal.selection
@@ -116,14 +119,14 @@ func (a *App) viewMarkdownPreview(c *ui.Context, title, content string, scroll *
 				})
 			} else {
 				key := "editor-markdown-" + a.selectedSiteID + "/" + a.activeArticleID + "/" + a.activeDraftID + "/" + strings.Join(a.editorAttachments, "/")
-				lobemd.Markdown(c.Key(key), content, lobemd.MarkdownProps{
+				a.viewMarkdownWithFlowcharts(c, key, content, lobemd.MarkdownProps{
 					FontSize:              15,
 					LineHeight:            1.8,
 					HeaderMultiple:        0.65,
 					MarginMultiple:        1.2,
 					FullFeaturedCodeBlock: true,
 					LoadImage:             a.markdownAttachmentLoader(a.selectedSiteID, a.activeArticleID, a.activeDraftID),
-				})
+				}, pal)
 			}
 		})
 	})

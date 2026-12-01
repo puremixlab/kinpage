@@ -11,12 +11,28 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"windows/internal/mediainfo"
+	"windows/internal/store"
 	"windows/internal/tagname"
 )
 
 func (a *App) viewEditorMetadata(c *ui.Context) {
 	pal := a.pal
 	ui.Column(c).Padding(12, 14, 12, 14).Gap(12).Background(pal.canvas).Shrink(0).AlignSelf(ui.Stretch).Children(func() {
+		// Custom Slug section.
+		ui.Column(c).Gap(6).AlignSelf(ui.Stretch).Children(func() {
+			ui.Text(c, a.t("editor.slugHeading")).Font(macPlanetFont).FontSize(11.5).FontWeight(600).TextColor(pal.muted)
+			ui.TextInput(c.Key("editor-slug-input"), &a.editorSlug).
+				Placeholder(a.t("editor.slugPlaceholder")).
+				Label(a.t("editor.slugHeading")).
+				AlignSelf(ui.Stretch)
+			trimmedSlug := strings.ToLower(strings.TrimSpace(a.editorSlug))
+			if trimmedSlug != "" && !store.ValidArticleSlug(trimmedSlug) {
+				ui.Text(c, a.t("editor.slugInvalid")).Font(macPlanetFont).FontSize(11).TextColor(pal.danger)
+			}
+		})
+
+		hairlineH(c, pal)
+
 		// Tags section.
 		ui.Column(c).Gap(8).AlignSelf(ui.Stretch).Children(func() {
 			ui.Text(c, a.t("editor.tagsHeading")).Font(macPlanetFont).FontSize(11.5).FontWeight(600).TextColor(pal.muted)
@@ -202,9 +218,13 @@ func (a *App) setDraftHeroImage(name string) {
 }
 
 func (a *App) insertAttachmentMarkdown(name string) {
-	snippet := "[" + name + "](" + name + ")"
+	dest := name
+	if strings.ContainsAny(name, " \t()") {
+		dest = "<" + name + ">"
+	}
+	snippet := "[" + name + "](" + dest + ")"
 	if isImageFilename(name) {
-		snippet = "![" + name + "](" + name + ")"
+		snippet = "![" + name + "](" + dest + ")"
 	}
 	pos := a.editorState.CursorPos()
 	off := a.editorBuffer.Offset(pos)
