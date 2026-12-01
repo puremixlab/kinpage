@@ -305,6 +305,21 @@ func TestBadgeShowcaseHoverNav3DSpinAndReduceMotion(t *testing.T) {
 		t.Fatal("expected dragging state cleared after pointer release")
 	}
 
+	// Clicking flip button rotates smoothly to the silhouette-matched engraved back face.
+	if err := tt.Click("翻转背面"); err != nil {
+		t.Fatalf("click flip badge button: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if app.badgeSpinY != 180 {
+		t.Fatalf("expected flip button to target 180 deg, got %.1f", app.badgeSpinY)
+	}
+	if dir := os.Getenv("PLANET_SNAPSHOT_DIR"); dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+		savePNG(t, dir, "motion-07-badge-showcase-back.png", tt)
+	}
+
 	// Keyboard right arrow advances to next badge and resets spin.
 	beforeIdx := app.badgeShowcaseIdx
 	tt.Key(0, ui.KeyRight)

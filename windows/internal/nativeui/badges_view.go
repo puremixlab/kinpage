@@ -729,7 +729,9 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 						normY := normalizeAngle180(renderY)
 						showingBack := !reduceMotion && math.Abs(float64(normY)) > 90
 						sinY := float32(math.Sin(float64(normY) * math.Pi / 180.0))
-						edgeShiftX := -sinY * 8.5
+						sinX := float32(math.Sin(float64(renderX) * math.Pi / 180.0))
+						edgeShiftX := -sinY * 10.5
+						edgeShiftY := sinX * 5.0
 
 						medallion.Children(func() {
 							// Subtle ambient glow under unlocked badge.
@@ -752,16 +754,24 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 								})
 							}
 
-							// 3D silhouette-matched thickness layer behind the active face, visible as the badge rotates sideways.
-							if !reduceMotion && math.Abs(float64(edgeShiftX)) > 0.35 {
-								for _, step := range []float32{0.55, 1.0} {
-									ui.Box(c).Absolute().ZIndex(0).Size(medallionSize, medallionSize).Center().
-										Translate(edgeShiftX*step, 1.2*step).RotateX(renderX).RotateY(renderY).Perspective(840).
-										Opacity(0.45).Grayscale().PassThrough().Children(func() {
-										if bmp := medalBitmapFor(cur.Kind); bmp != nil {
-											ui.Image(c, bmp).Size(medallionSize, medallionSize)
+							// 7-layer metallic silhouette extrusion behind the active face for solid 3D edge thickness.
+							if !reduceMotion && (math.Abs(float64(edgeShiftX)) > 0.25 || math.Abs(float64(edgeShiftY)) > 0.25) {
+								if rimBmp := medalRimBitmapFor(cur.Kind); rimBmp != nil {
+									const layers = 7
+									for i := layers; i >= 1; i-- {
+										frac := float32(i) / float32(layers)
+										layerOpacity := float32(0.95 - 0.28*frac)
+										rimLayer := ui.Box(c).Absolute().ZIndex(0).Size(medallionSize, medallionSize).Center().
+											Translate(edgeShiftX*frac, edgeShiftY*frac+0.8*frac).
+											RotateX(renderX).RotateY(renderY).Perspective(840).
+											Opacity(layerOpacity).PassThrough()
+										if !cur.Unlocked {
+											rimLayer.Grayscale().Opacity(0.38)
 										}
-									})
+										rimLayer.Children(func() {
+											ui.Image(c, rimBmp).Size(medallionSize, medallionSize)
+										})
+									}
 								}
 							}
 
@@ -773,22 +783,22 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 							}
 							face.Children(func() {
 								if showingBack {
-									// Reverse-mirror horizontally so back engraving reads left-to-right.
-									backBg := ui.Hex("#f2efe9")
-									backRim := ui.Hex("#c9bba3")
-									if pal.dark {
-										backBg = ui.Hex("#2a2c32")
-										backRim = ui.RGBA(255, 255, 255, 0.16)
-									}
-									ui.Column(c).Size(medallionSize-16, medallionSize-16).Radius((medallionSize-16)/2).
-										Center().Gap(8).Padding(20).Background(backBg).Border(0.5, backRim).
-										Scale(-1, 1).Children(func() {
-										ui.Text(c, "KINPAGE").Font(macPlanetFont).FontSize(11).FontWeight(600).
-											LetterSpacing(0.14).TextColor(pal.prefsMuted)
-										ui.Text(c, a.badgeTitle(cur.Kind)).Font(macPlanetFont).FontSize(15).FontWeight(600).
-											TextColor(pal.prefsInk).NoWrap()
-										ui.Text(c, code).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").
-											TextColor(pal.prefsSecondary)
+									// Silhouette-matched brushed metallic back face, reverse-mirrored so engraving reads normally.
+									ui.Box(c).Size(medallionSize, medallionSize).Center().Scale(-1, 1).Children(func() {
+										if backBmp := medalBackBitmapFor(cur.Kind, pal.dark); backBmp != nil {
+											img := ui.Image(c, backBmp).Absolute().Fill().ZIndex(0)
+											if !cur.Unlocked {
+												img.Grayscale().Opacity(0.45)
+											}
+										}
+										ui.Column(c).ZIndex(1).Center().Gap(6).Padding(24).Children(func() {
+											ui.Text(c, "KINPAGE").Font(macPlanetFont).FontSize(11).FontWeight(600).
+												LetterSpacing(0.14).TextColor(pal.prefsMuted)
+											ui.Text(c, a.badgeTitle(cur.Kind)).Font(macPlanetFont).FontSize(14).FontWeight(600).
+												TextColor(pal.prefsInk).NoWrap()
+											ui.Text(c, code).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").
+												TextColor(pal.prefsSecondary)
+										})
 									})
 								} else {
 									a.viewBadgeGraphic(c, cur, spec, medallionSize, !cur.Unlocked)
@@ -1007,6 +1017,22 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 							a.badgeWallOpen = false
 							a.yearReviewScroll = ui.ScrollState{}
 							a.yearReviewOpen = true
+						}
+						if !reduceMotion {
+							flipLabel := "翻转背面"
+							if a.locale == LocaleEn {
+								flipLabel = "Flip badge"
+							} else if a.locale == LocaleZhTW {
+								flipLabel = "翻轉背面"
+							}
+							if renderCircleAction("badge-showcase-flip", flipLabel, lucide.RotateCw(), false) {
+								a.badgeSpinX = 0
+								if math.Abs(float64(normalizeAngle180(a.badgeSpinY))) > 90 {
+									a.badgeSpinY = 0
+								} else {
+									a.badgeSpinY = 180
+								}
+							}
 						}
 						toggleLabel := a.t("dashboard.badge.hideOnDesk")
 						toggleIcon := lucide.EyeOff()
