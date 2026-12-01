@@ -54,7 +54,7 @@ func (a *App) followFeaturedPlanets() {
 			}
 		}
 	}) {
-		a.setStatus(a.t("status.followingFeatured"))
+		a.setInfoStatus(a.t("status.followingFeatured"))
 	}
 }
 
@@ -277,12 +277,15 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 					Label(a.t("dashboard.badge.hide")).
 					Size(20, 20).Radius(10).Center().Cursor(ui.CursorPointer).
 					Tooltip(a.t("dashboard.badge.hideTooltip")).
-					Transition(rowHoverTransition)
-				if hideBtn.Hovered() {
+					Transition(motionMicroTransition)
+				hideActive := hideBtn.Hovered() || hideBtn.FocusVisible()
+				if hideBtn.Pressed() {
+					hideBtn.Background(pal.active)
+				} else if hideActive {
 					hideBtn.Background(pal.hover)
 				}
 				iconColor := pal.prefsMuted.Alpha(0.45)
-				if railHovered || hideBtn.Hovered() {
+				if railHovered || hideActive {
 					iconColor = pal.prefsMuted
 				}
 				hideBtn.Children(func() {
@@ -300,9 +303,11 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 					Label(a.t("dashboard.badge.wallTitle")).
 					Size(28, 28).Radius(6).Center().Cursor(ui.CursorPointer).
 					Tooltip(a.t(trophyTitleKey) + " · " + a.t("dashboard.badge.wallTooltip")).
-					Transition(rowHoverTransition)
-				trophyHovered := wallBtn.Hovered()
-				if trophyHovered {
+					Transition(motionMicroTransition)
+				trophyActive := wallBtn.Hovered() || wallBtn.FocusVisible()
+				if wallBtn.Pressed() {
+					wallBtn.Background(pal.active)
+				} else if trophyActive {
 					wallBtn.Background(pal.hover)
 				}
 				wallBtn.Children(func() {
@@ -318,7 +323,7 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 				if wallBtn.Clicked() {
 					a.badgeWallOpen = true
 				}
-				if trophyHovered && !a.badgeWallOpen {
+				if trophyActive && !a.badgeWallOpen {
 					a.viewTrophyHoverCard(c, badges, trophyTier, trophyTitleKey, hasAnyBadge)
 				}
 			})
@@ -330,8 +335,8 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 }
 
 var trophyHoverCardTransition = ui.ElementTransition{
-	Duration:     160 * time.Millisecond,
-	ExitDuration: 120 * time.Millisecond,
+	Duration:     motionOverlayDuration,
+	ExitDuration: motionMicroDuration,
 	Enter:        &ui.Motion{Opacity: 0, X: 6},
 	Exit:         &ui.Motion{Opacity: 0, X: 4},
 }
@@ -806,7 +811,7 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 		}
 		ui.Column(c).AlignSelf(ui.Stretch).Gap(16).Children(func() {
 			for rowStart := 0; rowStart < len(items); rowStart += cols {
-				ui.Row(c).AlignSelf(ui.Stretch).Gap(16).Children(func() {
+				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Gap(16).Children(func() {
 					for col := range cols {
 						idx := rowStart + col
 						if idx >= len(items) {
@@ -849,14 +854,16 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 							Grow(1).MinWidth(0).MinHeight(148).Radius(10).
 							Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
 							Shadow(0, 2, 8, 0, pal.prefsCardShadow).
-							Cursor(ui.CursorPointer)
-						hovered := card.Hovered()
-						if hovered {
+							Cursor(ui.CursorPointer).Transition(motionMicroTransition)
+						revealed := card.Hovered() || card.FocusVisible()
+						if card.Pressed() {
+							card.Background(pal.active).Border(0.5, hoverBorder)
+						} else if revealed {
 							card.Background(hoverBg).Border(0.5, hoverBorder)
 						}
 						card.Children(func() {
 							ui.Column(c).Fill().Radius(10).Clip().AlignItems(ui.Start).Children(func() {
-								viewDarkroomCoverOverlay(c, "cover-"+cardKey, coverBmp, hovered, pal)
+								viewDarkroomCoverOverlay(c, "cover-"+cardKey, coverBmp, revealed, pal)
 								// Top 0.5px specular light edge (Letterpress Paper).
 								ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).ZIndex(1).Background(topHighlight)
 								ui.Column(c).Fill().ZIndex(1).Padding(18, 20, 15, 20).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -864,24 +871,24 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 									ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 										ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {
 											ui.Box(c).Size(5.5, 5.5).Radius(3).Background(dotColor).Shrink(0)
-											ui.Text(c, metaLeft).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted).NoWrap().Ellipsis("…")
+											ui.Text(c, metaLeft).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).NoWrap().Ellipsis("…")
 										})
-										ui.Text(c, a.formatShortDate(entry.Modified)).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted).Shrink(0).NoWrap()
+										ui.Text(c, a.formatShortDate(entry.Modified)).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).Shrink(0).NoWrap()
 									})
 									// Bold editorial title.
-									ui.Text(c, title).Font(macPlanetFont).FontSize(15.5).FontWeight(600).LetterSpacing(-0.015).
+									ui.Text(c, title).Font(macPlanetFont).FontSize(15).FontWeight(600).LetterSpacing(-0.015).
 										TextColor(pal.prefsInk).MaxLines(2).Ellipsis("…")
 									// Prose excerpt.
 									if excerpt != "" {
-										ui.Text(c, excerpt).Font(macPlanetFont).FontSize(12.5).TextColor(pal.prefsSecondary).
+										ui.Text(c, excerpt).Font(macPlanetFont).FontSize(13).TextColor(pal.prefsSecondary).
 											MaxLines(3).Ellipsis("…")
 									}
 									ui.Box(c).Grow(1)
-									// Subtle hairline footer: word count left, hover-revealed action right.
+									// Subtle hairline footer: word count left, hover/focus-revealed action right.
 									ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(pal.prefsCardBorder)
 									ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(6, 0, 0, 0).Children(func() {
 										ui.Text(c, a.formatWordCount(wordCount)).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).NoWrap()
-										if hovered {
+										if revealed {
 											actionText := a.t("dashboard.readAction")
 											if item.isDraft {
 												actionText = a.t("dashboard.continueWritingAction")

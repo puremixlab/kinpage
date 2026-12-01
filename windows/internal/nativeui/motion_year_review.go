@@ -119,20 +119,35 @@ func (a *App) viewYearReviewModal(c *ui.Context) {
 		HideFooter:   true,
 		CloseTooltip: a.t("common.close"),
 	}, pal, func() {
-		// Sticky chapter indicator bar driven by scroll position.
+		// Interactive sticky chapter indicator bar driven by scroll position and click navigation.
 		ui.Row(c.Key("yr-chapter-bar")).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
+			chapterTargets := [4]float32{0, 0.34, 0.68, 1.0}
 			for i, ch := range chapters {
-				isCur := i == activeCh
+				idx := i
+				isCur := idx == activeCh
 				bg := pal.hover.Alpha(0.55)
 				fg := pal.prefsMuted
 				if isCur {
 					bg = pal.prefsInk
 					fg = pal.prefsCard
 				}
-				ui.Box(c.Key(fmt.Sprintf("yr-ch-%d", i))).Grow(1).Padding(4, 8, 4, 8).Radius(6).Center().
-					Background(bg).Transition(rowHoverTransition).Children(func() {
+				btn := ui.ButtonBase(c.Key(fmt.Sprintf("yr-ch-%d", idx))).Label(ch).
+					Grow(1).Padding(4, 8, 4, 8).Radius(6).Center().
+					Cursor(ui.CursorPointer).Transition(motionMicroTransition)
+				if !isCur {
+					switch {
+					case btn.Pressed():
+						bg = pal.active
+					case btn.Hovered():
+						bg = pal.hover
+					}
+				}
+				btn.Background(bg).Children(func() {
 					ui.Text(c, ch).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(fg).NoWrap()
 				})
+				if btn.Clicked() && a.yearReviewScroll.MaxY > 0 {
+					a.yearReviewScroll.Y = a.yearReviewScroll.MaxY * chapterTargets[idx]
+				}
 			}
 		})
 
@@ -149,7 +164,7 @@ func (a *App) viewYearReviewModal(c *ui.Context) {
 						Background(pal.prefsCard).Border(0.5, border).
 						Shadow(0, 3, 10, 0, pal.prefsCardShadow).
 						Transition(ui.ElementTransition{
-							Animation: &ui.Animation{Duration: 220 * time.Millisecond, Delay: time.Duration(idx) * 40 * time.Millisecond},
+							Animation: &ui.Animation{Duration: motionEnterDuration, Delay: time.Duration(idx) * 40 * time.Millisecond},
 							Enter:     &ui.Motion{Opacity: 0, Y: 10},
 						}).Children(func() {
 						ui.Text(c, eyebrow).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.prefsMuted)
@@ -157,7 +172,7 @@ func (a *App) viewYearReviewModal(c *ui.Context) {
 						if visual != nil {
 							visual()
 						}
-						ui.Text(c, body).Font(macPlanetFont).FontSize(12.5).TextColor(pal.prefsSecondary)
+						ui.Text(c, body).Font(macPlanetFont).FontSize(13).TextColor(pal.prefsSecondary)
 					})
 				}
 

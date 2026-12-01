@@ -7,6 +7,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Fixed
 
 - Automatically clean up stale loopback Kubo `api` and `gateway` files left behind after an ungraceful exit or job-object termination when no process is listening on the recorded port, preventing the IPFS node from getting stuck with a false foreign-API error on startup while continuing to reject active external or non-loopback API files.
+- Polish native UI motion, keyboard accessibility, and visual alignment: replace continuous TTS marquee scrolling with a single eased pass that stays static under Reduced Motion; reveal Writing Desk card actions, cover artwork, trophy details, and badge controls on keyboard focus (`FocusVisible`); align Writing Desk card rows and article list selection slots; separate in-progress toast notifications from success toasts; raise light-mode muted text contrast; display all five badge-wall trophy tiers without clipping; add smooth badge hover transitions and clickable Year in Review chapter navigation; unify primary button radii and humanize template setting labels.
 
 ## [0.1.6] - 2026-11-30
 

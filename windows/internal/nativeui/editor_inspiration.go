@@ -208,7 +208,7 @@ func (a *App) viewAppleDrop(c *ui.Context, pane ui.Rect) {
 	apple.Translate(x, y)
 	if timeline.Time() >= fall {
 		ui.Box(c.Key("editor-inspiration-impact")).Absolute().Left(drop.landing.X-13).Top(drop.landing.Y+3).
-			Size(26, 9).Radius(5).Border(1, a.pal.danger).Opacity(impact).
+			Size(26, 9).Radius(5).Border(0.5, a.pal.danger).Opacity(impact).
 			PassThrough().AccessHidden(true).ZIndex(3)
 	}
 }

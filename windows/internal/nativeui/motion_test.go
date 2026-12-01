@@ -160,3 +160,82 @@ func TestTTSMarqueePillAndDashboardParallax(t *testing.T) {
 	app.dashboardScroll.Y = 60
 	tt.Frame()
 }
+
+func TestTTSMarqueeRespectsReduceMotionAndSettles(t *testing.T) {
+	now := time.Now()
+	sp := &fakeSpeakingSpeaker{speaking: true}
+	backend := &fakeBackend{
+		sites: []store.Site{{ID: "s1", Name: "山野通信", Created: now}},
+		articles: []store.Article{
+			{ID: "a1", SiteID: "s1", Title: "这是一篇标题非常长的用于验证减少动态模式下朗读标题保持静止截断的文章标题", Content: "正文内容", Created: now, Modified: now},
+		},
+	}
+	app := New(backend)
+	app.speaker = sp
+	app.openArticleForRead("s1", "a1")
+
+	tt := ui.NewTester(app.View, 1280, 760)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if _, ok := tt.Find(app.t("toolbar.stopSpeak")); !ok {
+		t.Fatalf("expected TTS pill to remain visible under ReduceMotion")
+	}
+	if err := tt.Click(app.t("toolbar.stopSpeak")); err != nil {
+		t.Fatalf("click TTS pill to stop: %v", err)
+	}
+	tt.Frame()
+	if sp.Speaking() {
+		t.Fatalf("expected clicking TTS pill to stop speaking")
+	}
+}
+
+func TestYearReviewChapterBarClickNavigatesScroll(t *testing.T) {
+	now := time.Now()
+	backend := &fakeBackend{
+		sites: []store.Site{{ID: "s1", Name: "山野通信", Created: now}},
+		articles: []store.Article{
+			{ID: "a1", SiteID: "s1", Title: "第一篇", Content: "内容", Created: now, Modified: now},
+		},
+	}
+	app := New(backend)
+	app.yearReviewOpen = true
+	app.yearReviewScroll = ui.ScrollState{Y: 0, MaxY: 400}
+
+	tt := ui.NewTester(app.View, 1360, 860)
+	tt.Frame()
+	if err := tt.Click(app.t("yearReview.ch3")); err != nil {
+		t.Fatalf("click chapter 3 button: %v", err)
+	}
+	tt.Frame()
+	if app.yearReviewScroll.Y <= 0 {
+		t.Fatalf("expected clicking chapter 3 to scroll down, got Y=%.1f", app.yearReviewScroll.Y)
+	}
+}
+
+func TestStatusToastSemanticsAndTemplateLabels(t *testing.T) {
+	app := New(&fakeBackend{})
+	app.setInfoStatus("正在刷新订阅…")
+	if !app.statusIsInfo || app.statusIsErr {
+		t.Fatalf("setInfoStatus should mark info=true err=false, got info=%v err=%v", app.statusIsInfo, app.statusIsErr)
+	}
+	app.setStatus("已刷新订阅")
+	if app.statusIsInfo || app.statusIsErr {
+		t.Fatalf("setStatus should mark info=false err=false, got info=%v err=%v", app.statusIsInfo, app.statusIsErr)
+	}
+	app.setError("刷新失败")
+	if !app.statusIsErr || app.statusIsInfo {
+		t.Fatalf("setError should mark err=true info=false, got info=%v err=%v", app.statusIsInfo, app.statusIsErr)
+	}
+
+	app.locale = LocaleZhCN
+	if got := app.templateSettingDisplayLabel("accentColor"); got != "强调色" {
+		t.Fatalf("zh-CN accentColor label = %q, want %q", got, "强调色")
+	}
+	app.locale = LocaleEn
+	if got := app.templateSettingDisplayLabel("accentColor"); got != "Accent Color" {
+		t.Fatalf("en accentColor label = %q, want %q", got, "Accent Color")
+	}
+	if got := app.templateSettingDisplayLabel("headerLinkColor"); got != "Header Link Color" {
+		t.Fatalf("humanizeSettingKey(headerLinkColor) = %q, want %q", got, "Header Link Color")
+	}
+}

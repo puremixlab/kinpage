@@ -145,7 +145,8 @@ type App struct {
 	badgeWallOpen       bool
 	yearReviewOpen      bool
 	yearReviewScroll    ui.ScrollState
-	ttsStartedAt        time.Time
+	ttsRun              uint64
+	ttsTitle            string
 	badgesHidden        bool
 	badgePositions      map[string]ui.Point
 	badgeDragOffsets    map[string]*ui.Point
@@ -244,6 +245,7 @@ type App struct {
 	// Feedback status (dispatched as non-blocking macOS bottom-right toasts).
 	statusText     string
 	statusIsErr    bool
+	statusIsInfo   bool
 	statusSeq      int
 	shownStatusSeq int
 	loaded         bool
@@ -324,7 +326,9 @@ func (a *App) toggleSpeak(title, body string) {
 		a.setError(a.tf("status.speakErr", err.Error()))
 		return
 	}
-	a.setStatus(a.t("status.speaking"))
+	a.ttsRun++
+	a.ttsTitle = title
+	a.setInfoStatus(a.t("status.speaking"))
 }
 
 // Reload refreshes the dashboard snapshot, writing activity, site list, and
@@ -433,18 +437,28 @@ func (a *App) loadSiteItems(siteID string) {
 func (a *App) setStatus(msg string) {
 	a.statusText = msg
 	a.statusIsErr = false
+	a.statusIsInfo = false
+	a.statusSeq++
+}
+
+func (a *App) setInfoStatus(msg string) {
+	a.statusText = msg
+	a.statusIsErr = false
+	a.statusIsInfo = true
 	a.statusSeq++
 }
 
 func (a *App) setError(msg string) {
 	a.statusText = msg
 	a.statusIsErr = true
+	a.statusIsInfo = false
 	a.statusSeq++
 }
 
 func (a *App) clearStatus() {
 	a.statusText = ""
 	a.statusIsErr = false
+	a.statusIsInfo = false
 	a.shownStatusSeq = a.statusSeq
 }
 

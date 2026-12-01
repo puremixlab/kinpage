@@ -334,7 +334,7 @@ func (a *App) viewDashboardBadgeTray(c *ui.Context, availW float32) bool {
 			}
 
 			btn.Children(func() {
-				face := ui.Box(c).Size(badgeTileSize, badgeTileSize).Rotate(tilt).Scale(scale, scale)
+				face := ui.Box(c).Size(badgeTileSize, badgeTileSize).Rotate(tilt).Scale(scale, scale).Transition(motionMicroTransition)
 				face.Children(func() {
 					a.viewBadgeGraphic(c, badge, spec, badgeTileSize, false)
 				})
@@ -597,38 +597,40 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 				break
 			}
 		}
-		ui.ScrollHorizontal(c.Key("badge-wall-trophy-shelf")).Height(66).AlignSelf(ui.Stretch).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(2, 2, 2, 2).Children(func() {
-				for i, tr := range tiers {
-					reached := hasAnyBadge && i <= curTierIdx
-					isCur := hasAnyBadge && i == curTierIdx
-					border := pal.prefsCardBorder
-					bg := pal.prefsCard.Alpha(0.70)
-					if isCur {
-						border = pal.prefsInk.Alpha(0.32)
-						bg = pal.prefsCard
-					}
-					ui.Row(c.Key("trophy-shelf-"+tr.key)).Height(56).Padding(6, 10, 6, 8).Gap(8).Radius(10).
-						AlignItems(ui.Center).Shrink(0).Background(bg).Border(0.5, border).Children(func() {
-						if bmp := trophyBitmapFor(tr.key); bmp != nil {
-							img := ui.Image(c, bmp).Size(36, 36)
-							if !reached {
-								img.Grayscale().Opacity(0.32)
-							}
-						}
-						ui.Column(c).Gap(1).Children(func() {
-							fg := pal.prefsMuted
-							if reached {
-								fg = pal.prefsInk
-							}
-							ui.Text(c, a.t(tr.titleKey)).Font(macPlanetFont).FontSize(11.5).FontWeight(600).TextColor(fg).NoWrap()
-							if isCur {
-								ui.Text(c, a.t("dashboard.badge.currentTier")).Font(macPlanetFont).FontSize(10).TextColor(pal.prefsSecondary).NoWrap()
-							}
-						})
-					})
+		// 5-tier 3D Trophy Shelf laid out evenly across the sheet width so all tiers remain visible without clipping.
+		ui.Row(c.Key("badge-wall-trophy-shelf")).AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Gap(6).Padding(2, 0, 2, 0).Children(func() {
+			for i, tr := range tiers {
+				reached := hasAnyBadge && i <= curTierIdx
+				isCur := hasAnyBadge && i == curTierIdx
+				border := pal.prefsCardBorder
+				bg := pal.prefsCard.Alpha(0.70)
+				if isCur {
+					border = pal.prefsInk.Alpha(0.32)
+					bg = pal.prefsCard
 				}
-			})
+				title := a.t(tr.titleKey)
+				tip := title
+				if isCur {
+					tip = title + " · " + a.t("dashboard.badge.currentTier")
+				}
+				ui.Column(c.Key("trophy-shelf-"+tr.key)).Grow(1).MinWidth(0).Padding(8, 6, 8, 6).Gap(4).Radius(10).
+					AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(0.5, border).Tooltip(tip).Children(func() {
+					if bmp := trophyBitmapFor(tr.key); bmp != nil {
+						img := ui.Image(c, bmp).Size(30, 30)
+						if !reached {
+							img.Grayscale().Opacity(0.32)
+						}
+					}
+					fg := pal.prefsMuted
+					if reached {
+						fg = pal.prefsInk
+					}
+					ui.Text(c, title).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(fg).MaxLines(1).Ellipsis("…")
+					if isCur {
+						ui.Text(c, a.t("dashboard.badge.currentTier")).Font(macPlanetFont).FontSize(10).TextColor(pal.prefsSecondary).NoWrap()
+					}
+				})
+			}
 		})
 
 		// 2x2 Visual Medal Showcase Pedestals (graphics-first, text tucked into tooltips).
@@ -665,7 +667,7 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 							Tooltip(a.badgeWallTooltip(b)).
 							Transition(ui.ElementTransition{
 								Animation: &ui.Animation{
-									Duration: 220 * time.Millisecond,
+									Duration: motionEnterDuration,
 									Delay:    time.Duration(idx) * 45 * time.Millisecond,
 								},
 								Enter: &ui.Motion{Opacity: 0, Y: 8},
@@ -709,8 +711,8 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 
 						card.Children(func() {
 							ui.Column(c).Fill().Padding(18, 16, 14, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-								// Hero die-cut medal (86x86) with gentle tilt and hover lift.
-								medal := ui.Box(c).Size(86, 86).Rotate(spec.defaultTilt * 0.55)
+								// Hero die-cut medal (86x86) with gentle tilt and smooth hover lift.
+								medal := ui.Box(c).Size(86, 86).Rotate(spec.defaultTilt * 0.55).Transition(motionMicroTransition)
 								if hovered && !reduceMotion {
 									medal.Translate(0, -3).Scale(1.06, 1.06)
 								}

@@ -128,7 +128,7 @@ func (a *App) refreshSubscription(address string) {
 			a.setStatus(a.t("status.refreshedSub"))
 		}
 	}) {
-		a.setStatus(a.t("status.refreshingSub"))
+		a.setInfoStatus(a.t("status.refreshingSub"))
 	}
 }
 

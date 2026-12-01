@@ -14,11 +14,24 @@ import (
 
 const macPlanetFont = "Segoe UI"
 
-var rowHoverTransition = ui.ElementTransition{
-	Duration: 120 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.2, 0, 0, 1),
-	Colors:   true,
-}
+// Motion duration tokens (micro feedback / overlay / enter).
+const (
+	motionMicroDuration   = 120 * time.Millisecond
+	motionOverlayDuration = 160 * time.Millisecond
+	motionEnterDuration   = 220 * time.Millisecond
+)
+
+var (
+	motionEaseOut = ui.CubicBezier(0.2, 0, 0, 1)
+
+	motionMicroTransition = ui.ElementTransition{
+		Duration: motionMicroDuration,
+		Ease:     motionEaseOut,
+		Colors:   true,
+	}
+
+	rowHoverTransition = motionMicroTransition
+)
 
 type macPalette struct {
 	dark            bool
@@ -38,8 +51,6 @@ type macPalette struct {
 	accent          ui.Color
 	accentHover     ui.Color
 	accentActive    ui.Color
-	listSelected    ui.Color
-	listSelMuted    ui.Color
 	selection       ui.Color
 	orange          ui.Color
 	yellow          ui.Color
@@ -85,8 +96,6 @@ func paletteFor(dark bool) macPalette {
 			accent:          ui.Hex("#0a84ff"),
 			accentHover:     ui.Hex("#3399ff"),
 			accentActive:    ui.Hex("#0070e0"),
-			listSelected:    ui.Hex("#0a66e8"),
-			listSelMuted:    ui.RGBA(255, 255, 255, 0.82),
 			selection:       ui.RGBA(10, 132, 255, 0.20),
 			orange:          ui.Hex("#ff9500"),
 			yellow:          ui.Hex("#f5b800"),
@@ -125,12 +134,10 @@ func paletteFor(dark bool) macPalette {
 		controlLine:     ui.Hex("#c7c7cc"),
 		ink:             ui.Hex("#1d1d1f"),
 		secondary:       ui.Hex("#515154"),
-		muted:           ui.Hex("#86868b"),
+		muted:           ui.Hex("#616166"),
 		accent:          ui.Hex("#007aff"),
 		accentHover:     ui.Hex("#0066d6"),
 		accentActive:    ui.Hex("#0055b3"),
-		listSelected:    ui.Hex("#0a66e8"),
-		listSelMuted:    ui.RGBA(255, 255, 255, 0.82),
 		selection:       ui.Hex("#e8f2ff"),
 		orange:          ui.Hex("#ff9500"),
 		yellow:          ui.Hex("#f5b800"),
@@ -287,7 +294,7 @@ func (a *App) subAvatar(c *ui.Context, sub store.Subscription, size float32, pal
 func interactiveRow(c *ui.Context, key, ariaLabel string, restBg, hoverBg, activeBg ui.Color) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Label(ariaLabel).AlignSelf(ui.Stretch).
 		Justify(ui.Start).AlignItems(ui.Center).
-		Cursor(ui.CursorPointer)
+		Cursor(ui.CursorPointer).Transition(motionMicroTransition)
 	bg := restBg
 	switch {
 	case b.Pressed():
@@ -358,7 +365,7 @@ func macPrimaryButtonSmall(c *ui.Context, key, label string, pal macPalette) boo
 
 func macPrimaryButtonSized(c *ui.Context, key, label string, height, padX, fontSize float32, pal macPalette) bool {
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(height).PaddingX(padX).Radius(6).
-		Center().Cursor(ui.CursorPointer)
+		Center().Cursor(ui.CursorPointer).Transition(motionMicroTransition)
 	bg := pal.prefsInk
 	switch {
 	case b.Pressed():
@@ -384,7 +391,7 @@ func macSecondaryButton(c *ui.Context, key, label string, pal macPalette) bool {
 		border = ui.RGBA(255, 255, 255, 0.11)
 	}
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).PaddingX(12).Radius(6).
-		Border(0.5, border).Center().Cursor(ui.CursorPointer)
+		Border(0.5, border).Center().Cursor(ui.CursorPointer).Transition(motionMicroTransition)
 	switch {
 	case b.Pressed():
 		b.Background(activeBg)
