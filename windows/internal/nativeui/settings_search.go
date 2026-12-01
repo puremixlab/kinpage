@@ -157,7 +157,13 @@ func siteSettingsSearchItems() []settingsSearchItem {
 			tab: siteSettingsTabPublish, targetID: "site-publish-address",
 			groupKey: "siteSettings.groupPublish", tabKey: "siteSettings.navPublishBehavior",
 			titleKey: "siteSettings.addressTitle", summaryKey: "siteSettings.addressDesc",
-			keywords: []string{"url", "address", "link", "ipns", "cid", "gateway", "eth.sucks", "地址", "链接", "連結", "网址", "網址", "网关", "訪問"},
+			keywords: []string{"url", "address", "link", "ipns", "cid", "gateway", "eth.sucks", "ens", "eth", ".eth", "地址", "链接", "連結", "网址", "網址", "网关", "訪問", "以太坊", "绑定", "綁定"},
+		},
+		{
+			tab: siteSettingsTabPublish, targetID: "site-publish-ens",
+			groupKey: "siteSettings.groupPublish", tabKey: "siteSettings.navPublishBehavior",
+			titleKey: "siteSettings.ensTitle", summaryKey: "siteSettings.ensHint",
+			keywords: []string{"ens", "eth", ".eth", "ipns", "contenthash", "domain", "以太坊", "绑定", "綁定", "域名"},
 		},
 		{
 			tab: siteSettingsTabPublish, targetID: "site-publish-behavior",

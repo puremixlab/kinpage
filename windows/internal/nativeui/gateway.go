@@ -263,22 +263,72 @@ func (a *App) openSiteURL(c *ui.Context, rawURL string) {
 	a.setStatus(a.tf("status.siteURLOpened", rawURL))
 }
 
+func normalizeENSName(raw string) string {
+	d := strings.ToLower(strings.TrimSpace(raw))
+	d = strings.TrimPrefix(d, "https://")
+	d = strings.TrimPrefix(d, "http://")
+	d = strings.TrimPrefix(d, "ipns://")
+	d = strings.TrimRight(d, "/")
+	return d
+}
+
+func validENSName(raw string) bool {
+	d := normalizeENSName(raw)
+	if !strings.HasSuffix(d, ".eth") || len(d) <= len(".eth") {
+		return false
+	}
+	return store.ValidSiteDomain(d)
+}
+
+func siteENSName(site store.Site) string {
+	if validENSName(site.Domain) {
+		return normalizeENSName(site.Domain)
+	}
+	return ""
+}
+
+func formatIPNSDisplay(ipns, ens string) string {
+	ipns = strings.TrimSpace(ipns)
+	ens = normalizeENSName(ens)
+	if !validENSName(ens) {
+		ens = ""
+	}
+	switch {
+	case ipns != "" && ens != "":
+		return ipns + " · " + ens
+	case ipns != "":
+		return ipns
+	case ens != "":
+		return "ipns://" + ens
+	default:
+		return ""
+	}
+}
+
 func (a *App) viewAddressRow(c *ui.Context, key, label, value string, openable bool, pal macPalette) {
-	value = strings.TrimSpace(value)
-	if value == "" {
+	a.viewAddressRowWithCopy(c, key, label, value, value, openable, pal)
+}
+
+func (a *App) viewAddressRowWithCopy(c *ui.Context, key, label, displayValue, copyValue string, openable bool, pal macPalette) {
+	displayValue = strings.TrimSpace(displayValue)
+	copyValue = strings.TrimSpace(copyValue)
+	if displayValue == "" {
 		return
+	}
+	if copyValue == "" {
+		copyValue = displayValue
 	}
 	ui.Row(c.Key(key)).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(10).Children(func() {
 		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, label).Font(macPlanetFont).FontSize(11.5).FontWeight(500).TextColor(pal.prefsMuted).NoWrap()
-			ui.Text(c, value).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsInk).MaxLines(2).Ellipsis("…")
+			ui.Text(c, displayValue).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsInk).MaxLines(2).Ellipsis("…")
 		})
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if toolbarIconBtn(c, key+"-copy", lucide.Copy(), a.t("common.copy")).Clicked() {
-				a.copyToClipboard(c, value, a.tf("status.copiedValue", label))
+				a.copyToClipboard(c, copyValue, a.tf("status.copiedValue", label))
 			}
 			if openable && toolbarIconBtn(c, key+"-open", lucide.ExternalLink(), a.t("menu.openInBrowser")).Clicked() {
-				a.openSiteURL(c, value)
+				a.openSiteURL(c, copyValue)
 			}
 		})
 	})
