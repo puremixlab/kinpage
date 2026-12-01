@@ -123,10 +123,12 @@ func articleRow(c *ui.Context, p articleRowProps, pal macPalette) ui.Element {
 		MinHeight(78).Radius(7).Padding(9, 12, 9, 4).
 		Children(func() {
 			ui.Row(c).AlignItems(ui.Stretch).Gap(2).Grow(1).MinWidth(0).Children(func() {
-				// Subtle 2.5px left accent bar when selected (calm monochrome identity).
+				// Fixed 2.5px left accent slot so titles stay vertically aligned across selected/unselected rows.
+				barColor := ui.Transparent
 				if p.selected {
-					ui.Box(c).Width(2.5).Radius(2).Background(pal.prefsInk).Margin(2, 2, 2, 0).Shrink(0)
+					barColor = pal.prefsInk
 				}
+				ui.Box(c).Width(2.5).Radius(2).Background(barColor).Margin(2, 2, 2, 0).Shrink(0)
 				// Left 18px gutter for star / unread dot / draft pen so all titles stay vertically aligned.
 				ui.Box(c).Width(18).PaddingY(3).Center().Shrink(0).Children(func() {
 					switch {
@@ -295,16 +297,7 @@ func settingsEmptyState(c *ui.Context, key string, icon *ui.SVG, desc, actionLab
 			}
 			ui.Text(c, desc).Font(macPlanetFont).FontSize(12.5).TextColor(pal.prefsMuted)
 			if actionLabel != "" {
-				btn := ui.ButtonBase(c.Key(key)).Label(actionLabel).
-					Height(30).PaddingX(16).Radius(15).Background(pal.prefsInk).
-					Center().Cursor(ui.CursorPointer)
-				if btn.Hovered() {
-					btn.Background(pal.prefsInk.Alpha(0.86))
-				}
-				btn.Children(func() {
-					ui.Text(c, actionLabel).Font(macPlanetFont).FontSize(12.5).FontWeight(500).TextColor(pal.prefsCanvas).NoWrap()
-				})
-				if btn.Clicked() {
+				if macPrimaryButton(c, key, actionLabel, pal) {
 					clicked = true
 				}
 			}

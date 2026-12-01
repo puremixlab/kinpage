@@ -34,7 +34,7 @@ func (a *App) triggerPublishSite(site store.Site) {
 	if a.publication == nil {
 		a.startNextPublication()
 	} else {
-		a.setStatus(a.tf("status.sitePublishQueued", name))
+		a.setInfoStatus(a.tf("status.sitePublishQueued", name))
 	}
 }
 
@@ -45,7 +45,7 @@ func (a *App) startNextPublication() {
 	task := &sitePublishTask{sitePublishRequest: a.publicationQueue[0], done: make(chan publishModalState, 1)}
 	a.publicationQueue = a.publicationQueue[1:]
 	a.publication = task
-	a.setStatus(a.tf("status.sitePublishing", task.siteName))
+	a.setInfoStatus(a.tf("status.sitePublishing", task.siteName))
 	backend, ctx, invalidate := a.backend, a.taskContext(), a.invalidateWindow
 	go func() {
 		result, err := backend.PublishSiteContext(ctx, task.siteID)

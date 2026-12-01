@@ -134,6 +134,9 @@ func (a *App) View(c *ui.Context) {
 		if a.statusIsErr {
 			typ = feedback.ToastError
 			timeout = 6 * time.Second
+		} else if a.statusIsInfo {
+			typ = feedback.ToastInfo
+			timeout = 3 * time.Second
 		}
 		feedback.ShowToast(c, feedback.ToastProps{
 			Title:   a.statusText,

@@ -160,9 +160,13 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	tt.SetDark(false)
 	app.badgeWallOpen = true
 	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
 	savePNG(t, outDir, "12-sheet-badge-wall.png", tt)
 
 	tt.SetDark(true)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	savePNG(t, outDir, "13-sheet-badge-wall-dark.png", tt)
 	app.badgeWallOpen = false

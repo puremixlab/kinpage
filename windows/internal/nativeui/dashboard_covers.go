@@ -73,12 +73,13 @@ func writingDeskCoverFor(key string) *ui.Bitmap {
 	return writingDeskCovers[idx]
 }
 
-// viewDarkroomCoverOverlay renders the hover-only "Darkroom Reveal" cover layer
-// behind Writing Desk article and draft cards. At rest the card stays pure
-// Sequoia Letterpress paper; on hover the card's artwork gently develops under
-// a vertical paper-fade scrim tuned for Light and Dark legibility.
-func viewDarkroomCoverOverlay(c *ui.Context, key string, bmp *ui.Bitmap, hovered bool, pal macPalette) {
-	if bmp == nil || !hovered {
+// viewDarkroomCoverOverlay renders the hover/focus-revealed "Darkroom Reveal"
+// cover layer behind Writing Desk article and draft cards. At rest the card
+// stays pure Sequoia Letterpress paper; on hover or keyboard focus the card's
+// artwork gently develops under a vertical paper-fade scrim tuned for Light and
+// Dark legibility.
+func viewDarkroomCoverOverlay(c *ui.Context, key string, bmp *ui.Bitmap, revealed bool, pal macPalette) {
+	if bmp == nil || !revealed {
 		return
 	}
 	base := pal.prefsCard

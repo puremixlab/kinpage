@@ -215,8 +215,9 @@ func (a *App) viewIntTemplates(c *ui.Context) {
 			for _, k := range keys {
 				key := k
 				val := m.templateValues[key]
-				macField(c, key, "", pal, func() {
-					ui.TextInput(c.Key("tpl-val-"+key), &val).Label(key).AlignSelf(ui.Stretch)
+				label := a.templateSettingDisplayLabel(key)
+				macField(c, label, "", pal, func() {
+					ui.TextInput(c.Key("tpl-val-"+key), &val).Label(label).AlignSelf(ui.Stretch)
 				})
 				m.templateValues[key] = val
 			}
@@ -234,6 +235,87 @@ func (a *App) viewIntTemplates(c *ui.Context) {
 			})
 		})
 	}
+}
+
+func (a *App) templateSettingDisplayLabel(key string) string {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "accentcolor", "accent_color", "primarycolor", "primary_color":
+		if a.locale == LocaleEn {
+			return "Accent Color"
+		}
+		if a.locale == LocaleZhTW {
+			return "強調色"
+		}
+		return "强调色"
+	case "backgroundcolor", "background_color", "bgcolor":
+		if a.locale == LocaleEn {
+			return "Background Color"
+		}
+		if a.locale == LocaleZhTW {
+			return "背景色"
+		}
+		return "背景色"
+	case "textcolor", "text_color":
+		if a.locale == LocaleEn {
+			return "Text Color"
+		}
+		if a.locale == LocaleZhTW {
+			return "文字顏色"
+		}
+		return "文字颜色"
+	case "fontfamily", "font_family":
+		if a.locale == LocaleEn {
+			return "Font Family"
+		}
+		if a.locale == LocaleZhTW {
+			return "字體"
+		}
+		return "字体"
+	case "footertext", "footer_text", "footer":
+		if a.locale == LocaleEn {
+			return "Footer Text"
+		}
+		if a.locale == LocaleZhTW {
+			return "頁尾文字"
+		}
+		return "页脚文字"
+	case "perpage", "per_page", "postsperpage", "posts_per_page":
+		if a.locale == LocaleEn {
+			return "Posts per Page"
+		}
+		if a.locale == LocaleZhTW {
+			return "每頁文章數"
+		}
+		return "每页文章数"
+	}
+	return humanizeSettingKey(key)
+}
+
+func humanizeSettingKey(key string) string {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return key
+	}
+	var out []rune
+	runes := []rune(key)
+	for i, r := range runes {
+		if r == '_' || r == '-' {
+			if len(out) > 0 && out[len(out)-1] != ' ' {
+				out = append(out, ' ')
+			}
+			continue
+		}
+		if i > 0 && r >= 'A' && r <= 'Z' && runes[i-1] >= 'a' && runes[i-1] <= 'z' {
+			out = append(out, ' ')
+		}
+		if len(out) == 0 || out[len(out)-1] == ' ' {
+			if r >= 'a' && r <= 'z' {
+				r -= 'a' - 'A'
+			}
+		}
+		out = append(out, r)
+	}
+	return string(out)
 }
 
 func (a *App) previewBuiltinTemplate(id, name string) {

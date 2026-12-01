@@ -243,8 +243,8 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 					a.viewTTSMarqueePill(c, speakingTitle)
 					return
 				}
-			} else if !a.ttsStartedAt.IsZero() {
-				a.ttsStartedAt = time.Time{}
+			} else if a.ttsTitle != "" {
+				a.ttsTitle = ""
 			}
 			if stickyTitle != "" {
 				ui.Text(c.Key("tb-sticky-title"), stickyTitle).Font(macPlanetFont).FontSize(13).FontWeight(600).
@@ -347,49 +347,69 @@ func (a *App) activeSpeakingTitle() string {
 }
 
 // viewTTSMarqueePill renders a compact, restrained speaking indicator whose
-// title gently scrolls horizontally when it exceeds the pill viewport.
+// title plays a single eased scroll pass when it exceeds the pill viewport,
+// then rests at the start. Under Reduced Motion, the title remains static and
+// ellipsized with the full title available in the tooltip.
 func (a *App) viewTTSMarqueePill(c *ui.Context, title string) {
 	pal := a.pal
-	if a.ttsStartedAt.IsZero() {
-		a.ttsStartedAt = time.Now()
+	if a.ttsTitle != title {
+		a.ttsTitle = title
+		a.ttsRun++
 	}
 	const (
 		viewportW = float32(180)
-		speedPx   = float32(28) // gentle 28 DIP/sec
-		gapW      = float32(42)
+		speedPx   = float32(32)
 	)
 	textW, _ := c.MeasureText(0, ui.Span{Text: title, Font: macPlanetFont, Size: 12, Weight: 500})
-	offsetX := float32(0)
-	if textW > viewportW {
-		elapsed := float32(time.Since(a.ttsStartedAt).Seconds())
-		cycle := textW + gapW
-		pos := elapsed * speedPx
-		for pos >= cycle {
-			pos -= cycle
-		}
-		offsetX = -pos
-		c.Services().Invalidate()
-	}
+	overflow := textW - viewportW
+	reduceMotion := c.Preferences().ReduceMotion
+	tip := title + " · " + a.t("toolbar.stopSpeak")
 
 	pill := ui.ButtonBase(c.Key("tb-tts-marquee")).Label(a.t("toolbar.stopSpeak")).
 		Height(24).Padding(0, 10, 0, 8).Radius(12).
 		Background(pal.pillBg).Border(0.5, pal.prefsCardBorder).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(a.t("toolbar.stopSpeak")).
-		Transition(rowHoverTransition)
-	if pill.Hovered() {
+		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(tip).
+		Transition(motionMicroTransition)
+	switch {
+	case pill.Pressed():
+		pill.Background(pal.active)
+	case pill.Hovered():
 		pill.Background(pal.hover)
 	}
+
+	offsetX := float32(0)
+	scrollActive := overflow > 0 && !reduceMotion
+	if scrollActive {
+		scrollDur := time.Duration(float64(overflow) / float64(speedPx) * float64(time.Second))
+		if scrollDur < 1400*time.Millisecond {
+			scrollDur = 1400 * time.Millisecond
+		} else if scrollDur > 4000*time.Millisecond {
+			scrollDur = 4000 * time.Millisecond
+		}
+		const (
+			leadPause = 1000 * time.Millisecond
+			tailPause = 1000 * time.Millisecond
+			returnDur = 420 * time.Millisecond
+		)
+		tl := pill.Timeline("tts-marquee", ui.TimelineOptions{Run: a.ttsRun})
+		offsetX = tl.Tween(ui.Tween{From: 0, To: -overflow, Duration: scrollDur, Ease: ui.EaseOut}, ui.AtTime(leadPause))
+		offsetX += tl.Tween(ui.Tween{From: 0, To: overflow, Duration: returnDur, Ease: ui.EaseOut}, ui.AtTime(leadPause+scrollDur+tailPause))
+	}
+
 	pill.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Icon(c, lucide.Volume2()).Size(12.5, 12.5).TextColor(pal.ink).Shrink(0)
-			ui.Box(c).Width(min(textW+4, viewportW)).Height(16).Clip().Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(gapW).Translate(offsetX, 0).Children(func() {
-					ui.Text(c, title).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.ink).NoWrap()
-					if textW > viewportW {
+			if scrollActive {
+				ui.Box(c).Width(viewportW).Height(16).Clip().Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Translate(offsetX, 0).Children(func() {
 						ui.Text(c, title).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.ink).NoWrap()
-					}
+					})
 				})
-			})
+			} else {
+				ui.Box(c).MaxWidth(viewportW).Height(16).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, title).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.ink).MaxLines(1).Ellipsis("…")
+				})
+			}
 		})
 	})
 	if pill.Clicked() {
