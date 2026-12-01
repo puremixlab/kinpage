@@ -43,6 +43,7 @@ type siteSettingsState struct {
 	author         string
 	doNotIndex     bool
 	domain         string
+	ensName        string
 	twitter        string
 	github         string
 	telegram       string
@@ -86,6 +87,7 @@ func (a *App) openSiteSettings(site store.Site) {
 		author:      site.AuthorName,
 		doNotIndex:  site.DoNotIndex,
 		domain:      site.Domain,
+		ensName:     siteENSName(site),
 		twitter:     site.TwitterUsername,
 		github:      site.GithubUsername,
 		telegram:    site.TelegramUsername,
@@ -478,7 +480,13 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 											}
 										}
 									}
-									if pubURL == "" && localURL == "" && cfURL == "" && curSite.IPNS == "" && curSite.LastPublishedCID == "" {
+									ens := siteENSName(curSite)
+									ipnsDisplay := formatIPNSDisplay(curSite.IPNS, ens)
+									ipnsCopy := strings.TrimSpace(curSite.IPNS)
+									if ipnsCopy == "" && ens != "" {
+										ipnsCopy = "ipns://" + ens
+									}
+									if pubURL == "" && localURL == "" && cfURL == "" && ipnsDisplay == "" && curSite.LastPublishedCID == "" {
 										ui.Text(c, a.t("siteSettings.addressUnpublished")).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted)
 									} else {
 										if pubURL != "" {
@@ -492,13 +500,50 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 											prefsHairlineH(c, pal)
 											a.viewAddressRow(c, "ss-addr-cf", "Cloudflare Pages", cfURL, true, pal)
 										}
-										if curSite.IPNS != "" {
+										if ipnsDisplay != "" {
 											prefsHairlineH(c, pal)
-											a.viewAddressRow(c, "ss-addr-ipns", "IPNS", curSite.IPNS, false, pal)
+											a.viewAddressRowWithCopy(c, "ss-addr-ipns", "IPNS", ipnsDisplay, ipnsCopy, false, pal)
 										}
 										if curSite.LastPublishedCID != "" {
 											prefsHairlineH(c, pal)
 											a.viewAddressRow(c, "ss-addr-cid", "CID", curSite.LastPublishedCID, false, pal)
+										}
+									}
+								})
+							})
+							macHighlightCard(c, pal, st.highlightID == "site-publish-ens", func() {
+								curENS := ""
+								curIPNS := ""
+								if s := a.findSiteByID(st.siteID); s != nil {
+									curENS = siteENSName(*s)
+									curIPNS = strings.TrimSpace(s.IPNS)
+								}
+								ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+									ui.Text(c, a.t("siteSettings.ensTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.prefsInk)
+									if curENS != "" {
+										ui.Box(c).Padding(2, 8, 2, 8).Radius(10).Background(pal.accent.Alpha(0.12)).Children(func() {
+											ui.Text(c, curENS).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.accent).NoWrap()
+										})
+									}
+								})
+								macField(c, a.t("siteSettings.ensLabel"), a.t("siteSettings.ensHint"), pal, func() {
+									ui.TextInput(c.Key("ss-publish-ens"), &st.ensName).
+										Placeholder("yourname.eth").
+										Label(a.t("siteSettings.ensLabel")).
+										AlignSelf(ui.Stretch)
+								})
+								ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Wrap().Children(func() {
+									if curIPNS != "" {
+										contentHash := "ipns://" + curIPNS
+										if macSecondaryButton(c, "ss-ens-copy-hash", a.t("siteSettings.ensCopyContentHash"), pal) {
+											a.copyToClipboard(c, contentHash, a.tf("status.copiedValue", "Content Hash"))
+										}
+									} else {
+										ui.Box(c)
+									}
+									if strings.TrimSpace(st.ensName) != "" {
+										if macSecondaryButton(c, "ss-ens-clear", a.t("siteSettings.ensUnbind"), pal) {
+											st.ensName = ""
 										}
 									}
 								})
@@ -644,6 +689,11 @@ func (a *App) saveSiteSettings() {
 		})
 		_, err = a.backend.UpdateSiteCustomCode(st.siteID, string(raw))
 	case siteSettingsTabPublish:
+		ens := normalizeENSName(st.ensName)
+		if ens != "" && !validENSName(ens) {
+			st.err = a.t("siteSettings.ensInvalid")
+			return
+		}
 		// Preserve persisted custom code fields when saving Publish Behavior.
 		pub, pre := st.publishIPNS, st.prewarmPost
 		code := store.SiteCustomCode{
@@ -656,7 +706,8 @@ func (a *App) saveSiteSettings() {
 			PublishAsIPNS:    &pub,
 			PrewarmNewPost:   &pre,
 		}
-		if cur := a.findSiteByID(st.siteID); cur != nil {
+		cur := a.findSiteByID(st.siteID)
+		if cur != nil {
 			code.HeadEnabled = cur.CustomCodeHeadEnabled
 			code.Head = cur.CustomCodeHead
 			code.BodyStartEnabled = cur.CustomCodeBodyStartEnabled
@@ -666,6 +717,30 @@ func (a *App) saveSiteSettings() {
 		}
 		raw, _ := json.Marshal(code)
 		_, err = a.backend.UpdateSiteCustomCode(st.siteID, string(raw))
+		if err == nil {
+			existingENS := ""
+			if cur != nil {
+				existingENS = siteENSName(*cur)
+			}
+			// Sync ENS binding to SiteProfile.Domain without overwriting non-.eth custom domains or social links.
+			if ens != existingENS && (ens != "" || existingENS != "") {
+				prof := store.SiteProfile{Domain: ens}
+				if cur != nil {
+					prof.TwitterUsername = cur.TwitterUsername
+					prof.GithubUsername = cur.GithubUsername
+					prof.TelegramUsername = cur.TelegramUsername
+					prof.MastodonUsername = cur.MastodonUsername
+					prof.DiscordLink = cur.DiscordLink
+				}
+				profRaw, _ := json.Marshal(prof)
+				if _, profErr := a.backend.UpdateSiteProfile(st.siteID, string(profRaw)); profErr != nil {
+					err = profErr
+				} else {
+					st.ensName = ens
+					st.domain = ens
+				}
+			}
+		}
 	case siteSettingsTabPodcast:
 		var cats []string
 		for _, part := range strings.Split(st.podcastCats, ",") {
@@ -732,9 +807,14 @@ func (a *App) viewPublishModal(c *ui.Context) {
 					}
 					a.viewAddressRow(c, "pm-addr-cid", "CID", pm.result.CID, false, pal)
 				}
-				if pm.result.IPNS != "" {
+				ipnsDisplay := formatIPNSDisplay(pm.result.IPNS, siteENSName(siteForURL))
+				if ipnsDisplay != "" {
+					ipnsCopy := strings.TrimSpace(pm.result.IPNS)
+					if ipnsCopy == "" {
+						ipnsCopy = "ipns://" + siteENSName(siteForURL)
+					}
 					prefsHairlineH(c, pal)
-					a.viewAddressRow(c, "pm-addr-ipns", "IPNS", pm.result.IPNS, false, pal)
+					a.viewAddressRowWithCopy(c, "pm-addr-ipns", "IPNS", ipnsDisplay, ipnsCopy, false, pal)
 				}
 				ui.Text(c, a.tf("publishModal.revision", pm.result.Revision)).Font(macPlanetFont).FontSize(12).TextColor(pal.muted)
 				for i, target := range pm.result.Deployments {

@@ -4,6 +4,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+### Added
+
+- Added ENS (`.eth`) binding controls to Site Settings -> Publish Behavior, with one-click `ipns://` Content Hash copy and IPNS display suffixed with the bound `.eth` name.
+
 ## [0.1.7] - 2026-12-01
 
 ### Fixed
