@@ -34,14 +34,23 @@ func (b *waitingPublishBackend) PublishSiteContext(ctx context.Context, siteID s
 	return b.fakeBackend.PublishSiteContext(ctx, siteID)
 }
 
-func TestNativeUIEditorArticleSaveReportsPendingPublication(t *testing.T) {
+func TestNativeUIEditorArticlePublishTriggersSitePublication(t *testing.T) {
 	site := store.Site{ID: "s1", Name: "文章发布测试"}
 	draft := store.Draft{ID: "d1", SiteID: site.ID, Title: "初稿", Content: "正文"}
-	backend := &waitingPublishBackend{fakeBackend: &fakeBackend{
-		sites:  []store.Site{site},
-		drafts: []store.Draft{draft},
-	}}
+	release := make(chan struct{})
+	backend := &waitingPublishBackend{
+		fakeBackend: &fakeBackend{
+			sites:  []store.Site{site},
+			drafts: []store.Draft{draft},
+		},
+		started: make(chan string, 1),
+		release: release,
+	}
 	app := New(backend)
+	t.Cleanup(func() {
+		close(release)
+		app.Close()
+	})
 	tt := ui.NewTester(app.View, 1280, 820)
 	tt.Frame()
 	if err := tt.Click(site.Name); err != nil {
@@ -56,11 +65,19 @@ func TestNativeUIEditorArticleSaveReportsPendingPublication(t *testing.T) {
 	if len(backend.articles) != 1 || app.editing {
 		t.Fatalf("local article save did not complete: articles=%d editing=%v", len(backend.articles), app.editing)
 	}
-	if calls := backend.calls.Load(); calls != 0 {
-		t.Fatalf("local article save requested %d site publications", calls)
+	select {
+	case gotSiteID := <-backend.started:
+		if gotSiteID != site.ID {
+			t.Fatalf("published site %q, want %q", gotSiteID, site.ID)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("editor Publish did not automatically start site publication")
 	}
-	if app.statusIsErr || !strings.Contains(app.statusText, "待发布") {
-		t.Fatalf("local article save did not report pending publication: %q", app.statusText)
+	if calls := backend.calls.Load(); calls != 1 {
+		t.Fatalf("editor Publish requested %d site publications, want 1", calls)
+	}
+	if app.statusIsErr || !strings.Contains(app.statusText, "正在发布") {
+		t.Fatalf("editor Publish did not report site publishing status: %q", app.statusText)
 	}
 }
 

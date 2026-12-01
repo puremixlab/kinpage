@@ -66,6 +66,8 @@ type App struct {
 	selectedReadID    string
 	editorTitle       string
 	savedTitle        string
+	editorSlug        string
+	savedSlug         string
 	editorPaneMode    int
 	editorMetaOpen    bool
 	editorTags        map[string]string
@@ -435,6 +437,12 @@ func (a *App) loadSiteItems(siteID string) {
 			if pi != pj {
 				return pi
 			}
+			if pi && pj && !articles[i].Pinned.Equal(*articles[j].Pinned) {
+				return articles[i].Pinned.After(*articles[j].Pinned)
+			}
+			if !articles[i].Created.Equal(articles[j].Created) {
+				return articles[i].Created.After(articles[j].Created)
+			}
 			return false
 		})
 		a.articles = articles
@@ -473,7 +481,9 @@ func (a *App) isEditorDirty() bool {
 	if !a.editing {
 		return false
 	}
-	return a.editorTitle != a.savedTitle || a.editorTagsDirty || a.editorBuffer.Modified()
+	return a.editorTitle != a.savedTitle ||
+		strings.TrimSpace(a.editorSlug) != strings.TrimSpace(a.savedSlug) ||
+		a.editorTagsDirty || a.editorBuffer.Modified()
 }
 
 func (a *App) selectSite(siteID string) {
@@ -514,6 +524,8 @@ func (a *App) startNewDraft(siteID string) {
 	a.selectedReadID = ""
 	a.editorTitle = ""
 	a.savedTitle = ""
+	a.editorSlug = ""
+	a.savedSlug = ""
 	a.editorTags = map[string]string{}
 	a.editorTagsDirty = false
 	a.newTagInput = ""
@@ -535,6 +547,8 @@ func (a *App) openDraft(d store.Draft) {
 	a.selectedReadID = ""
 	a.editorTitle = d.Title
 	a.savedTitle = d.Title
+	a.editorSlug = d.Slug
+	a.savedSlug = d.Slug
 	a.editorTags = cloneTagsMap(d.Tags)
 	a.editorTagsDirty = false
 	a.newTagInput = ""
@@ -582,6 +596,8 @@ func (a *App) openArticleForEdit(art store.Article) {
 	a.selectedReadID = ""
 	a.editorTitle = art.Title
 	a.savedTitle = art.Title
+	a.editorSlug = art.Slug
+	a.savedSlug = art.Slug
 	a.editorTags = cloneTagsMap(art.Tags)
 	a.editorTagsDirty = false
 	a.newTagInput = ""
@@ -601,7 +617,7 @@ func (a *App) saveCurrentDraft() bool {
 		return false
 	}
 	content := a.editorBuffer.String()
-	draft, err := a.backend.SaveDraftWithTags(a.selectedSiteID, a.activeDraftID, a.activeArticleID, a.editorTitle, content, tagsJSON)
+	draft, err := a.backend.SaveDraftWithSlug(a.selectedSiteID, a.activeDraftID, a.activeArticleID, a.editorTitle, content, tagsJSON, a.editorSlug)
 	if err != nil {
 		a.setError(a.tf("status.saveDraftErr", err.Error()))
 		return false
@@ -609,6 +625,8 @@ func (a *App) saveCurrentDraft() bool {
 	a.activeDraftID = draft.ID
 	a.activeArticleID = draft.ArticleID
 	a.savedTitle = draft.Title
+	a.editorSlug = draft.Slug
+	a.savedSlug = draft.Slug
 	a.editorTags = cloneTagsMap(draft.Tags)
 	a.editorTagsDirty = false
 	a.editorAttachments = append([]string(nil), draft.Attachments...)
@@ -629,6 +647,17 @@ func (a *App) publishCurrentDraft() {
 		return
 	}
 	content := a.editorBuffer.String()
+	if a.activeDraftID == "" || strings.TrimSpace(a.editorSlug) != strings.TrimSpace(a.savedSlug) {
+		draft, err := a.backend.SaveDraftWithSlug(a.selectedSiteID, a.activeDraftID, a.activeArticleID, a.editorTitle, content, tagsJSON, a.editorSlug)
+		if err != nil {
+			a.setError(a.tf("status.publishErr", err.Error()))
+			return
+		}
+		a.activeDraftID = draft.ID
+		a.activeArticleID = draft.ArticleID
+		a.editorSlug = draft.Slug
+		a.savedSlug = draft.Slug
+	}
 	art, err := a.backend.PublishDraftWithTags(a.selectedSiteID, a.activeDraftID, a.editorTitle, content, tagsJSON)
 	if err != nil {
 		a.setError(a.tf("status.publishErr", err.Error()))
@@ -637,10 +666,16 @@ func (a *App) publishCurrentDraft() {
 	a.editing = false
 	a.activeDraftID = ""
 	a.activeArticleID = ""
+	a.editorSlug = ""
+	a.savedSlug = ""
 	a.selectedReadID = art.ID
 	a.editorTagsDirty = false
 	a.editorBuffer.MarkSaved()
 	a.Reload()
+	if site := a.currentSite(); site != nil && !a.publishInProgress(site.ID) {
+		a.triggerPublishSite(*site)
+		return
+	}
 	a.setStatus(a.tf("status.articleSavedPending", a.fallbackTitle(art.Title)))
 }
 

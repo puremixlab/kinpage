@@ -42,6 +42,8 @@ type Draft struct {
 	SiteID             string            `json:"siteId"`
 	ArticleID          string            `json:"articleId,omitempty"`
 	Title              string            `json:"title"`
+	Slug               string            `json:"slug,omitempty"`
+	SlugEdited         bool              `json:"slugEdited,omitempty"`
 	Content            string            `json:"content"`
 	Tags               map[string]string `json:"tags"`
 	Created            time.Time         `json:"created"`
@@ -87,26 +89,23 @@ func (s *Store) ListArticles(siteID string) ([]Article, error) {
 		return nil, errors.New("站点不存在")
 	}
 	articles := []Article{}
-	hasPinned := false
 	for _, a := range s.data.Articles {
 		if a.SiteID == siteID {
-			if a.Pinned != nil {
-				hasPinned = true
-			}
 			articles = append(articles, cloneArticle(a))
 		}
 	}
-	if hasPinned {
-		sort.SliceStable(articles, func(i, j int) bool {
-			if (articles[i].Pinned != nil) != (articles[j].Pinned != nil) {
-				return articles[i].Pinned != nil
-			}
-			if articles[i].Pinned != nil && articles[j].Pinned != nil && !articles[i].Pinned.Equal(*articles[j].Pinned) {
-				return articles[i].Pinned.After(*articles[j].Pinned)
-			}
-			return false
-		})
-	}
+	sort.SliceStable(articles, func(i, j int) bool {
+		if (articles[i].Pinned != nil) != (articles[j].Pinned != nil) {
+			return articles[i].Pinned != nil
+		}
+		if articles[i].Pinned != nil && articles[j].Pinned != nil && !articles[i].Pinned.Equal(*articles[j].Pinned) {
+			return articles[i].Pinned.After(*articles[j].Pinned)
+		}
+		if !articles[i].Created.Equal(articles[j].Created) {
+			return articles[i].Created.After(articles[j].Created)
+		}
+		return false
+	})
 	return articles, nil
 }
 
@@ -175,6 +174,8 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 	var draftFiles, removedFiles []string
 	var draftHero string
 	var draftHeroManual bool
+	var draftSlug string
+	var draftSlugEdited bool
 	next := s.data
 	next.Articles = append([]Article{}, s.data.Articles...)
 	if draftID != "" {
@@ -186,9 +187,17 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 				draftFiles = append([]string(nil), draft.Attachments...)
 				removedFiles = append([]string(nil), draft.RemovedAttachments...)
 				draftHero, draftHeroManual = draft.HeroImage, draft.HeroImageManual
+				draftSlug, draftSlugEdited = draft.Slug, draft.SlugEdited
 				queueDraftCleanup(&next, draft, draft.Attachments)
 			}
 		}
+	}
+	if draftSlug != "" {
+		validatedSlug, err := s.validateDraftSlugLocked(siteID, articleID, draftSlug)
+		if err != nil {
+			return Article{}, err
+		}
+		draftSlug = validatedSlug
 	}
 	if len(draftFiles) > 0 && prepare == nil {
 		return Article{}, errors.New("草稿附件需要先复制到文章")
@@ -204,6 +213,9 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 		for i, article := range next.Articles {
 			if article.ID == articleID && article.SiteID == siteID {
 				article.Title, article.Content, article.Modified = title, content, now
+				if draftID != "" && (draftSlugEdited || draftSlug != "") {
+					article.Slug = draftSlug
+				}
 				if tags != nil {
 					article.Tags = copyTags(tags)
 				}
@@ -317,7 +329,7 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 			prefix = prefix[:8]
 		}
 	}
-	article := Article{ID: id, SiteID: siteID, Title: title, Content: content, Created: now, Modified: now, Tags: copyTags(tags), ArticleNumber: &number, ArticleReference: fmt.Sprintf("%s-%d", prefix, number), NavigationWeight: 1}
+	article := Article{ID: id, SiteID: siteID, Title: title, Slug: draftSlug, Content: content, Created: now, Modified: now, Tags: copyTags(tags), ArticleNumber: &number, ArticleReference: fmt.Sprintf("%s-%d", prefix, number), NavigationWeight: 1}
 	article, rollback, err := stage(article)
 	if err != nil {
 		return Article{}, err
@@ -357,8 +369,27 @@ func (s *Store) ListDrafts(siteID string) ([]Draft, error) {
 	return out, nil
 }
 
+func (s *Store) validateDraftSlugLocked(siteID, articleID, raw string) (string, error) {
+	slug := strings.ToLower(strings.TrimSpace(raw))
+	if slug == "" {
+		return "", nil
+	}
+	if !ValidArticleSlug(slug) {
+		return "", errors.New("文章路径仅支持小写字母、数字和连字符，且不能使用保留名称")
+	}
+	for _, candidate := range s.data.Articles {
+		if candidate.SiteID != siteID {
+			continue
+		}
+		if strings.EqualFold(slug, candidate.ID) || (candidate.ID != articleID && candidate.Slug != "" && strings.EqualFold(slug, candidate.Slug)) {
+			return "", errors.New("文章路径已被同站点其他文章使用")
+		}
+	}
+	return slug, nil
+}
+
 func (s *Store) SaveDraft(siteID, draftID, articleID, title, content string) (Draft, error) {
-	return s.saveDraft(siteID, draftID, articleID, title, content, nil)
+	return s.saveDraft(siteID, draftID, articleID, title, content, nil, nil)
 }
 
 func (s *Store) SaveDraftWithTags(siteID, draftID, articleID, title, content, tagsJSON string) (Draft, error) {
@@ -366,10 +397,18 @@ func (s *Store) SaveDraftWithTags(siteID, draftID, articleID, title, content, ta
 	if err != nil {
 		return Draft{}, err
 	}
-	return s.saveDraft(siteID, draftID, articleID, title, content, tags)
+	return s.saveDraft(siteID, draftID, articleID, title, content, tags, nil)
 }
 
-func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tags map[string]string) (Draft, error) {
+func (s *Store) SaveDraftWithSlug(siteID, draftID, articleID, title, content, tagsJSON, slug string) (Draft, error) {
+	tags, err := parseEditedTags(tagsJSON)
+	if err != nil {
+		return Draft{}, err
+	}
+	return s.saveDraft(siteID, draftID, articleID, title, content, tags, &slug)
+}
+
+func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tags map[string]string, slugPtr *string) (Draft, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.hasSite(siteID) {
@@ -379,6 +418,14 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 		if err := s.validateTagsLocked(siteID, articleID, tags); err != nil {
 			return Draft{}, err
 		}
+	}
+	var normalizedSlug string
+	if slugPtr != nil {
+		validated, err := s.validateDraftSlugLocked(siteID, articleID, *slugPtr)
+		if err != nil {
+			return Draft{}, err
+		}
+		normalizedSlug = validated
 	}
 	next := s.data
 	next.Drafts = append([]Draft(nil), s.data.Drafts...)
@@ -395,6 +442,10 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 			if tags != nil {
 				draft.Tags = copyTags(tags)
 			}
+			if slugPtr != nil {
+				draft.Slug = normalizedSlug
+				draft.SlugEdited = true
+			}
 			next.Drafts[i] = draft
 			if err := s.write(next); err != nil {
 				return Draft{}, err
@@ -406,6 +457,7 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 	var base *time.Time
 	inheritedTags := map[string]string{}
 	inheritedHero, inheritedHeroManual := "", false
+	inheritedSlug := ""
 	if articleID != "" {
 		for _, article := range s.data.Articles {
 			if article.SiteID == siteID && article.ID == articleID {
@@ -413,6 +465,7 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 				base = &value
 				inheritedTags = copyTags(article.Tags)
 				inheritedHero, inheritedHeroManual = article.HeroImage, article.HeroImageManual
+				inheritedSlug = article.Slug
 				break
 			}
 		}
@@ -427,7 +480,12 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 	if tags != nil {
 		inheritedTags = copyTags(tags)
 	}
-	draft := Draft{ID: id, SiteID: siteID, ArticleID: articleID, Title: title, Content: content, Tags: inheritedTags, Created: now, Modified: now, BaseModified: base, HeroImage: inheritedHero, HeroImageManual: inheritedHeroManual}
+	draftSlug, draftSlugEdited := inheritedSlug, false
+	if slugPtr != nil {
+		draftSlug = normalizedSlug
+		draftSlugEdited = true
+	}
+	draft := Draft{ID: id, SiteID: siteID, ArticleID: articleID, Title: title, Slug: draftSlug, SlugEdited: draftSlugEdited, Content: content, Tags: inheritedTags, Created: now, Modified: now, BaseModified: base, HeroImage: inheritedHero, HeroImageManual: inheritedHeroManual}
 	next.Drafts = append(next.Drafts, draft)
 	if err := s.write(next); err != nil {
 		return Draft{}, err

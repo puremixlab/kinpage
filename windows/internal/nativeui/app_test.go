@@ -530,6 +530,18 @@ func (f *fakeBackend) SaveDraft(siteID, draftID, articleID, title, content strin
 }
 
 func (f *fakeBackend) SaveDraftWithTags(siteID, draftID, articleID, title, content, tagsJSON string) (store.Draft, error) {
+	return f.saveFakeDraft(siteID, draftID, articleID, title, content, tagsJSON, nil)
+}
+
+func (f *fakeBackend) SaveDraftWithSlug(siteID, draftID, articleID, title, content, tagsJSON, slug string) (store.Draft, error) {
+	norm := strings.ToLower(strings.TrimSpace(slug))
+	if norm != "" && !store.ValidArticleSlug(norm) {
+		return store.Draft{}, fmt.Errorf("文章路径仅支持小写字母、数字和连字符，且不能使用保留名称")
+	}
+	return f.saveFakeDraft(siteID, draftID, articleID, title, content, tagsJSON, &norm)
+}
+
+func (f *fakeBackend) saveFakeDraft(siteID, draftID, articleID, title, content, tagsJSON string, slug *string) (store.Draft, error) {
 	var tags map[string]string
 	_ = json.Unmarshal([]byte(tagsJSON), &tags)
 	now := time.Now()
@@ -538,6 +550,10 @@ func (f *fakeBackend) SaveDraftWithTags(siteID, draftID, articleID, title, conte
 			f.drafts[i].Title = title
 			f.drafts[i].Content = content
 			f.drafts[i].Tags = tags
+			if slug != nil {
+				f.drafts[i].Slug = *slug
+				f.drafts[i].SlugEdited = true
+			}
 			f.drafts[i].Modified = now
 			return f.drafts[i], nil
 		}
@@ -546,6 +562,10 @@ func (f *fakeBackend) SaveDraftWithTags(siteID, draftID, articleID, title, conte
 	d := store.Draft{
 		ID: fmt.Sprintf("draft-%d", f.nextID), SiteID: siteID, ArticleID: articleID,
 		Title: title, Content: content, Tags: tags, Created: now, Modified: now,
+	}
+	if slug != nil {
+		d.Slug = *slug
+		d.SlugEdited = true
 	}
 	f.drafts = append(f.drafts, d)
 	return d, nil
@@ -559,13 +579,20 @@ func (f *fakeBackend) PublishDraftWithTags(siteID, draftID, title, content, tags
 	var tags map[string]string
 	_ = json.Unmarshal([]byte(tagsJSON), &tags)
 	now := time.Now()
+	var draftSlug string
 	if draftID != "" {
+		for _, d := range f.drafts {
+			if d.ID == draftID && d.SiteID == siteID {
+				draftSlug = d.Slug
+				break
+			}
+		}
 		_ = f.DeleteDraft(siteID, draftID)
 	}
 	f.nextID++
 	art := store.Article{
 		ID: fmt.Sprintf("art-%d", f.nextID), SiteID: siteID,
-		Title: title, Content: content, Tags: tags, Created: now, Modified: now,
+		Title: title, Slug: draftSlug, Content: content, Tags: tags, Created: now, Modified: now,
 	}
 	f.articles = append(f.articles, art)
 	return art, nil

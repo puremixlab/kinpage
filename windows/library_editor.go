@@ -45,6 +45,14 @@ func (l *Library) SaveDraftWithTags(siteID, draftID, articleID, title, content, 
 	return s.SaveDraftWithTags(siteID, draftID, articleID, title, content, tagsJSON)
 }
 
+func (l *Library) SaveDraftWithSlug(siteID, draftID, articleID, title, content, tagsJSON, slug string) (store.Draft, error) {
+	s, err := l.open()
+	if err != nil {
+		return store.Draft{}, err
+	}
+	return s.SaveDraftWithSlug(siteID, draftID, articleID, title, content, tagsJSON, slug)
+}
+
 func (l *Library) DeleteDraft(siteID, draftID string) error {
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
