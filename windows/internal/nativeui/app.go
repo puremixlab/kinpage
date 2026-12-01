@@ -143,6 +143,13 @@ type App struct {
 	articleFilterSiteID string
 	composePickerOpen   bool
 	badgeWallOpen       bool
+	badgeWallWasOpen    bool
+	badgeWallTrigger    ui.Handle
+	badgeShowcaseIdx    int
+	badgeSpinY          float32
+	badgeSpinX          float32
+	badgeSpinDragging   bool
+	badgeSpinJump       bool
 	yearReviewOpen      bool
 	yearReviewScroll    ui.ScrollState
 	ttsRun              uint64

@@ -300,6 +300,7 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 			trophyTier, trophyTitleKey, hasAnyBadge := writingTrophyRank(badges)
 			ui.Box(c.Key("dash-trophy-anchor")).Children(func() {
 				wallBtn := ui.ButtonBase(c.Key("dash-badges-wall")).
+					Bind(&a.badgeWallTrigger).
 					Label(a.t("dashboard.badge.wallTitle")).
 					Size(28, 28).Radius(6).Center().Cursor(ui.CursorPointer).
 					Tooltip(a.t(trophyTitleKey) + " · " + a.t("dashboard.badge.wallTooltip")).
@@ -321,7 +322,7 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 					}
 				})
 				if wallBtn.Clicked() {
-					a.badgeWallOpen = true
+					a.openBadgeShowcase(-1)
 				}
 				if trophyActive && !a.badgeWallOpen {
 					a.viewTrophyHoverCard(c, badges, trophyTier, trophyTitleKey, hasAnyBadge)

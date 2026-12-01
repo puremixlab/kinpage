@@ -239,3 +239,102 @@ func TestStatusToastSemanticsAndTemplateLabels(t *testing.T) {
 		t.Fatalf("humanizeSettingKey(headerLinkColor) = %q, want %q", got, "Header Link Color")
 	}
 }
+
+func TestBadgeShowcaseHoverNav3DSpinAndReduceMotion(t *testing.T) {
+	now := time.Now()
+	backend := &fakeBackend{
+		sites: []store.Site{{ID: "s1", Name: "山野通信", Created: now, LastPublished: &now}},
+		articles: []store.Article{
+			{ID: "a1", SiteID: "s1", Title: "第一篇", Content: "内容", Created: now, Modified: now},
+		},
+		activity: []store.DailyActivity{
+			{Date: now.Format("2006-01-02"), Articles: 2, Drafts: 1},
+		},
+	}
+	app := New(backend)
+	tt := ui.NewTester(app.View, 1360, 860)
+	tt.Frame()
+
+	// Open showcase from masthead trophy button.
+	if err := tt.Click(app.t("dashboard.badge.wallTitle")); err != nil {
+		t.Fatalf("click trophy button: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if !app.badgeWallOpen {
+		t.Fatal("expected badge showcase to open")
+	}
+
+	// Move pointer away to idle corner: prev/next arrows should stay hidden at rest.
+	tt.Move(20, 20)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if _, found := tt.Find("下一枚成就"); found {
+		t.Fatal("expected next achievement arrow hidden at rest")
+	}
+
+	// Hover over the center-left medallion stage: arrows should appear.
+	tt.Move(480, 430)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if _, found := tt.Find("下一枚成就"); !found {
+		t.Fatal("expected next achievement arrow to appear when hovering medallion stage")
+	}
+	if dir := os.Getenv("PLANET_SNAPSHOT_DIR"); dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+		savePNG(t, dir, "motion-05-badge-showcase-hover.png", tt)
+	}
+
+	// Drag horizontally on medallion to rotate in 3D, capture mid-spin snapshot.
+	tt.Press(480, 430)
+	tt.Move(545, 415)
+	tt.Frame()
+	if app.badgeSpinY == 0 {
+		t.Fatal("expected dragging medallion to update 3D Y rotation")
+	}
+	if dir := os.Getenv("PLANET_SNAPSHOT_DIR"); dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+		savePNG(t, dir, "motion-06-badge-showcase-3d-spin.png", tt)
+	}
+	tt.Release(545, 415)
+	tt.Frame()
+	if app.badgeSpinDragging {
+		t.Fatal("expected dragging state cleared after pointer release")
+	}
+
+	// Keyboard right arrow advances to next badge and resets spin.
+	beforeIdx := app.badgeShowcaseIdx
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if app.badgeShowcaseIdx == beforeIdx {
+		t.Fatal("expected Right arrow to switch to next achievement")
+	}
+	if app.badgeSpinY != 0 || app.badgeSpinX != 0 {
+		t.Fatalf("expected spin reset after switching badge, got Y=%.1f X=%.1f", app.badgeSpinY, app.badgeSpinX)
+	}
+
+	// Under ReduceMotion, dragging does not rotate the badge.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Press(480, 430)
+	tt.Move(560, 430)
+	tt.Frame()
+	tt.Release(560, 430)
+	tt.Frame()
+	if app.badgeSpinY != 0 {
+		t.Fatalf("expected 3D spin disabled under ReduceMotion, got Y=%.1f", app.badgeSpinY)
+	}
+
+	// Escape closes showcase and returns focus to trigger button.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if app.badgeWallOpen {
+		t.Fatal("expected Escape to close badge showcase")
+	}
+	if !tt.Focused(app.t("dashboard.badge.wallTitle")) {
+		t.Fatal("expected focus returned to trophy trigger button after closing showcase")
+	}
+}
