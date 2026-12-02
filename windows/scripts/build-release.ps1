@@ -18,7 +18,14 @@ $taskReleaseRoot = Join-Path $taskProjectRoot ('.mygo/releases/' + $taskBuildId 
 Push-Location $taskProjectRoot
 try {
     & (Join-Path $PSScriptRoot 'prepare-kubo.ps1')
-    & bunx mygo build -platform windows/amd64 -o $taskStageRoot
+    # Skip MyGo's default NSIS installer once NSIS 3.13 is already cached;
+    # build-safe-installer.ps1 creates the audited deliverable installer below.
+    $taskMakensis = Join-Path $env:LOCALAPPDATA 'mygo/nsis-3.13/makensis.exe'
+    $taskMygoArgs = @('mygo', 'build', '-platform', 'windows/amd64', '-o', $taskStageRoot)
+    if (Test-Path -LiteralPath $taskMakensis -PathType Leaf) {
+        $taskMygoArgs = @('mygo', 'build', '-platform', 'windows/amd64', '-skip-installer', '-o', $taskStageRoot)
+    }
+    & bunx @taskMygoArgs
     if ($LASTEXITCODE -ne 0) { throw 'MyGo build failed; no installer was delivered.' }
     $taskPayload = Join-Path $taskStageRoot 'windows-amd64'
     # Read the actual embedded version in an isolated profile before packaging.

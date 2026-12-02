@@ -1,3 +1,4 @@
+param([switch]$Force)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1') -Force -ErrorAction Stop
 $projectRoot = [System.IO.Directory]::GetParent($PSScriptRoot).FullName
@@ -9,8 +10,31 @@ $archive = [System.IO.Path]::Combine($cache, $archiveName)
 $destination = [System.IO.Path]::Combine($projectRoot, 'resources', 'windows-amd64')
 $sourceSHA512 = 'bfc6918ee74bd34345456a43ffe238f1abe194e656289bff3807042a1cedb6ac0ca36e3f815f444f015a886506bda4690cb127394810b338a7e771db5f02e9ff'
 $binarySHA256 = 'ba75778d566239e1b0f068d6fdd8fd5490b5bba7306c507e33079881e5099e22'
+$licenseChecksums = [ordered]@{
+    'LICENSE'        = '56335a02b2804431431ae9a268db48d16d959f7ccf927a03e0c8862dcccc46ef'
+    'LICENSE-APACHE' = '30fdfde4dbde73c66123aba24487366771ffc54bba09566b313338199c3eb7dc'
+    'LICENSE-MIT'    = '8f71659370c5268d9a1dc962a46232540e8fca63462586d8efaa95aab492a208'
+}
 [System.IO.Directory]::CreateDirectory($cache) | Out-Null
 [System.IO.Directory]::CreateDirectory($destination) | Out-Null
+
+function Test-CachedKubo {
+    $expectedFiles = [ordered]@{ 'ipfs.exe' = $binarySHA256 }
+    foreach ($name in $licenseChecksums.Keys) {
+        $expectedFiles["kubo-$name.txt"] = $licenseChecksums[$name]
+    }
+    foreach ($fileName in $expectedFiles.Keys) {
+        $path = Join-Path $destination $fileName
+        if (-not [System.IO.File]::Exists($path)) { return $false }
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $expectedFiles[$fileName]) { return $false }
+    }
+    return $true
+}
+
+if (-not $Force -and (Test-CachedKubo)) {
+    Write-Host "Using cached Kubo v$version (SHA-256 $binarySHA256)."
+    return
+}
 
 function Assert-KuboSourceChecksum([string]$Path) {
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA512).Hash -ine $sourceSHA512) {

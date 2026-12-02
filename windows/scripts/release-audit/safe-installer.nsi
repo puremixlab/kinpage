@@ -26,6 +26,34 @@ RequestExecutionLevel user
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Function ExtractPayload
+  ClearErrors
+  SetOverwrite off
+  File "${PAYLOAD}\Kinpage.exe"
+  IfErrors extract_failed
+  File "${PAYLOAD}\ipfs.exe"
+  IfErrors extract_failed
+  File "${PAYLOAD}\icon.png"
+  IfErrors extract_failed
+  File "${PAYLOAD}\kubo-LICENSE.txt"
+  IfErrors extract_failed
+  File "${PAYLOAD}\kubo-LICENSE-MIT.txt"
+  IfErrors extract_failed
+  File "${PAYLOAD}\kubo-LICENSE-APACHE.txt"
+  IfErrors extract_failed
+  File "${PAYLOAD}\LICENSE-PLANET.txt"
+  IfErrors extract_failed
+  File "${PAYLOAD}\THIRD-PARTY-NOTICES.txt"
+  IfErrors extract_failed
+  File "${PAYLOAD}\KUBO-BUILDINFO.txt"
+  IfErrors extract_failed
+  File "${PAYLOAD}\KUBO-DEPENDENCY-LICENSES.txt"
+  IfErrors extract_failed
+  Return
+extract_failed:
+  SetErrors
+FunctionEnd
+
 Function .onInit
   ; Shared by every protocol-2 installer and uninstaller for the entire process.
   System::Call 'kernel32::CreateMutexW(p0,i1,w "Global\Kinpage-Installer-Transaction-v2")p.r9?e'
@@ -81,18 +109,13 @@ Section
   StrCmp $0 "0" install_identical
   ; Stage in the private plugin directory. The guard alone owns the durable
   ; upgrade transaction; NSIS never overwrites an existing payload directly.
+  ClearErrors
   SetOutPath "$PLUGINSDIR\update-payload"
-  File "${PAYLOAD}\Kinpage.exe"
-  File "${PAYLOAD}\ipfs.exe"
-  File "${PAYLOAD}\icon.png"
-  File "${PAYLOAD}\kubo-LICENSE.txt"
-  File "${PAYLOAD}\kubo-LICENSE-MIT.txt"
-  File "${PAYLOAD}\kubo-LICENSE-APACHE.txt"
-  File "${PAYLOAD}\LICENSE-PLANET.txt"
-  File "${PAYLOAD}\THIRD-PARTY-NOTICES.txt"
-  File "${PAYLOAD}\KUBO-BUILDINFO.txt"
-  File "${PAYLOAD}\KUBO-DEPENDENCY-LICENSES.txt"
+  !insertmacro CheckFileError
+  Call ExtractPayload
+  !insertmacro CheckFileError
   WriteUninstaller "$PLUGINSDIR\update-payload\Uninstall.exe"
+  !insertmacro CheckFileError
   System::Call 'kernel32::GetCurrentProcessId()i.r7'
   nsExec::ExecToStack '"$PLUGINSDIR\planet-installer-guard.exe" upgrade-apply "$INSTDIR" "$PLUGINSDIR\update-payload" "$7" "$9"'
   Pop $0
@@ -109,26 +132,7 @@ install_allowed:
   ClearErrors
   SetOutPath "$INSTDIR"
   !insertmacro CheckFileError
-  SetOverwrite off
-  File "${PAYLOAD}\Kinpage.exe"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\ipfs.exe"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\icon.png"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\kubo-LICENSE.txt"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\kubo-LICENSE-MIT.txt"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\kubo-LICENSE-APACHE.txt"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\LICENSE-PLANET.txt"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\THIRD-PARTY-NOTICES.txt"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\KUBO-BUILDINFO.txt"
-  !insertmacro CheckFileError
-  File "${PAYLOAD}\KUBO-DEPENDENCY-LICENSES.txt"
+  Call ExtractPayload
   !insertmacro CheckFileError
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   !insertmacro CheckFileError
