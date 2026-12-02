@@ -31,7 +31,11 @@ func (a *App) detailColumnWidth(c *ui.Context, maxW float32) float32 {
 		}
 		used += pw
 	}
-	avail := winW - used - 72 // 36px left + 36px right
+	rightPad := float32(36)
+	if a.readerOutlineOpen && a.mode == viewSite && !a.editing {
+		rightPad = readerOutlineWidth + 44 // 244px card + 20px right margin + 20px breathing gap
+	}
+	avail := winW - used - 36 - rightPad
 	if avail < 360 {
 		avail = 360
 	}
@@ -75,11 +79,35 @@ func (a *App) viewArticleReader(c *ui.Context) {
 		return
 	}
 
+	headings, sections := extractMarkdownOutline(art.Content)
+	artKey := fmt.Sprintf("%s:%s:%d", art.SiteID, art.ID, art.Modified.UnixNano())
+	if a.readerOutlineArtID != artKey || len(a.readerHeadingOffsets) != len(headings) {
+		a.readerOutlineArtID = artKey
+		a.readerContentTopSet = false
+		a.readerHeadingOffsets = make([]float32, len(headings))
+		for i := range a.readerHeadingOffsets {
+			a.readerHeadingOffsets[i] = -1
+		}
+	}
+
 	colW := a.detailColumnWidth(c, 740)
-	ui.Column(c).Fill().Background(pal.canvas).Children(func() {
+	articleAlign := ui.Center
+	padRight := float32(36)
+	if a.readerOutlineOpen {
+		articleAlign = ui.Start
+		padRight = readerOutlineWidth + 44
+	}
+	ui.Box(c).Fill().Background(pal.canvas).Draw(func(_ *ui.Painter, bounds ui.Rect) {
+		a.readerContentTopY = bounds.Y
+		a.readerContentTopSet = true
+	}).Children(func() {
 		ui.Scroll(c).TrackScroll(&a.readerScroll).Fill().Background(pal.canvas).Children(func() {
-			ui.Column(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).PaddingX(36).PaddingY(28).Children(func() {
-				ui.Column(c).Width(colW).Gap(12).Children(func() {
+			ui.Column(c).AlignSelf(ui.Stretch).AlignItems(articleAlign).Padding(28, padRight, 28, 36).Children(func() {
+				articleCol := ui.Column(c.Key("reader-article-column")).Width(colW).Gap(12)
+				if !c.Preferences().ReduceMotion {
+					articleCol.Transition(readerArticleTransition)
+				}
+				articleCol.Children(func() {
 					ui.Text(c, a.fallbackTitle(art.Title)).Font(macPlanetFont).FontSize(28).FontWeight(600).LetterSpacing(-0.015).TextColor(pal.ink)
 					var meta []string
 					if site := a.currentSite(); site != nil {
@@ -126,16 +154,49 @@ func (a *App) viewArticleReader(c *ui.Context) {
 						})
 					}
 					key := fmt.Sprintf("article-markdown-%s-%s-%d", art.SiteID, art.ID, art.Modified.UnixNano())
-					a.viewMarkdownWithFlowcharts(c, key, art.Content, lobemd.MarkdownProps{
+					mdProps := lobemd.MarkdownProps{
 						FontSize:              15,
 						LineHeight:            1.8,
 						HeaderMultiple:        0.65,
 						MarginMultiple:        1.2,
 						FullFeaturedCodeBlock: true,
 						LoadImage:             a.markdownAttachmentLoader(art.SiteID, art.ID, ""),
-					}, pal)
+					}
+					if len(headings) == 0 {
+						a.viewMarkdownWithFlowcharts(c, key, art.Content, mdProps, pal)
+					} else {
+						ui.Column(c).AlignSelf(ui.Stretch).Gap(0).Children(func() {
+							for i, sec := range sections {
+								if sec.HeadingIndex >= 0 {
+									hIdx := sec.HeadingIndex
+									ui.Box(c.Key(fmt.Sprintf("reader-heading-anchor-%s-%d", art.ID, hIdx))).Size(1, 0).Draw(func(_ *ui.Painter, bounds ui.Rect) {
+										if a.readerContentTopSet && hIdx < len(a.readerHeadingOffsets) {
+											a.readerHeadingOffsets[hIdx] = (bounds.Y - a.readerContentTopY) + a.readerScroll.Y
+										}
+									})
+								}
+								a.viewMarkdownWithFlowcharts(c, fmt.Sprintf("%s-sec-%d", key, i), sec.Content, mdProps, pal)
+							}
+						})
+					}
 				})
 			})
 		})
+
+		// Top-right 3-button cluster vertically aligned with the 28px article title.
+		ui.Box(c).Absolute().Top(29).Right(20).ZIndex(12).Children(func() {
+			a.viewReaderSideButtons(c, pal)
+		})
+
+		// Floating outline card fixed below the 3-button cluster.
+		if a.readerOutlineOpen {
+			outlineWrap := ui.Box(c.Key("reader-outline-float")).Absolute().Top(70).Right(20).ZIndex(11)
+			if !c.Preferences().ReduceMotion {
+				outlineWrap.Transition(readerOutlineCardTransition)
+			}
+			outlineWrap.Children(func() {
+				a.viewReaderOutlinePanel(c, art, headings, pal)
+			})
+		}
 	})
 }

@@ -60,38 +60,44 @@ type App struct {
 	articleWordCounts map[string]int
 
 	// Reading / editing selection within the selected site.
-	editing           bool
-	activeDraftID     string
-	activeArticleID   string
-	selectedReadID    string
-	editorTitle       string
-	savedTitle        string
-	editorSlug        string
-	savedSlug         string
-	editorPaneMode    int
-	editorMetaOpen    bool
-	editorTags        map[string]string
-	editorTagsDirty   bool
-	newTagInput       string
-	editorAttachments []string
-	editorHeroImage   string
-	editorState       *editor.State
-	editorBuffer      *editor.Buffer
-	editorInspiration editorInspiration
-	markdownOpts      markdown.Options
-	previewScroll     ui.ScrollState
-	readerScroll      ui.ScrollState
-	dashboardScroll   ui.ScrollState
-	postsListScroll   ui.ScrollState
-	sidebarScroll     ui.ScrollState
-	postsPanelWidth   float32
-	sidebarWidth      float32
-	editorSplitRatio  float32
-	postSearchQuery   string
-	listSearchOpen    bool
-	listFilter        listFilterKind
-	starTypeFilter    int // -1 = all star types, 0..5 = specific store.StarType
-	archivedExpanded  bool
+	editing              bool
+	activeDraftID        string
+	activeArticleID      string
+	selectedReadID       string
+	editorTitle          string
+	savedTitle           string
+	editorSlug           string
+	savedSlug            string
+	editorPaneMode       int
+	editorMetaOpen       bool
+	editorTags           map[string]string
+	editorTagsDirty      bool
+	newTagInput          string
+	editorAttachments    []string
+	editorHeroImage      string
+	editorState          *editor.State
+	editorBuffer         *editor.Buffer
+	editorInspiration    editorInspiration
+	markdownOpts         markdown.Options
+	previewScroll        ui.ScrollState
+	readerScroll         ui.ScrollState
+	readerOutlineOpen    bool
+	readerOutlineScroll  ui.ScrollState
+	readerOutlineArtID   string
+	readerContentTopY    float32
+	readerContentTopSet  bool
+	readerHeadingOffsets []float32
+	dashboardScroll      ui.ScrollState
+	postsListScroll      ui.ScrollState
+	sidebarScroll        ui.ScrollState
+	postsPanelWidth      float32
+	sidebarWidth         float32
+	editorSplitRatio     float32
+	postSearchQuery      string
+	listSearchOpen       bool
+	listFilter           listFilterKind
+	starTypeFilter       int // -1 = all star types, 0..5 = specific store.StarType
+	archivedExpanded     bool
 
 	// Unsaved draft navigation guard.
 	unsavedDialogOpen bool
