@@ -86,6 +86,12 @@ type Backend interface {
 	ConfigureService(siteID, kind, name, token string) error
 	ConfigurePlausibleAt(siteID, domain, token, scriptID, server string) error
 	RequestFilebasePin(siteID string) error
+	KinpinConfig(siteID string) (services.KinpinConfigInfo, error)
+	ConfigureKinpin(siteID, server, slug, source, token string) error
+	DisableKinpin(siteID string) error
+	TestKinpinConnection(siteID, server, token string) error
+	RequestKinpinSync(siteID string) (services.KinpinSite, error)
+	KinpinStatus(siteID string) (services.KinpinSite, error)
 	ConfigurePinnable(siteID, endpoint string) error
 	RequestPinnablePin(siteID string) error
 	ConfigureXSync(siteID, apiKey, apiSecret, accessToken, accessTokenSecret string, autoSync bool) error

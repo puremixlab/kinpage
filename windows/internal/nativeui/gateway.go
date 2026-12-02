@@ -11,6 +11,7 @@ import (
 
 const (
 	GatewayEthSucks = "eth.sucks"
+	GatewayEthName  = "ethna.me"
 	GatewayAleph    = "aleph"
 	GatewayDwebLink = "dweb.link"
 	GatewayIPFSIO   = "ipfs.io"
@@ -24,6 +25,7 @@ type publicGatewayOption struct {
 
 var publicGatewayOptions = []publicGatewayOption{
 	{ID: GatewayEthSucks, Label: "eth.sucks"},
+	{ID: GatewayEthName, Label: "ethna.me"},
 	{ID: GatewayAleph, Label: "Aleph Cloud"},
 	{ID: GatewayDwebLink, Label: "dweb.link", RateLimited: true},
 	{ID: GatewayIPFSIO, Label: "ipfs.io", RateLimited: true},
@@ -34,6 +36,8 @@ func NormalizePublicGateway(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case GatewayEthSucks:
 		return GatewayEthSucks
+	case GatewayEthName:
+		return GatewayEthName
 	case GatewayAleph:
 		return GatewayAleph
 	case GatewayDwebLink:
@@ -62,6 +66,8 @@ func publicGatewayLabel(gw string) string {
 
 func publicGatewayHost(gw string) string {
 	switch NormalizePublicGateway(gw) {
+	case GatewayEthName:
+		return "ethna.me"
 	case GatewayAleph:
 		return "ipfs.aleph.cloud"
 	case GatewayDwebLink:
@@ -105,6 +111,16 @@ func publicGatewayIPNSURL(gw, ipns string) string {
 		}
 		// Fallback for non-subdomain IPNS names (e.g. Qm... / 12D3...).
 		return "https://ipfs.aleph.cloud/ipns/" + url.PathEscape(name) + "/"
+	}
+	if g == GatewayEthName {
+		lower := strings.ToLower(name)
+		if strings.HasSuffix(lower, ".eth") {
+			label := strings.TrimSuffix(lower, ".eth")
+			if label != "" && !strings.Contains(label, ".") {
+				return "https://" + label + ".ethna.me/"
+			}
+		}
+		return "https://ethna.me/ipns/" + url.PathEscape(name) + "/"
 	}
 	return "https://" + publicGatewayHost(g) + "/ipns/" + url.PathEscape(name) + "/"
 }

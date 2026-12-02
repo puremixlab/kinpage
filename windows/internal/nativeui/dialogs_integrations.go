@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"windows/internal/services"
 	"windows/internal/store"
 )
 
@@ -48,7 +49,7 @@ type integrationsModalState struct {
 	deployDelete    bool
 	deployModalOpen bool
 
-	// External services (Plausible / Filebase / Pinnable / dWebServices).
+	// External services (Plausible / Filebase / Kinpin / Pinnable / dWebServices).
 	plausibleDomain     string
 	plausibleToken      string
 	plausibleScriptID   string
@@ -59,6 +60,16 @@ type integrationsModalState struct {
 	filebaseToken       string
 	filebaseConfigured  bool
 	filebaseModalOpen   bool
+	kinpinServer        string
+	kinpinSlug          string
+	kinpinSource        string
+	kinpinToken         string
+	kinpinLastURL       string
+	kinpinConfigured    bool
+	kinpinModalOpen     bool
+	kinpinStatus        *services.KinpinSite
+	kinpinTestMsg       string
+	kinpinTestErr       string
 	pinnableEndpoint    string
 	pinnableConfigured  bool
 	pinnableModalOpen   bool
@@ -119,19 +130,41 @@ func (a *App) loadIntegrationsState(site store.Site) {
 			}
 		}
 	}
+	var kinpinInfo services.KinpinConfigInfo
+	if a.backend != nil {
+		if loaded, err := a.backend.KinpinConfig(site.ID); err == nil {
+			kinpinInfo = loaded
+		}
+	}
+	kinpinServer := kinpinInfo.Server
+	if kinpinServer == "" {
+		kinpinServer = services.DefaultKinpinBaseURL
+	}
+	kinpinSlug := kinpinInfo.Slug
+	if kinpinSlug == "" {
+		candidate := strings.ToLower(strings.TrimSpace(site.Slug))
+		if services.ValidKinpinSlug(candidate) {
+			kinpinSlug = candidate
+		}
+	}
 	a.integrations = integrationsModalState{
-		siteID:         site.ID,
-		siteName:       a.fallbackTitle(site.Name),
-		templateName:   site.TemplateName,
-		templateValues: vals,
-		deployInfos:    deployInfos,
-		aggSources:     strings.Join(site.Aggregation, "\n"),
-		web3Donate:     site.AcceptsDonation,
-		web3Message:    site.AcceptsDonationMessage,
-		web3ETH:        site.AcceptsDonationETHAddress,
-		web3Juicebox:   site.JuiceboxEnabled,
-		web3JuiceboxID: strconv.Itoa(site.JuiceboxProjectID),
-		web3Farcaster:  site.FarcasterManifestJSON,
+		siteID:           site.ID,
+		siteName:         a.fallbackTitle(site.Name),
+		templateName:     site.TemplateName,
+		templateValues:   vals,
+		deployInfos:      deployInfos,
+		kinpinServer:     kinpinServer,
+		kinpinSlug:       kinpinSlug,
+		kinpinSource:     kinpinInfo.Source,
+		kinpinLastURL:    kinpinInfo.LastURL,
+		kinpinConfigured: kinpinInfo.Configured,
+		aggSources:       strings.Join(site.Aggregation, "\n"),
+		web3Donate:       site.AcceptsDonation,
+		web3Message:      site.AcceptsDonationMessage,
+		web3ETH:          site.AcceptsDonationETHAddress,
+		web3Juicebox:     site.JuiceboxEnabled,
+		web3JuiceboxID:   strconv.Itoa(site.JuiceboxProjectID),
+		web3Farcaster:    site.FarcasterManifestJSON,
 	}
 }
 
@@ -597,7 +630,10 @@ func (a *App) viewIntServices(c *ui.Context) {
 		})
 	}
 
-	// 3. Pinnable Pinning
+	// 3. Kinpin Hosting (same level as Filebase)
+	a.viewKinpinServiceCard(c, pal, m)
+
+	// 4. Pinnable Pinning
 	if !m.pinnableConfigured {
 		if settingsEmptyState(c, "srv-pin-empty-add", lucide.Pin(), a.t("int.srv.pinnableEmpty"), a.t("common.add"), pal) {
 			m.err = ""
@@ -834,6 +870,7 @@ func (a *App) viewIntegrationsSecondarySheets(c *ui.Context) {
 	a.viewDeployConfigSheet(c, pal, m)
 	a.viewPlausibleConfigSheet(c, pal, m)
 	a.viewFilebaseConfigSheet(c, pal, m)
+	a.viewKinpinConfigSheet(c, pal, m)
 	a.viewPinnableConfigSheet(c, pal, m)
 	a.viewDWebServicesConfigSheet(c, pal, m)
 	a.viewXSyncConfigSheet(c, pal, m)

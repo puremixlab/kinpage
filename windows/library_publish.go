@@ -172,6 +172,13 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 		if err = services.PinPublished(root, siteID, result.CID, services.NewClient()); err != nil {
 			result.PinnableWarning += " 站点已发布，但 Filebase 固定请求未完成：" + err.Error()
 		}
+		if kinpinSite, err := services.SyncKinpinPublished(root, siteID, result.IPNS, site.Domain, result.CID, services.NewClient()); err != nil {
+			result.PinnableWarning += " 站点已发布，但 Kinpin 托管同步未完成：" + err.Error()
+		} else if kinpinSite.URL != "" {
+			result.KinpinURL = kinpinSite.URL
+			result.KinpinStatus = kinpinSite.Status
+			result.KinpinHasCurrent = kinpinSite.Current != nil
+		}
 		if err = services.SyncDWebServices(root, siteID, result.CID, nil); err != nil {
 			result.PinnableWarning += " 站点已发布，但 dWebServices.xyz 同步未完成：" + err.Error()
 		}

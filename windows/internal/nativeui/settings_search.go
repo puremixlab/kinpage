@@ -36,7 +36,7 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			tab: toolsTabGeneral, targetID: "global-gateway",
 			groupKey: "settings.groupGeneral", tabKey: "settings.tabGeneral",
 			titleKey: "settings.gatewayTitle", summaryKey: "settings.gatewayDesc",
-			keywords: []string{"gateway", "ipfs", "ipns", "eth.sucks", "dweb.link", "aleph", "ipfs.io", "网关", "閘道", "公共网关", "地址"},
+			keywords: []string{"gateway", "ipfs", "ipns", "eth.sucks", "ethna.me", "dweb.link", "aleph", "ipfs.io", "网关", "閘道", "公共网关", "地址"},
 		},
 		{
 			tab: toolsTabGeneral, targetID: "global-sleep",
@@ -181,7 +181,7 @@ func siteSettingsSearchItems() []settingsSearchItem {
 			tab: siteSettingsTabServices, targetID: "site-services",
 			groupKey: "siteSettings.groupPublish", tabKey: "siteSettings.navServices",
 			titleKey: "siteSettings.titleServices", summaryKey: "siteSettings.search.servicesSummary",
-			keywords: []string{"plausible", "filebase", "pinnable", "dweb", "pin", "analytics", "固定", "统计"},
+			keywords: []string{"plausible", "filebase", "kinpin", "hosting", "pinnable", "dweb", "pin", "analytics", "固定", "托管", "统计"},
 		},
 		{
 			tab: siteSettingsTabX, targetID: "site-x",

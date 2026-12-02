@@ -416,7 +416,7 @@ func (l *Library) permanentlyDeleteSiteLocked(siteID string) error {
 	if err = pinnable.Save(root, siteID, ""); err != nil {
 		return fmt.Errorf("永久删除已开始，清理固定服务配置失败，可稍后重试：%w", err)
 	}
-	for _, kind := range []string{"filebase", "plausible", "ssh", "cloudflare", "x"} {
+	for _, kind := range []string{"filebase", "kinpin", "plausible", "ssh", "cloudflare", "x"} {
 		if err = services.SaveConfig(root, siteID, kind, services.Config{}); err != nil {
 			return fmt.Errorf("永久删除已开始，清理服务配置失败，可稍后重试：%w", err)
 		}

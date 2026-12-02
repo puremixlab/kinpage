@@ -10,6 +10,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 - Added native flowchart diagram rendering for `` ```flowchart `` and `` ```mermaid `` (`flowchart`/`graph`) blocks in article reading, editor preview, subscription reading views, and generated static HTML pages (as self-contained inline SVG).
 - Added custom article slug editing directly in draft metadata so drafts can save and publish with a custom URL slug.
 - Added multi-select batch attachment upload and drag-and-drop file upload directly onto the article editor, automatically listing uploaded files in draft attachments and inserting Markdown references.
+- Added Kinpin (Kinpage Hosting `/api/v1`) integration alongside Filebase in Site Settings -> External Services, with encrypted local credential storage, connection/token verification (`/healthz` and `/api/v1/sites`), automatic registration and sync after IPNS publication, status/CID verification, and hosted/snapshot URL sharing.
+- Added `ethna.me` (`https://ethna.me`) as a public gateway option supporting `<name>.ethna.me` for `.eth` ENS names and `https://ethna.me/ipns/...` / `/ipfs/...` paths.
 
 ### Changed
 
