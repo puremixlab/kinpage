@@ -294,6 +294,7 @@ var i18nEn = map[string]string{
 	"editor.unsetHeroBtn":       "Unset Cover",
 	"editor.compressVideo":      "Compress Video",
 	"editor.compressBtn":        "Compress",
+	"editor.dropHint":           "Drop files to upload and insert into the article",
 
 	// Writing inspiration
 	"editor.inspiration":          "Need an idea?",
@@ -398,6 +399,7 @@ var i18nEn = map[string]string{
 	"status.heroUnset":           "Cover image removed",
 	"status.heroSet":             "Set as cover image: %s",
 	"status.attInserted":         "Inserted reference: %s",
+	"status.attDropped":          "Uploaded and inserted %d attachment(s)",
 	"status.compressErr":         "Video compression failed: %s",
 	"status.compressDone":        "Compressed video: %s (%s)",
 	"status.artSettingsUpdated":  "Article settings updated",

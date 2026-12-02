@@ -2,10 +2,12 @@ package nativeui
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"windows/internal/preview"
 	"windows/internal/store"
 )
@@ -107,5 +109,32 @@ func TestArticleReaderRendersFlowchartAndEditorCustomSlug(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected published article with slug custom-slug-2026, got %+v", backend.articles)
+	}
+}
+
+func TestEditorDragDropBatchAttachments(t *testing.T) {
+	now := time.Now()
+	backend := &fakeBackend{
+		sites: []store.Site{{ID: "s1", Name: "山野通信", Created: now}},
+	}
+	app := New(backend)
+	tt := ui.NewTester(app.View, 1280, 820)
+	tt.Frame()
+	if err := tt.Click("山野通信"); err != nil {
+		t.Fatalf("select site: %v", err)
+	}
+	app.startNewDraft("s1")
+	app.editorTitle = "批量图片文章"
+	app.editorBuffer.Edit(editor.Edit{Start: 0, End: 0, Text: "第一段文字"})
+	app.handleEditorDroppedFiles([]string{`C:\pics\photo1.png`, `C:\pics\photo2.jpg`, `C:\docs\spec.pdf`})
+
+	if len(app.editorAttachments) != 3 {
+		t.Fatalf("expected 3 attachments in editorAttachments, got %+v", app.editorAttachments)
+	}
+	body := app.editorBuffer.String()
+	for _, want := range []string{"![photo1.png](photo1.png)", "![photo2.jpg](photo2.jpg)", "[spec.pdf](spec.pdf)"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("expected %q in editor body, got:\n%s", want, body)
+		}
 	}
 }

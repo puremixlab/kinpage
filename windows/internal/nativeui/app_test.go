@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -613,13 +614,28 @@ func (f *fakeBackend) AddDraftAttachment(_ context.Context, siteID, draftID stri
 	if name == "" {
 		name = "cover.png"
 	}
+	draft, _, err := f.AddDraftAttachmentsFromPaths(siteID, draftID, []string{name})
+	return draft, err
+}
+
+func (f *fakeBackend) AddDraftAttachmentsFromPaths(siteID, draftID string, paths []string) (store.Draft, []string, error) {
 	for i := range f.drafts {
 		if f.drafts[i].SiteID == siteID && f.drafts[i].ID == draftID {
-			f.drafts[i].Attachments = append(f.drafts[i].Attachments, name)
-			return f.drafts[i], nil
+			var added []string
+			for _, p := range paths {
+				name := filepath.Base(p)
+				if name == "" || name == "." {
+					continue
+				}
+				if !slices.Contains(f.drafts[i].Attachments, name) {
+					f.drafts[i].Attachments = append(f.drafts[i].Attachments, name)
+				}
+				added = append(added, name)
+			}
+			return f.drafts[i], added, nil
 		}
 	}
-	return store.Draft{}, fmt.Errorf("draft not found")
+	return store.Draft{}, nil, fmt.Errorf("draft not found")
 }
 
 func (f *fakeBackend) RemoveDraftAttachment(siteID, draftID, name string) (store.Draft, error) {

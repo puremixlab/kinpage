@@ -117,6 +117,7 @@ type Backend interface {
 	PublishDraftWithTags(siteID, draftID, title, content, tagsJSON string) (store.Article, error)
 	DeleteDraft(siteID, draftID string) error
 	AddDraftAttachment(ctx context.Context, siteID, draftID string) (store.Draft, error)
+	AddDraftAttachmentsFromPaths(siteID, draftID string, paths []string) (store.Draft, []string, error)
 	RemoveDraftAttachment(siteID, draftID, name string) (store.Draft, error)
 	SetDraftHeroImage(siteID, draftID, name string) (store.Draft, error)
 	CompressDraftVideo(siteID, draftID, name, preset string) (store.Draft, error)

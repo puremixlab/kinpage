@@ -17,21 +17,56 @@ import (
 )
 
 func (l *Library) AddDraftAttachment(ctx context.Context, siteID, draftID string) (store.Draft, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: mygo.CallerWindow(ctx), Title: "选择草稿附件"})
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:   mygo.CallerWindow(ctx),
+		Title:    "选择草稿附件",
+		Multiple: true,
+	})
 	if err != nil || len(paths) == 0 {
 		return store.Draft{}, err
+	}
+	draft, _, err := l.AddDraftAttachmentsFromPaths(siteID, draftID, paths)
+	return draft, err
+}
+
+func (l *Library) AddDraftAttachmentsFromPaths(siteID, draftID string, paths []string) (store.Draft, []string, error) {
+	if len(paths) == 0 {
+		return store.Draft{}, nil, nil
 	}
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
 	s, err := l.open()
 	if err != nil {
-		return store.Draft{}, err
+		return store.Draft{}, nil, err
 	}
 	root, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
-		return store.Draft{}, err
+		return store.Draft{}, nil, err
 	}
-	return attachments.AddDraft(root, s, siteID, draftID, paths[0])
+	var (
+		draft store.Draft
+		added []string
+	)
+	for _, raw := range paths {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		info, statErr := os.Stat(p)
+		if statErr != nil {
+			return draft, added, statErr
+		}
+		if info.IsDir() {
+			continue
+		}
+		d, addErr := attachments.AddDraft(root, s, siteID, draftID, p)
+		if addErr != nil {
+			return draft, added, addErr
+		}
+		draft = d
+		added = append(added, filepath.Base(p))
+	}
+	return draft, added, nil
 }
 
 func (l *Library) AddDraftAttachmentBytes(siteID, draftID, name, dataBase64 string) (store.Draft, error) {
