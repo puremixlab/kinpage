@@ -1,5 +1,5 @@
 Kubo (devel) linked Go module license evidence (go1.27.4)
-Binary SHA-256: ba75778d566239e1b0f068d6fdd8fd5490b5bba7306c507e33079881e5099e22
+Binary SHA-256: 0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b
 Root license texts and exact-identity supplemental evidence; collection is not distribution approval. Other nested licensing, source/relinking and non-Go obligations still require independent review.
 
 ========================================================================
@@ -8480,7 +8480,7 @@ github.com/ipshipyard/p2p-forge v0.10.1 h1:P7n1zcxIscEmB0/pucJXBrLof+waNqozE2eho
 
 --- Supplemental collection evidence ---
 Missing-root-file collection gap only; this does not approve distribution or settle other license obligations.
-Scope: p2p-forge/client only; not a license conclusion for the server packages. Reviewed Kubo 0.43.2 build with the Kinpage dependency patch and Go 1.27.4 (Windows/amd64, CGO_ENABLED=0, go list -mod=readonly -deps ./cmd/ipfs) includes only the client package from p2p-forge. Kubo imports it in core/node/libp2p/{transport,addrs}.go and config/autotls.go: https://github.com/ipfs/kubo/tree/6be1da369a4706377b06e39bbe698d03b5f3e0b5 . The client does not import other packages in this module. Reviewed binary SHA-256: ba75778d566239e1b0f068d6fdd8fd5490b5bba7306c507e33079881e5099e22
+Scope: p2p-forge/client only; not a license conclusion for the server packages. Reviewed Kubo 0.43.2 build with the Kinpage dependency patch and Go 1.27.4 (Windows/amd64, CGO_ENABLED=0, go list -mod=readonly -deps ./cmd/ipfs) includes only the client package from p2p-forge. Kubo imports it in core/node/libp2p/{transport,addrs}.go and config/autotls.go: https://github.com/ipfs/kubo/tree/6be1da369a4706377b06e39bbe698d03b5f3e0b5 . The client does not import other packages in this module. Reviewed binary SHA-256: 0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b
 
 --- client/LICENSE.md ---
 Source: https://github.com/ipshipyard/p2p-forge/blob/1743bb9549758e26bf22ddb2876f2e3d457780ea/client/LICENSE.md

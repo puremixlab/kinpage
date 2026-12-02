@@ -9,7 +9,7 @@ $archiveName = "kubo-v$version-source.tar.gz"
 $archive = [System.IO.Path]::Combine($cache, $archiveName)
 $destination = [System.IO.Path]::Combine($projectRoot, 'resources', 'windows-amd64')
 $sourceSHA512 = 'bfc6918ee74bd34345456a43ffe238f1abe194e656289bff3807042a1cedb6ac0ca36e3f815f444f015a886506bda4690cb127394810b338a7e771db5f02e9ff'
-$binarySHA256 = 'ba75778d566239e1b0f068d6fdd8fd5490b5bba7306c507e33079881e5099e22'
+$binarySHA256 = '0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b'
 $licenseChecksums = [ordered]@{
     'LICENSE'        = '56335a02b2804431431ae9a268db48d16d959f7ccf927a03e0c8862dcccc46ef'
     'LICENSE-APACHE' = '30fdfde4dbde73c66123aba24487366771ffc54bba09566b313338199c3eb7dc'
@@ -91,7 +91,7 @@ try {
         foreach ($name in $buildEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $buildEnvironment[$name], 'Process') }
         & git apply --no-index --whitespace=error -- (Join-Path $PSScriptRoot 'release-audit/kubo-dependencies.patch')
         if ($LASTEXITCODE -ne 0) { throw "Kubo v$version dependency patch did not apply to the pinned source." }
-        & go build -mod=readonly -trimpath -buildvcs=false -o $binary ./cmd/ipfs
+        & go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o $binary ./cmd/ipfs
         if ($LASTEXITCODE -ne 0) { throw "Kubo v$version build with $goVersion failed." }
     } finally {
         foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }

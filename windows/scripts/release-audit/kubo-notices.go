@@ -50,7 +50,7 @@ type supplement struct {
 // client/LICENSE.md only covers the p2p-forge client used by this exact
 // Windows/amd64 Kubo 0.43.2 source build. A different build needs a new package-scope
 // review even if it contains the same module version.
-const reviewedKuboSHA256 = "ba75778d566239e1b0f068d6fdd8fd5490b5bba7306c507e33079881e5099e22"
+const reviewedKuboSHA256 = "0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b"
 
 var supplements = map[string]supplement{
 	"github.com/ipfs/bbloom": {
