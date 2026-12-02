@@ -21,6 +21,7 @@ type Config struct {
 	DeleteRemote bool          `json:"deleteRemote,omitempty"`
 	AutoDeploy   bool          `json:"autoDeploy,omitempty"`
 	LastURL      string        `json:"lastUrl,omitempty"`
+	KinpinSource string        `json:"kinpinSource,omitempty"`
 	XCredentials *XCredentials `json:"xCredentials,omitempty"`
 	AutoSync     bool          `json:"autoSync,omitempty"`
 	XEnabledAt   time.Time     `json:"xEnabledAt,omitempty"`
@@ -30,7 +31,7 @@ type Config struct {
 var safeID = regexp.MustCompile(`^[A-Za-z0-9-]{1,100}$`)
 
 func configPath(root, id, kind string, create bool) (string, error) {
-	if !safeID.MatchString(id) || (kind != "filebase" && kind != "plausible" && kind != "cloudflare" && kind != "ssh" && kind != "x" && kind != "x-post" && kind != "telegram") {
+	if !safeID.MatchString(id) || (kind != "filebase" && kind != "kinpin" && kind != "plausible" && kind != "cloudflare" && kind != "ssh" && kind != "x" && kind != "x-post" && kind != "telegram") {
 		return "", errors.New("服务配置标识无效")
 	}
 	// Check ancestors directly: EvalSymlinks also expands Windows short names,
@@ -95,6 +96,19 @@ func SaveConfig(root, id, kind string, cfg Config) error {
 		origin, err := PlausibleServerOrigin(cfg.Server)
 		if err != nil {
 			return err
+		}
+		cfg.Server = origin
+	}
+	if kind == "kinpin" && cfg.Token != "" {
+		origin, err := KinpinServerOrigin(cfg.Server)
+		if err != nil {
+			return err
+		}
+		if !ValidKinpinSlug(cfg.Name) {
+			return errors.New("Kinpin 站点标识（slug）无效")
+		}
+		if cfg.KinpinSource != "" && !ValidKinpinSource(cfg.KinpinSource) {
+			return errors.New("Kinpin 来源名称无效")
 		}
 		cfg.Server = origin
 	}
@@ -203,6 +217,19 @@ func LoadConfig(root, id, kind string) (Config, error) {
 		origin, err := PlausibleServerOrigin(cfg.Server)
 		if err != nil {
 			return Config{}, err
+		}
+		cfg.Server = origin
+	}
+	if kind == "kinpin" {
+		origin, err := KinpinServerOrigin(cfg.Server)
+		if err != nil {
+			return Config{}, err
+		}
+		if !ValidKinpinSlug(cfg.Name) {
+			return Config{}, errors.New("Kinpin 站点标识（slug）无效")
+		}
+		if cfg.KinpinSource != "" && !ValidKinpinSource(cfg.KinpinSource) {
+			return Config{}, errors.New("Kinpin 来源名称无效")
 		}
 		cfg.Server = origin
 	}

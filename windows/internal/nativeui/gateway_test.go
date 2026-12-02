@@ -17,11 +17,14 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	if got := NormalizePublicGateway("aleph"); got != GatewayAleph {
 		t.Fatalf("aleph gateway = %q, want %q", got, GatewayAleph)
 	}
+	if got := NormalizePublicGateway("ethna.me"); got != GatewayEthName {
+		t.Fatalf("ethna.me gateway = %q, want %q", got, GatewayEthName)
+	}
 	if !isRateLimitedPublicGateway(GatewayDwebLink) || !isRateLimitedPublicGateway(GatewayIPFSIO) {
 		t.Fatalf("expected dweb.link and ipfs.io to be marked rate-limited")
 	}
-	if isRateLimitedPublicGateway(GatewayEthSucks) || isRateLimitedPublicGateway(GatewayAleph) {
-		t.Fatalf("expected eth.sucks and aleph not to be marked rate-limited")
+	if isRateLimitedPublicGateway(GatewayEthSucks) || isRateLimitedPublicGateway(GatewayEthName) || isRateLimitedPublicGateway(GatewayAleph) {
+		t.Fatalf("expected eth.sucks, ethna.me and aleph not to be marked rate-limited")
 	}
 
 	site := store.Site{
@@ -32,6 +35,12 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	}
 	if got := sitePublicURL(GatewayEthSucks, site); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/" {
 		t.Fatalf("eth.sucks IPNS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayEthName, site); got != "https://ethna.me/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("ethna.me IPNS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayEthName, store.Site{LastPublishedCID: site.LastPublishedCID}); got != "https://ethna.me/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/" {
+		t.Fatalf("ethna.me CID URL = %q", got)
 	}
 	if got := sitePublicURL(GatewayAleph, site); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
 		t.Fatalf("aleph IPNS URL = %q", got)
@@ -46,6 +55,12 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	ensSite := store.Site{Domain: "planetable.eth"}
 	if got := sitePublicURL(GatewayEthSucks, ensSite); got != "https://planetable.eth.sucks/" {
 		t.Fatalf("eth.sucks ENS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayEthName, ensSite); got != "https://planetable.ethna.me/" {
+		t.Fatalf("ethna.me ENS URL = %q", got)
+	}
+	if got := sitePublicURL(GatewayEthName, store.Site{Domain: "sub.planetable.eth"}); got != "https://ethna.me/ipns/sub.planetable.eth/" {
+		t.Fatalf("ethna.me multi-label ENS URL = %q", got)
 	}
 	if got := sitePublicURL(GatewayAleph, ensSite); got != "https://ipfs.aleph.cloud/ipns/planetable.eth/" {
 		t.Fatalf("aleph ENS URL = %q", got)

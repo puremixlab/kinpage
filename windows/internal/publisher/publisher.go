@@ -25,13 +25,16 @@ type Node interface {
 }
 
 type Result struct {
-	CID             string             `json:"cid"`
-	IPNS            string             `json:"ipns"`
-	Revision        uint64             `json:"revision"`
-	Pending         bool               `json:"pending"`
-	PinnableWarning string             `json:"pinnableWarning,omitempty"`
-	TelegramWarning string             `json:"telegramWarning,omitempty"`
-	Deployments     []DeploymentResult `json:"deployments,omitempty"`
+	CID              string             `json:"cid"`
+	IPNS             string             `json:"ipns"`
+	Revision         uint64             `json:"revision"`
+	Pending          bool               `json:"pending"`
+	PinnableWarning  string             `json:"pinnableWarning,omitempty"`
+	TelegramWarning  string             `json:"telegramWarning,omitempty"`
+	KinpinURL        string             `json:"kinpinUrl,omitempty"`
+	KinpinStatus     string             `json:"kinpinStatus,omitempty"`
+	KinpinHasCurrent bool               `json:"kinpinHasCurrent,omitempty"`
+	Deployments      []DeploymentResult `json:"deployments,omitempty"`
 }
 
 func (r Result) HasWarnings() bool {
