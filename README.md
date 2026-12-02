@@ -31,6 +31,7 @@
   <a href="README_zh.md">简体中文</a> ·
   <a href="#download">Download</a> ·
   <a href="#features">Features</a> ·
+  <a href="#publishing-ecosystem">Publishing Ecosystem</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#build-from-source">Build from Source</a> ·
   <a href="windows/README.md">Full User Guide (中文)</a>
@@ -55,24 +56,43 @@
   <tr>
     <td width="50%" valign="top">
       <strong>Native macOS-Style Writing Desk</strong><br />
-      Three-column MyGo Native UI with a Sequoia Letterpress Writing Desk (<em>写作台</em>) pinned at the top of the sidebar: editorial date masthead with subtle parallax, Day/Week/Month 14-week activity heatmap, draggable 3D writing medals, Trophy Shelf, local Writing Year in Review, hover-only darkroom cover reveal on 3:2 article cards, Apple Tree writing prompts, optional Amo desktop pet, 4 custom app icons, Markdown split editor, Quick Post, cross-site article moves, <code>.article.zip</code> import/export, and <code>podcast.xml</code> generation.
+      Three-column MyGo Native UI with a Sequoia Letterpress Writing Desk (<em>写作台</em>) pinned at the top of the sidebar: editorial date masthead with subtle parallax, Day/Week/Month 14-week activity heatmap, draggable 3D writing medals, Trophy Shelf, local Writing Year in Review, hover-only darkroom cover reveal on 3:2 article cards, Apple Tree writing prompts, optional Amo desktop pet, and 4 custom app icons. Supports split Markdown editing with native <code>flowchart</code>/<code>mermaid</code> diagram rendering (including inline SVG in exported static HTML), draft custom URL slugs, batch &amp; drag-and-drop attachment uploads, reverse-chronological article lists with automatic background site publishing, a floating reader &amp; static-page outline panel (scrollspy heading tree, click-to-jump, reading progress, and read time), Quick Post, cross-site article moves, <code>.article.zip</code> import/export, and <code>podcast.xml</code> generation.
     </td>
     <td width="50%" valign="top">
-      <strong>Built-In IPFS, IPNS &amp; Local API</strong><br />
-      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable Public IPFS Gateways (<code>eth.sucks</code>, <code>Aleph Cloud</code>, <code>dweb.link</code>, <code>ipfs.io</code>) with copyable published addresses and one-click local/remote browser preview, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
+      <strong>Built-In IPFS, IPNS, ENS &amp; Local API</strong><br />
+      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), site-level ENS (<code>.eth</code>) binding with one-click <code>ipns://</code> Content Hash copy, live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable Public IPFS Gateways (<code>ethna.me</code>, <code>eth.sucks</code>, <code>Aleph Cloud</code>, <code>dweb.link</code>, <code>ipfs.io</code>) with copyable published addresses and one-click local/remote browser preview, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>Feed, ENS &amp; Offline Reader</strong><br />
-      Follow RSS, Atom, JSON Feed, website homepages with feed auto-discovery, IPNS names, and ENSIP-15 <code>.eth</code> sites. Organize reading with Smart Feeds (<em>Today</em>, <em>Unread</em>, <em>Favorites</em>) and 6 star types, interactive GFM To-Do checkboxes, privacy-enhanced YouTube embeds, sandboxed original webpage toggle, hybrid BM25 + semantic search, TTS narration, and offline media pinning.
+      Follow RSS, Atom, JSON Feed, website homepages with feed auto-discovery, IPNS names, and ENSIP-15 <code>.eth</code> sites. Organize reading with Smart Feeds (<em>Today</em>, <em>Unread</em>, <em>Favorites</em>) and 6 star types, interactive GFM To-Do checkboxes, native flowchart rendering, privacy-enhanced YouTube embeds, sandboxed original webpage toggle, hybrid BM25 + semantic search, TTS narration, and offline media pinning.
     </td>
     <td width="50%" valign="top">
       <strong>Templates, Backups, Web3 &amp; Integrations</strong><br />
-      Ships with 13 templates across the Planet collection and Kinpage's original layouts, with sandboxed in-app previews and static HTML export. Supports <code>.planet</code> backup import/export and custom repository relocation. Integrates Cloudflare Pages, SSH/rsync, Pinnable, Filebase, <code>dWebServices.xyz</code>, Farcaster <code>.well-known/farcaster.json</code>, EIP-681 ETH creator tipping, Plausible, Telegram, and X sync.
+      Ships with 13 templates across the Planet collection and Kinpage's original layouts, with sandboxed in-app previews and static HTML export. Supports <code>.planet</code> backup import/export and custom repository relocation. Integrates <strong>Kinpin</strong> (<code>pin.ethna.me</code>) verified hosting, Cloudflare Pages, SSH/rsync, Pinnable, Filebase, Farcaster <code>.well-known/farcaster.json</code>, EIP-681 ETH creator tipping, Plausible, Telegram, and X sync.
     </td>
   </tr>
 </table>
+
+## Publishing Ecosystem
+
+Publishing a decentralized site from a desktop app traditionally stops working the moment your computer goes offline. Kinpage now connects three companion services into an end-to-end publishing pipeline so readers can open your ENS or IPNS site from any regular browser—even after you shut down your PC:
+
+1. **Public Gateway & Entry Portal — [`ethna.me`](https://ethna.me/)**
+   Lets visitors open ENS and IPNS sites directly in a standard browser with zero extensions. The bilingual (English / Chinese) portal showcases how an ENS name like `puremix.eth` maps to an instant web address, supports direct address navigation, and ships with full share cards, SEO metadata, and regional access notices. Sites can be shared in two forms:
+   - **Subdomain URL** for everyday sharing — e.g. [`puremix.ethna.me`](https://puremix.ethna.me/)
+   - **`/ipns/` Path URL** that preserves the original path and also accepts raw IPNS keys — e.g. [`ethna.me/ipns/puremix.eth/`](https://ethna.me/ipns/puremix.eth/)
+
+   The gateway runs on Cloudflare Workers and is wired to GitHub CI so changes merged to `main` are automatically tested and deployed.
+
+2. **Self-Hosted DNSLink Resolver — [`dns.ethna.me`](https://dns.ethna.me/dns-query?name=_dnslink.puremix.eth&type=TXT)**
+   When the gateway resolves a `.eth` name such as `puremix.eth`, our self-hosted resolver queries Ethereum for its on-chain ENS Content Hash and translates it into a Kubo-compatible DNSLink `TXT` record pointing to the site's current IPNS name or CID. Backed by Redis caching on dedicated infrastructure, it keeps ENS-to-IPNS lookups fast and reliable.
+
+3. **Verified Pinning & Hosting — [Kinpin (`pin.ethna.me`)](https://pin.ethna.me/activate)**
+   Site owners sign in with a wallet, register an ENS or IPNS name with an activation code, and obtain a site token ([Activate](https://pin.ethna.me/activate) · [Site Settings](https://pin.ethna.me/settings)). Kinpin tracks every update and pins the full site bundle—pages, images, and stylesheets—on online servers. The live hosted URL switches atomically only after a new version is completely fetched and verified; while syncing, readers continue seeing the previous verified release, and every historical build retains its own snapshot URL. Kinpage integrates directly with the Kinpin API to trigger syncs and inspect verification status after publishing.
+
+**End-to-end workflow:** Write and publish in Kinpage as usual. Once Kinpin finishes verifying the latest revision (with *"Serve verified releases via public gateway"* enabled and your `.eth` record pointing to the same publishing source), you can turn off your computer—visitors opening `puremix.ethna.me` continue to receive every article and image directly from online servers.
 
 ## Screenshots
 
@@ -117,10 +137,10 @@
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/writing-achievements-dark.png">
-        <img src="docs/screenshots/en/writing-achievements.png" alt="Kinpage Writing Achievements sheet with 5-tier 3D trophy shelf and 4 medal pedestals" width="100%">
+        <img src="docs/screenshots/en/writing-achievements.png" alt="Kinpage Writing Achievements frameless 3D badge showcase with trophy tier, milestone progress, and achievement ID" width="100%">
       </picture>
       <br />
-      <sub><strong>Writing Achievements</strong> — Locally computed 5-tier 3D trophy shelf and 4-medal milestone pedestals.</sub>
+      <sub><strong>Writing Achievements</strong> — Locally computed frameless 3D badge showcase with trophy tier, milestone progress, and achievement ID.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <picture>
@@ -137,12 +157,12 @@
 
 | Build | Platform | Requirements | Checksums & Notes |
 | --- | --- | --- | --- |
-| **[Kinpage v0.1.7](https://github.com/puremixlab/kinpage/releases/tag/v0.1.7)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release page](https://github.com/puremixlab/kinpage/releases) (MSIX / NSIS installer, SHA-256, source archive) |
+| **[Kinpage v0.1.8](https://github.com/puremixlab/kinpage/releases/tag/v0.1.8)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release page](https://github.com/puremixlab/kinpage/releases) (MSIX / NSIS installer, SHA-256, source archive) |
 
 Download the Windows x64 installation files from the Release page. See the [MSIX Packaging Guide](windows/docs/msix-packaging.md) for Store builds and sideloading.
 
 > [!NOTE]
-> **The published v0.1.7 NSIS and MSIX files are unsigned.** Compare the downloaded files with the published SHA-256 checksums to verify file integrity. A signed stable release still requires a verified publisher and native Windows acceptance. See the [stable release requirements](docs/releasing.md).
+> **The published v0.1.8 NSIS and MSIX files are unsigned.** Compare the downloaded files with the published SHA-256 checksums to verify file integrity. A signed stable release still requires a verified publisher and native Windows acceptance. See the [stable release requirements](docs/releasing.md).
 
 > [!WARNING]
 > Exported `.planet` backups contain **unencrypted IPNS private keys**. Keep backup archives private and stored safely.
@@ -177,6 +197,7 @@ Run all commands from `windows/`:
 | `bun run check` | Run full quality checks: docs, `gofmt`, `go vet`, tooling/release tests, Go tests |
 | `bun run check:docs` | Lightweight check for [documentation-only changes](docs/git-workflow.md#纯文档检查) (Git + Bun only) |
 | `bun run security:check` | Run dependency vulnerability audit (requires network access) |
+| `bun run build:exe` | Quickly compile `Kinpage.exe` and runtime resources into `windows/build/exe/windows-amd64/` (skips installer packaging) |
 | `bun run build` | Package the desktop app and installer into `windows/build/windows-amd64/` (close Kinpage/Kubo first) |
 
 ## Tech Stack

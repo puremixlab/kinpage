@@ -6,7 +6,7 @@
 >
 > 邻页（Kinpage，原名 Planet Windows）基于上述上游项目，是独立开发的 Windows 原生应用，兼容 `.planet` 备份与 Local API。
 
-[发行页面（v0.1.7）](https://github.com/puremixlab/kinpage/releases) · [MSIX 商店打包说明](docs/msix-packaging.md) · [简体中文主页](../README_zh.md) · [English README](../README.md) · [贡献指南](../CONTRIBUTING.md)
+[发行页面（v0.1.8）](https://github.com/puremixlab/kinpage/releases) · [MSIX 商店打包说明](docs/msix-packaging.md) · [简体中文主页](../README_zh.md) · [English README](../README.md) · [贡献指南](../CONTRIBUTING.md)
 
 [![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/planet-windows)
 
@@ -174,7 +174,9 @@ RSS/Atom/JSON Feed 可手动固定图片及音视频；固定后的刷新先准�
 
 ENS 使用 Ethereum Universal Resolver 查询 IPFS/IPNS contenthash（默认 `https://ethereum-rpc.publicnode.com`，可用 `PLANET_ENS_RPC_URL` 指定 RPC），IPNS 解析支持指向子目录。
 
-侧栏可选择 `eth.sucks`（默认）、Aleph Cloud、`ipfs.io` 或 `dweb.link` 作为公共网关；站点复制地址和 Planet 订阅文章的分享链接使用所选网关，普通订阅网页链接保持原样。选择保存在本机，公网可达性取决于节点和网关。
+侧栏可选择 `ethna.me`、`eth.sucks`（默认）、Aleph Cloud、`ipfs.io` 或 `dweb.link` 作为公共网关；站点复制地址和 Planet 订阅文章的分享链接使用所选网关，普通订阅网页链接保持原样。选择保存在本机，公网可达性取决于节点和网关。
+
+在「站点设置 → 发布偏好」中可直接绑定 `.eth` ENS 域名并一键复制 `ipns://` Content Hash；当配套使用 [`ethna.me`](https://ethna.me/) 公共网关、[`dns.ethna.me`](https://dns.ethna.me/dns-query?name=_dnslink.puremix.eth&type=TXT) 自建 DNSLink 解析与 [`pin.ethna.me`](https://pin.ethna.me/activate)（Kinpin）在线固定托管时，发布核验完成后即使关闭电脑，读者仍可通过子域名（如 [`puremix.ethna.me`](https://puremix.ethna.me/)）或 `/ipns/` 路径入口持续浏览整站图文内容。
 
 ## 备份与模板
 
@@ -234,6 +236,10 @@ Sepia 提供颜色和文章编号设置。归档使用本机时区按月分组�
 本地站点支持手动发布到 Cloudflare Pages 或 SSH 服务器，并可选择在 IPNS 发布成功后自动同步。Cloudflare 使用 Direct Upload，单文件最多 25 MiB、总计最多 256 MiB；令牌由 Windows 当前用户的 DPAPI 加密，不写入公开站点或备份。
 
 SSH 需要 PATH 中有兼容 Cygwin 路径的 rsync 和 OpenSSH，并事先配置信任的主机密钥及非交互式认证；可选的远端多余文件删除默认关闭。操作结果不确定时自动重试暂停，请检查远端后手动重试。未设置域名或 IPNS 的站点若包含播客音频，需先配置域名或完成 IPNS 发布。两种服务目前仅用本地模拟验证，本机尚未安装 rsync。
+
+### Kinpin 核验托管与固定（`pin.ethna.me`）
+
+在「站点设置 → 外部服务」中可配置 [Kinpin（`pin.ethna.me`）](https://pin.ethna.me/activate)：使用钱包登录并凭开通码登记 ENS 或 IPNS 站点后获取站点令牌（[开通页](https://pin.ethna.me/activate) · [站点设置](https://pin.ethna.me/settings)），凭据由 Windows 当前用户的 DPAPI 加密保存。站点发布到 IPNS 后会自动触发 Kinpin 同步，把页面、图片与样式表完整抓取并核验；新版本核验通过后原子切换线上地址，同步期间读者仍可访问上一个已核验版本，历史版本保留独立快照链接。在 Kinpin 站点设置中开启「通过公共网关提供已核验版本」并与 `ethna.me` / `dns.ethna.me` 配合后，关闭电脑也不影响公网读者持续访问。
 
 ### Pinnable
 
@@ -352,6 +358,14 @@ Windows CI 在 PR 和 `main` 推送时按实际改动选择轻量文档检查或
 ```powershell
 bun run build
 ```
+
+若日常调试只需快速打包 `Kinpage.exe` 及运行资源（跳过独立安装包制作与审计），可运行：
+
+```powershell
+bun run build:exe
+```
+
+输出位于 `build/exe/windows-amd64/Kinpage.exe`。
 
 构建并检查成功后，最新版程序、Kubo 和独立安装包位于固定目录 `build/windows-amd64/`，同时保留一份在 `.mygo/releases/<构建ID>/windows-amd64/`。
 
