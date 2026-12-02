@@ -9,6 +9,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 - Added ENS (`.eth`) binding controls to Site Settings -> Publish Behavior, with one-click `ipns://` Content Hash copy and IPNS display suffixed with the bound `.eth` name.
 - Added native flowchart diagram rendering for `` ```flowchart `` and `` ```mermaid `` (`flowchart`/`graph`) blocks in article reading, editor preview, subscription reading views, and generated static HTML pages (as self-contained inline SVG).
 - Added custom article slug editing directly in draft metadata so drafts can save and publish with a custom URL slug.
+- Added multi-select batch attachment upload and drag-and-drop file upload directly onto the article editor, automatically listing uploaded files in draft attachments and inserting Markdown references.
 
 ### Changed
 

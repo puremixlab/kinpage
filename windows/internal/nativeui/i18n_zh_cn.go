@@ -294,6 +294,7 @@ var i18nZhCN = map[string]string{
 	"editor.unsetHeroBtn":       "取消封面",
 	"editor.compressVideo":      "压缩视频",
 	"editor.compressBtn":        "压缩",
+	"editor.dropHint":           "松开即可上传附件并插入到文章",
 
 	// Writing inspiration
 	"editor.inspiration":          "没思路",
@@ -398,6 +399,7 @@ var i18nZhCN = map[string]string{
 	"status.heroUnset":           "已取消封面图",
 	"status.heroSet":             "已设为封面图：%s",
 	"status.attInserted":         "已插入引用：%s",
+	"status.attDropped":          "已上传并插入 %d 个附件",
 	"status.compressErr":         "压缩视频失败：%s",
 	"status.compressDone":        "视频压缩完成：%s (%s)",
 	"status.artSettingsUpdated":  "文章设置已更新",

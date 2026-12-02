@@ -77,18 +77,34 @@ func (a *App) viewEditor(c *ui.Context) {
 					})
 				})
 
-				ui.Box(c).Grow(1).MinHeight(0).AlignSelf(ui.Stretch).Children(func() {
-					switch a.editorPaneMode {
-					case editorPaneWrite:
-						a.viewEditorBody(c)
-					case editorPaneView:
-						a.viewMarkdownPreview(c, "", a.editorBuffer.String(), &a.previewScroll)
-					default:
-						ui.SplitPercent(c.Key("editor-split"), &a.editorSplitRatio,
-							func() { a.viewEditorBody(c) },
-							func() { a.viewMarkdownPreview(c, "", a.editorBuffer.String(), &a.previewScroll) },
-						).SplitReset(50).Fill()
+				dropZone := ui.Column(c.Key("editor-dropzone")).Grow(1).MinHeight(0).AlignSelf(ui.Stretch)
+				if dropped := dropZone.DroppedFiles(); len(dropped) > 0 {
+					a.handleEditorDroppedFiles(dropped)
+				}
+				dragOver := dropZone.FileDragOver()
+				if dragOver {
+					dropZone.Radius(10).Background(pal.accent.Alpha(0.06)).Border(1.5, pal.accent).Padding(6).Gap(6)
+				}
+				dropZone.Children(func() {
+					if dragOver {
+						ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.Center).
+							PaddingY(6).Radius(6).Background(pal.accent.Alpha(0.12)).Shrink(0).Children(func() {
+							ui.Text(c, a.t("editor.dropHint")).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.accent)
+						})
 					}
+					ui.Box(c).Grow(1).MinHeight(0).AlignSelf(ui.Stretch).Children(func() {
+						switch a.editorPaneMode {
+						case editorPaneWrite:
+							a.viewEditorBody(c)
+						case editorPaneView:
+							a.viewMarkdownPreview(c, "", a.editorBuffer.String(), &a.previewScroll)
+						default:
+							ui.SplitPercent(c.Key("editor-split"), &a.editorSplitRatio,
+								func() { a.viewEditorBody(c) },
+								func() { a.viewMarkdownPreview(c, "", a.editorBuffer.String(), &a.previewScroll) },
+							).SplitReset(50).Fill()
+						}
+					})
 				})
 			})
 		})

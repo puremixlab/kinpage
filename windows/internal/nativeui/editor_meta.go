@@ -218,18 +218,58 @@ func (a *App) setDraftHeroImage(name string) {
 }
 
 func (a *App) insertAttachmentMarkdown(name string) {
-	dest := name
-	if strings.ContainsAny(name, " \t()") {
-		dest = "<" + name + ">"
+	a.insertAttachmentMarkdownList([]string{name})
+	a.setStatus(a.tf("status.attInserted", name))
+}
+
+func (a *App) insertAttachmentMarkdownList(names []string) {
+	if len(names) == 0 {
+		return
 	}
-	snippet := "[" + name + "](" + dest + ")"
-	if isImageFilename(name) {
-		snippet = "![" + name + "](" + dest + ")"
+	parts := make([]string, 0, len(names))
+	for _, name := range names {
+		dest := name
+		if strings.ContainsAny(name, " \t()") {
+			dest = "<" + name + ">"
+		}
+		if isImageFilename(name) {
+			parts = append(parts, "!["+name+"]("+dest+")")
+		} else {
+			parts = append(parts, "["+name+"]("+dest+")")
+		}
 	}
+	snippet := strings.Join(parts, "\n\n")
 	pos := a.editorState.CursorPos()
 	off := a.editorBuffer.Offset(pos)
+	existing := a.editorBuffer.String()
+	if off > 0 && off <= len(existing) && existing[off-1] != '\n' {
+		snippet = "\n\n" + snippet
+	}
 	a.editorBuffer.Edit(editor.Edit{Start: off, End: off, Text: snippet})
-	a.setStatus(a.tf("status.attInserted", name))
+}
+
+func (a *App) handleEditorDroppedFiles(paths []string) {
+	if !a.editing || a.backend == nil || a.selectedSiteID == "" || len(paths) == 0 {
+		return
+	}
+	if a.activeDraftID == "" {
+		if !a.saveCurrentDraft() {
+			return
+		}
+	}
+	draft, added, err := a.backend.AddDraftAttachmentsFromPaths(a.selectedSiteID, a.activeDraftID, paths)
+	if err != nil {
+		a.setError(a.tf("status.addAttErr", err.Error()))
+		return
+	}
+	if len(added) == 0 {
+		return
+	}
+	a.editorAttachments = append([]string(nil), draft.Attachments...)
+	a.editorHeroImage = draft.HeroImage
+	a.insertAttachmentMarkdownList(added)
+	a.Reload()
+	a.setStatus(a.tf("status.attDropped", len(added)))
 }
 
 func (a *App) marshalEditorTags() (string, error) {
