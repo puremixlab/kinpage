@@ -13,6 +13,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 - Added Kinpin (Kinpage Hosting `/api/v1`) integration alongside Filebase in Site Settings -> External Services, with encrypted local credential storage, connection/token verification (`/healthz` and `/api/v1/sites`), automatic registration and sync after IPNS publication, status/CID verification, and hosted/snapshot URL sharing.
 - Added `ethna.me` (`https://ethna.me`) as a public gateway option supporting `<name>.ethna.me` for `.eth` ENS names and `https://ethna.me/ipns/...` / `/ipfs/...` paths.
 - Added top-right sidebar action buttons (More, Outline, Show Tabs) to the site article reader; clicking Outline opens a right-side table of contents tree with live scroll-position heading highlight, click-to-jump navigation, reading progress indicator, and estimated reading time.
+- Added the matching floating outline card (top-right action buttons, `└` heading tree, live scrollspy highlight, click-to-jump, hatched reading progress bar, and estimated read time) to generated static site article HTML pages across both default and custom/builtin templates.
 
 ### Changed
 

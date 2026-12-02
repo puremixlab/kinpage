@@ -2,6 +2,7 @@
 package sitegen
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -233,11 +234,8 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		if seconds(article.Modified) > metadata.Updated {
 			metadata.Updated = seconds(article.Modified)
 		}
-		f, err := os.Create(filepath.Join(path, "index.html"))
-		if err != nil {
-			return err
-		}
-		err = postTemplate.Execute(f, struct {
+		var postBuf bytes.Buffer
+		err = postTemplate.Execute(&postBuf, struct {
 			Title      string
 			Site       store.Site
 			Article    store.Article
@@ -245,10 +243,11 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 			Navigation []navigationItem
 			IconPrefix string
 		}{article.Title, site, article, template.HTML(html), navigationItems(items, "../"), "../"})
-		if closeErr := f.Close(); err == nil {
-			err = closeErr
-		}
 		if err != nil {
+			return err
+		}
+		renderedPost := withArticleOutline(postBuf.String(), article.Title, article.Content)
+		if err = os.WriteFile(filepath.Join(path, "index.html"), []byte(renderedPost), 0600); err != nil {
 			return err
 		}
 	}

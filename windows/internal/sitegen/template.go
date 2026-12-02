@@ -366,6 +366,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if err != nil {
 			return err
 		}
+		page = withArticleOutline(page, a.Title, a.Content)
 		if err = os.WriteFile(filepath.Join(dir, a.ID, "index.html"), []byte(page), 0600); err != nil {
 			return err
 		}
