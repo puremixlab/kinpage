@@ -19,6 +19,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 - Sorted site article lists in reverse chronological order (newest first), while keeping pinned articles at the top.
 - Automatically trigger background site publication after clicking Publish on an article draft, eliminating the extra manual Publish Site step.
+- Removed `dWebServices.xyz` configuration UI and post-publish sync checks from Site Settings -> External Services.
 
 ### Fixed
 

@@ -179,7 +179,6 @@ func TestNativeUIIntegrationServiceSheetsSaveAndReportErrors(t *testing.T) {
 		{"filebase", "int.srv.saveFilebase", "int.srv.savedFilebase", func(s *integrationsModalState) *bool { return &s.filebaseModalOpen }},
 		{"kinpin", "int.srv.saveKinpin", "int.srv.savedKinpin", func(s *integrationsModalState) *bool { return &s.kinpinModalOpen }},
 		{"pinnable", "int.srv.savePinnable", "int.srv.savedPinnable", func(s *integrationsModalState) *bool { return &s.pinnableModalOpen }},
-		{"dwebservices", "int.srv.saveDweb", "int.srv.savedDweb", func(s *integrationsModalState) *bool { return &s.dwebModalOpen }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {

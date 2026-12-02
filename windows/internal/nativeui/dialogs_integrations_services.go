@@ -341,34 +341,3 @@ func (a *App) viewPinnableConfigSheet(c *ui.Context, pal macPalette, m *integrat
 		}
 	}
 }
-
-func (a *App) viewDWebServicesConfigSheet(c *ui.Context, pal macPalette, m *integrationsModalState) {
-	if macSheet(c, &m.dwebModalOpen, macSheetProps{
-		Title:        a.t("int.srv.dwebModal"),
-		Width:        460,
-		PrimaryText:  a.t("int.srv.saveDweb"),
-		CancelText:   a.t("common.cancel"),
-		CloseTooltip: a.t("common.close"),
-	}, pal, func() {
-		macInsetCard(c, pal, func() {
-			macField(c, a.t("int.srv.domain"), "", pal, func() {
-				ui.TextInput(c.Key("srv-dweb-dom"), &m.dwebDomain).Placeholder("example.eth").AlignSelf(ui.Stretch)
-			})
-			macField(c, "API Key", "", pal, func() {
-				ui.TextInput(c.Key("srv-dweb-tok"), &m.dwebToken).Password().AlignSelf(ui.Stretch)
-			})
-		})
-		if m.err != "" {
-			ui.Text(c, m.err).Font(macPlanetFont).FontSize(12).TextColor(pal.danger)
-		}
-	}) {
-		if err := a.backend.ConfigureService(m.siteID, "dwebservices", strings.TrimSpace(m.dwebDomain), strings.TrimSpace(m.dwebToken)); err != nil {
-			m.err = err.Error()
-		} else {
-			m.dwebConfigured = true
-			m.err = ""
-			m.msg = a.t("int.srv.savedDweb")
-			m.dwebModalOpen = false
-		}
-	}
-}

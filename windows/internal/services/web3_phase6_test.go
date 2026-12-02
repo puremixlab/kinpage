@@ -1,30 +1,6 @@
 package services
 
-import (
-	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"testing"
-)
-
-func TestUpdateDWebServicesCID(t *testing.T) {
-	var gotAuth string
-	var gotBody map[string]string
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotAuth = r.Header.Get("Authorization")
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer ts.Close()
-
-	if err := UpdateDWebServicesCID(context.Background(), ts.URL, "planetable.eth", "secret-key", "bafy123", ts.Client()); err != nil {
-		t.Fatal(err)
-	}
-	if gotAuth != "Bearer secret-key" || gotBody["domain"] != "planetable.eth" || gotBody["cid"] != "bafy123" {
-		t.Fatalf("unexpected dWebServices request: auth=%q body=%+v", gotAuth, gotBody)
-	}
-}
+import "testing"
 
 func TestBuildTipPaymentURI(t *testing.T) {
 	uri, err := BuildTipPaymentURI("planetable.eth", "0.005")

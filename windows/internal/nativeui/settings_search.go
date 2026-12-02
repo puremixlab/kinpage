@@ -181,7 +181,7 @@ func siteSettingsSearchItems() []settingsSearchItem {
 			tab: siteSettingsTabServices, targetID: "site-services",
 			groupKey: "siteSettings.groupPublish", tabKey: "siteSettings.navServices",
 			titleKey: "siteSettings.titleServices", summaryKey: "siteSettings.search.servicesSummary",
-			keywords: []string{"plausible", "filebase", "kinpin", "hosting", "pinnable", "dweb", "pin", "analytics", "固定", "托管", "统计"},
+			keywords: []string{"plausible", "filebase", "kinpin", "hosting", "pinnable", "pin", "analytics", "固定", "托管", "统计"},
 		},
 		{
 			tab: siteSettingsTabX, targetID: "site-x",

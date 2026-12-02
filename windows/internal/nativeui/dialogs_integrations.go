@@ -49,7 +49,7 @@ type integrationsModalState struct {
 	deployDelete    bool
 	deployModalOpen bool
 
-	// External services (Plausible / Filebase / Kinpin / Pinnable / dWebServices).
+	// External services (Plausible / Filebase / Kinpin / Pinnable).
 	plausibleDomain     string
 	plausibleToken      string
 	plausibleScriptID   string
@@ -73,10 +73,6 @@ type integrationsModalState struct {
 	pinnableEndpoint    string
 	pinnableConfigured  bool
 	pinnableModalOpen   bool
-	dwebDomain          string
-	dwebToken           string
-	dwebConfigured      bool
-	dwebModalOpen       bool
 
 	// X sync.
 	xAPIKey       string
@@ -668,32 +664,6 @@ func (a *App) viewIntServices(c *ui.Context) {
 			})
 		})
 	}
-
-	// 4. dWebServices.xyz
-	if !m.dwebConfigured {
-		if settingsEmptyState(c, "srv-dweb-empty-add", lucide.Globe(), a.t("int.srv.dwebEmpty"), a.t("common.add"), pal) {
-			m.err = ""
-			m.dwebModalOpen = true
-		}
-	} else {
-		macInsetCard(c, pal, func() {
-			ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).AlignSelf(ui.Stretch).Children(func() {
-				ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Box(c).Size(7, 7).Radius(4).Background(pal.green).Shrink(0)
-						ui.Text(c, a.t("int.srv.dwebTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.prefsInk)
-					})
-					if m.dwebDomain != "" {
-						ui.Text(c, m.dwebDomain).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted)
-					}
-				})
-				if macSecondaryButton(c, "srv-dweb-edit", a.t("common.edit"), pal) {
-					m.err = ""
-					m.dwebModalOpen = true
-				}
-			})
-		})
-	}
 }
 
 func (a *App) viewIntX(c *ui.Context) {
@@ -872,7 +842,6 @@ func (a *App) viewIntegrationsSecondarySheets(c *ui.Context) {
 	a.viewFilebaseConfigSheet(c, pal, m)
 	a.viewKinpinConfigSheet(c, pal, m)
 	a.viewPinnableConfigSheet(c, pal, m)
-	a.viewDWebServicesConfigSheet(c, pal, m)
 	a.viewXSyncConfigSheet(c, pal, m)
 	a.viewTelegramConfigSheet(c, pal, m)
 	a.viewAggregationConfigSheet(c, pal, m)

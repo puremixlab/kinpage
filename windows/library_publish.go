@@ -179,9 +179,6 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 			result.KinpinStatus = kinpinSite.Status
 			result.KinpinHasCurrent = kinpinSite.Current != nil
 		}
-		if err = services.SyncDWebServices(root, siteID, result.CID, nil); err != nil {
-			result.PinnableWarning += " 站点已发布，但 dWebServices.xyz 同步未完成：" + err.Error()
-		}
 	}
 	result.Deployments = l.autoDeploy(root, siteID, p.dir)
 	if p.node == nil && len(result.Deployments) == 0 {
