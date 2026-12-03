@@ -1,14 +1,12 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"log"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"windows/internal/backup"
-	"windows/internal/ipfs"
 	"windows/internal/pinnable"
 	"windows/internal/services"
 	"windows/internal/store"
@@ -377,6 +375,9 @@ func (l *Library) ConfigureKinpin(siteID, server, slug, source, token string) er
 		Server:       origin,
 		KinpinSource: source,
 	}
+	if old.Server == origin {
+		cfg.KinpinSwarmPeerID = old.KinpinSwarmPeerID
+	}
 	if old.Server == origin && old.Name == slug {
 		cfg.LastURL = old.LastURL
 		cfg.LastCID = old.LastCID
@@ -457,17 +458,6 @@ func (l *Library) TestKinpinConnection(siteID, server, token string) error {
 	return services.NewClient().KinpinVerify(origin, token)
 }
 
-func kinpinSyncClient(ctx context.Context, node *ipfs.Client) *services.Client {
-	if node == nil {
-		return services.NewClient()
-	}
-	return services.NewKinpinClient(func(address string) {
-		if err := node.ConnectContext(ctx, address); err != nil && ctx.Err() == nil {
-			log.Printf("connect Kinpin swarm: %v", err)
-		}
-	})
-}
-
 func (l *Library) RequestKinpinSync(siteID string) (services.KinpinSite, error) {
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
@@ -490,7 +480,15 @@ func (l *Library) RequestKinpinSync(siteID string) (services.KinpinSite, error) 
 	if cfg.Token == "" {
 		return services.KinpinSite{}, errors.New("请先配置 Kinpin")
 	}
-	return services.SyncKinpinPublished(root, siteID, site.IPNS, site.Domain, site.LastPublishedCID, kinpinSyncClient(context.Background(), l.getNode()))
+	node := l.getNode()
+	if cfg.KinpinSwarmPeerID != "" {
+		l.scheduleKinpinConnect(node, cfg.Server, cfg.KinpinSwarmPeerID)
+	}
+	res, err := services.SyncKinpinPublished(root, siteID, site.IPNS, site.Domain, site.LastPublishedCID, services.NewClient())
+	if err == nil && res.SwarmPeerID != "" && res.SwarmPeerID != cfg.KinpinSwarmPeerID {
+		l.scheduleKinpinConnect(node, cfg.Server, res.SwarmPeerID)
+	}
+	return res, err
 }
 
 func (l *Library) KinpinStatus(siteID string) (services.KinpinSite, error) {
@@ -518,9 +516,15 @@ func (l *Library) KinpinStatus(siteID string) (services.KinpinSite, error) {
 	if err != nil {
 		return services.KinpinSite{}, err
 	}
-	if status.URL != "" && status.URL != cfg.LastURL {
-		cfg.LastURL = status.URL
-		_ = services.SaveConfig(root, siteID, "kinpin", cfg)
+	updated := cfg
+	if status.URL != "" {
+		updated.LastURL = status.URL
+	}
+	if services.ValidKinpinPeerID(status.SwarmPeerID) {
+		updated.KinpinSwarmPeerID = status.SwarmPeerID
+	}
+	if updated != cfg {
+		_ = services.SaveConfig(root, siteID, "kinpin", updated)
 	}
 	return status, nil
 }

@@ -17,10 +17,7 @@ import (
 	cidlib "github.com/ipfs/go-cid"
 )
 
-type Client struct {
-	http          *http.Client
-	kinpinConnect func(string)
-}
+type Client struct{ http *http.Client }
 type serviceStatusError struct{ code int }
 
 func (e *serviceStatusError) Error() string {

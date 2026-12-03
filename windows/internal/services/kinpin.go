@@ -292,22 +292,26 @@ func (c *Client) KinpinVerify(server, token string) error {
 	return err
 }
 
-// NewKinpinClient lets the publishing node connect to the configured HTTPS server.
-func NewKinpinClient(connect func(string)) *Client {
-	client := NewClient()
-	client.kinpinConnect = connect
-	return client
+// ValidKinpinPeerID reports whether peerID is a plausible base58 IPFS peer ID.
+func ValidKinpinPeerID(peerID string) bool {
+	return kinpinPeerIDPattern.MatchString(peerID)
 }
 
-func (c *Client) connectKinpinPeer(origin, peerID string) {
-	if c.kinpinConnect == nil || !kinpinPeerIDPattern.MatchString(peerID) {
-		return
+// KinpinSwarmAddress builds the secure WebSocket swarm multiaddr for a
+// configured HTTPS Kinpin server and a validated peer ID.
+func KinpinSwarmAddress(server, peerID string) (string, bool) {
+	if !ValidKinpinPeerID(peerID) {
+		return "", false
 	}
-	server, err := url.Parse(origin)
-	if err != nil || server.Scheme != "https" {
-		return
+	origin, err := KinpinServerOrigin(server)
+	if err != nil {
+		return "", false
 	}
-	host, port := server.Hostname(), server.Port()
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" {
+		return "", false
+	}
+	host, port := u.Hostname(), u.Port()
 	if port == "" {
 		port = "443"
 	}
@@ -321,7 +325,7 @@ func (c *Client) connectKinpinPeer(origin, peerID string) {
 			protocol, host = "ip6", ip.String()
 		}
 	}
-	c.kinpinConnect("/" + protocol + "/" + host + "/tcp/" + port + tls + "/ws/p2p/" + peerID)
+	return "/" + protocol + "/" + host + "/tcp/" + port + tls + "/ws/p2p/" + peerID, true
 }
 
 func (c *Client) kinpinRegisterSite(server, token, slug, source string) (KinpinSite, int, error) {
@@ -344,9 +348,6 @@ func (c *Client) kinpinRegisterSite(server, token, slug, source string) (KinpinS
 		"slug":   slug,
 		"source": source,
 	}, &site, http.StatusCreated, http.StatusOK)
-	if err == nil {
-		c.connectKinpinPeer(origin, site.SwarmPeerID)
-	}
 	return site, status, err
 }
 
@@ -387,9 +388,6 @@ func (c *Client) KinpinSyncSite(server, token, slug string) (KinpinSite, error) 
 	}
 	var site KinpinSite
 	_, err = c.kinpinDo(http.MethodPost, origin+"/api/v1/sites/"+url.PathEscape(slug)+"/sync", token, nil, &site, http.StatusAccepted)
-	if err == nil {
-		c.connectKinpinPeer(origin, site.SwarmPeerID)
-	}
 	return site, err
 }
 
@@ -456,6 +454,9 @@ func SyncKinpinPublished(root, siteID, ipns, ens, cid string, syncer KinpinSynce
 	}
 	if updated.KinpinSource == "" && site.Source != "" {
 		updated.KinpinSource = site.Source
+	}
+	if ValidKinpinPeerID(site.SwarmPeerID) {
+		updated.KinpinSwarmPeerID = site.SwarmPeerID
 	}
 	if updated != cfg {
 		_ = SaveConfig(root, siteID, "kinpin", updated)

@@ -12,20 +12,21 @@ import (
 )
 
 type Config struct {
-	Name         string        `json:"name"`
-	Token        string        `json:"token"`
-	Server       string        `json:"server,omitempty"`
-	LastCID      string        `json:"lastCid,omitempty"`
-	RequestID    string        `json:"requestId,omitempty"`
-	PendingCID   string        `json:"pendingCid,omitempty"`
-	DeleteRemote bool          `json:"deleteRemote,omitempty"`
-	AutoDeploy   bool          `json:"autoDeploy,omitempty"`
-	LastURL      string        `json:"lastUrl,omitempty"`
-	KinpinSource string        `json:"kinpinSource,omitempty"`
-	XCredentials *XCredentials `json:"xCredentials,omitempty"`
-	AutoSync     bool          `json:"autoSync,omitempty"`
-	XEnabledAt   time.Time     `json:"xEnabledAt,omitempty"`
-	XError       string        `json:"xError,omitempty"`
+	Name              string        `json:"name"`
+	Token             string        `json:"token"`
+	Server            string        `json:"server,omitempty"`
+	LastCID           string        `json:"lastCid,omitempty"`
+	RequestID         string        `json:"requestId,omitempty"`
+	PendingCID        string        `json:"pendingCid,omitempty"`
+	DeleteRemote      bool          `json:"deleteRemote,omitempty"`
+	AutoDeploy        bool          `json:"autoDeploy,omitempty"`
+	LastURL           string        `json:"lastUrl,omitempty"`
+	KinpinSource      string        `json:"kinpinSource,omitempty"`
+	KinpinSwarmPeerID string        `json:"kinpinSwarmPeerId,omitempty"`
+	XCredentials      *XCredentials `json:"xCredentials,omitempty"`
+	AutoSync          bool          `json:"autoSync,omitempty"`
+	XEnabledAt        time.Time     `json:"xEnabledAt,omitempty"`
+	XError            string        `json:"xError,omitempty"`
 }
 
 var safeID = regexp.MustCompile(`^[A-Za-z0-9-]{1,100}$`)
@@ -109,6 +110,9 @@ func SaveConfig(root, id, kind string, cfg Config) error {
 		}
 		if cfg.KinpinSource != "" && !ValidKinpinSource(cfg.KinpinSource) {
 			return errors.New("Kinpin 来源名称无效")
+		}
+		if cfg.KinpinSwarmPeerID != "" && !ValidKinpinPeerID(cfg.KinpinSwarmPeerID) {
+			cfg.KinpinSwarmPeerID = ""
 		}
 		cfg.Server = origin
 	}

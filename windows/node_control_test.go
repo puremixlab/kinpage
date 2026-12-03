@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"windows/internal/store"
@@ -84,5 +87,62 @@ func TestNodeControlStartsStopsAndReopensOwnedKubo(t *testing.T) {
 	status, err = lib.IPFSStatus()
 	if err != nil || !status.Running || status.Disabled {
 		t.Fatalf("restarted: %+v %v", status, err)
+	}
+}
+
+func TestScheduleKinpinConnectAsyncAndDedup(t *testing.T) {
+	const peerID = "12D3KooWFDpahx2medRbWCMxxLmGDomiEj5mSmV1CjGjFXv9LKoa"
+	started := make(chan string, 2)
+	release := make(chan struct{})
+	var calls atomic.Int32
+
+	lib := &Library{
+		kinpinConnect: func(ctx context.Context, addr string) error {
+			calls.Add(1)
+			started <- addr
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}
+
+	// Scheduling must return immediately without waiting for the dial to finish.
+	lib.scheduleKinpinConnect(nil, "https://pin.example", peerID)
+	lib.scheduleKinpinConnect(nil, "https://pin.example", peerID)
+
+	want := "/dns/pin.example/tcp/443/tls/sni/pin.example/ws/p2p/" + peerID
+	select {
+	case got := <-started:
+		if got != want {
+			t.Fatalf("dialed %q, want %q", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for async Kinpin connect")
+	}
+
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("concurrent duplicate dial count = %d, want 1", got)
+	}
+
+	// Shutdown cancels the in-flight worker cleanly.
+	lib.stopProvideWorkers()
+
+	// After the prior dial finishes, a new dial to the same address is allowed again.
+	close(release)
+	lib.scheduleKinpinConnect(nil, "https://pin.example", peerID)
+	select {
+	case got := <-started:
+		if got != want {
+			t.Fatalf("second dial = %q, want %q", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for second Kinpin connect")
+	}
+	lib.stopProvideWorkers()
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("total dial count = %d, want 2", got)
 	}
 }

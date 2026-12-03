@@ -5,45 +5,126 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 )
 
-func TestKinpinSyncConnectsToTheConfiguredHTTPSOrigin(t *testing.T) {
+func TestKinpinSwarmAddress(t *testing.T) {
 	const peerID = "12D3KooWFDpahx2medRbWCMxxLmGDomiEj5mSmV1CjGjFXv9LKoa"
-	for _, received := range []string{peerID, "", "/ip4/127.0.0.1/tcp/5001"} {
-		t.Run(received, func(t *testing.T) {
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodPost || r.URL.Path != "/api/v1/sites/puremix/sync" || r.Header.Get("Authorization") != "Bearer example" {
-					t.Error("the site sync request did not use the configured API")
-				}
-				w.WriteHeader(http.StatusAccepted)
-				_ = json.NewEncoder(w).Encode(KinpinSite{Slug: "puremix", Status: "syncing", SwarmPeerID: received})
-			}))
-			defer server.Close()
-			origin, _ := url.Parse(server.URL)
-			client := newClient(server.Client())
-			var got string
-			client.kinpinConnect = func(addr string) { got = addr }
-			if site, err := client.KinpinSyncSite(server.URL, "example", "puremix"); err != nil || site.Status != "syncing" {
-				t.Fatalf("site sync returned %+v, %v", site, err)
-			}
-			want := ""
-			if received == peerID {
-				want = "/ip4/127.0.0.1/tcp/" + origin.Port() + "/tls/ws/p2p/" + peerID
-			}
-			if got != want {
-				t.Errorf("swarm address = %q, want %q", got, want)
+	cases := []struct {
+		name   string
+		server string
+		peerID string
+		want   string
+		ok     bool
+	}{
+		{
+			name:   "https hostname default port",
+			server: "https://pin.example",
+			peerID: peerID,
+			want:   "/dns/pin.example/tcp/443/tls/sni/pin.example/ws/p2p/" + peerID,
+			ok:     true,
+		},
+		{
+			name:   "https hostname custom port",
+			server: "https://pin.example:8443",
+			peerID: peerID,
+			want:   "/dns/pin.example/tcp/8443/tls/sni/pin.example/ws/p2p/" + peerID,
+			ok:     true,
+		},
+		{
+			name:   "path rejected",
+			server: "https://pin.example:8443/prefix",
+			peerID: peerID,
+			ok:     false,
+		},
+		{
+			name:   "https ipv4",
+			server: "https://127.0.0.1:8443",
+			peerID: peerID,
+			want:   "/ip4/127.0.0.1/tcp/8443/tls/ws/p2p/" + peerID,
+			ok:     true,
+		},
+		{
+			name:   "https ipv6",
+			server: "https://[::1]:8443",
+			peerID: peerID,
+			want:   "/ip6/::1/tcp/8443/tls/ws/p2p/" + peerID,
+			ok:     true,
+		},
+		{
+			name:   "http rejected",
+			server: "http://127.0.0.1:8790",
+			peerID: peerID,
+			ok:     false,
+		},
+		{
+			name:   "empty peer id rejected",
+			server: "https://pin.example",
+			peerID: "",
+			ok:     false,
+		},
+		{
+			name:   "multiaddr peer id rejected",
+			server: "https://pin.example",
+			peerID: "/ip4/127.0.0.1/tcp/5001",
+			ok:     false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := KinpinSwarmAddress(tc.server, tc.peerID)
+			if ok != tc.ok || got != tc.want {
+				t.Errorf("KinpinSwarmAddress(%q, %q) = (%q, %v), want (%q, %v)", tc.server, tc.peerID, got, ok, tc.want, tc.ok)
 			}
 		})
 	}
-	var hostnameAddress string
-	client := NewKinpinClient(func(addr string) { hostnameAddress = addr })
-	client.connectKinpinPeer("https://pin.example", peerID)
-	want := "/dns/pin.example/tcp/443/tls/sni/pin.example/ws/p2p/" + peerID
-	if hostnameAddress != want {
-		t.Errorf("DNS swarm address = %q, want %q", hostnameAddress, want)
+}
+
+func TestSyncKinpinPublishedPersistsSwarmPeerID(t *testing.T) {
+	const peerID = "12D3KooWFDpahx2medRbWCMxxLmGDomiEj5mSmV1CjGjFXv9LKoa"
+	const ipns = "k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8"
+
+	for _, tc := range []struct {
+		name     string
+		returned string
+		want     string
+	}{
+		{name: "valid peer id persisted", returned: peerID, want: peerID},
+		{name: "invalid peer id ignored", returned: "/ip4/127.0.0.1/tcp/5001", want: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusAccepted)
+				_ = json.NewEncoder(w).Encode(KinpinSite{
+					Slug:        "puremix",
+					Status:      "syncing",
+					SwarmPeerID: tc.returned,
+					URL:         "https://puremix.pin.example/",
+				})
+			}))
+			defer server.Close()
+
+			root := t.TempDir()
+			if err := SaveConfig(root, "site-1", "kinpin", Config{
+				Name:   "puremix",
+				Token:  "example",
+				Server: server.URL,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			site, err := SyncKinpinPublished(root, "site-1", ipns, "", "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", newClient(server.Client()))
+			if err != nil || site.Status != "syncing" {
+				t.Fatalf("SyncKinpinPublished returned %+v, %v", site, err)
+			}
+			saved, err := LoadConfig(root, "site-1", "kinpin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved.KinpinSwarmPeerID != tc.want {
+				t.Errorf("saved KinpinSwarmPeerID = %q, want %q", saved.KinpinSwarmPeerID, tc.want)
+			}
+		})
 	}
 }
 
