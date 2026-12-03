@@ -6,170 +6,30 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"windows/internal/publicgateway"
 	"windows/internal/store"
 )
 
-const (
-	GatewayEthSucks = "eth.sucks"
-	GatewayEthName  = "ethna.me"
-	GatewayAleph    = "aleph"
-	GatewayDwebLink = "dweb.link"
-	GatewayIPFSIO   = "ipfs.io"
-)
-
 type publicGatewayOption struct {
-	ID          string
-	Label       string
-	RateLimited bool
+	ID    string
+	Label string
 }
 
 var publicGatewayOptions = []publicGatewayOption{
-	{ID: GatewayEthSucks, Label: "eth.sucks"},
-	{ID: GatewayEthName, Label: "ethna.me"},
-	{ID: GatewayAleph, Label: "Aleph Cloud"},
-	{ID: GatewayDwebLink, Label: "dweb.link", RateLimited: true},
-	{ID: GatewayIPFSIO, Label: "ipfs.io", RateLimited: true},
-}
-
-// NormalizePublicGateway validates a saved gateway ID and falls back to eth.sucks.
-func NormalizePublicGateway(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case GatewayEthSucks:
-		return GatewayEthSucks
-	case GatewayEthName:
-		return GatewayEthName
-	case GatewayAleph:
-		return GatewayAleph
-	case GatewayDwebLink:
-		return GatewayDwebLink
-	case GatewayIPFSIO:
-		return GatewayIPFSIO
-	default:
-		return GatewayEthSucks
-	}
-}
-
-func isRateLimitedPublicGateway(gw string) bool {
-	g := NormalizePublicGateway(gw)
-	return g == GatewayIPFSIO || g == GatewayDwebLink
+	{ID: publicgateway.Ethna, Label: publicgateway.Ethna},
+	{ID: publicgateway.EthLimo, Label: publicgateway.EthLimo},
+	{ID: publicgateway.EthSucks, Label: publicgateway.EthSucks},
+	{ID: publicgateway.Aleph, Label: "Aleph Cloud"},
 }
 
 func publicGatewayLabel(gw string) string {
-	g := NormalizePublicGateway(gw)
+	g := publicgateway.Normalize(gw)
 	for _, opt := range publicGatewayOptions {
 		if opt.ID == g {
 			return opt.Label
 		}
 	}
-	return "eth.sucks"
-}
-
-func publicGatewayHost(gw string) string {
-	switch NormalizePublicGateway(gw) {
-	case GatewayEthName:
-		return "ethna.me"
-	case GatewayAleph:
-		return "ipfs.aleph.cloud"
-	case GatewayDwebLink:
-		return "dweb.link"
-	case GatewayIPFSIO:
-		return "ipfs.io"
-	default:
-		return "eth.sucks"
-	}
-}
-
-func isSubdomainIPNS(name string) bool {
-	if len(name) == 0 || len(name) > 63 {
-		return false
-	}
-	lower := strings.ToLower(name)
-	if !strings.HasPrefix(lower, "k51") && !strings.HasPrefix(lower, "bafz") {
-		return false
-	}
-	for i := 0; i < len(lower); i++ {
-		ch := lower[i]
-		if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
-			return false
-		}
-	}
-	return true
-}
-
-func publicGatewayIPNSURL(gw, ipns string) string {
-	name := strings.TrimSpace(ipns)
-	if name == "" || strings.ContainsAny(name, "\\/\t\r\n ?#@") {
-		return ""
-	}
-	g := NormalizePublicGateway(gw)
-	if g == GatewayEthSucks {
-		if isSubdomainIPNS(name) {
-			return "https://" + strings.ToLower(name) + ".eth.sucks/"
-		}
-		if strings.HasSuffix(strings.ToLower(name), ".eth") {
-			return "https://" + strings.ToLower(name) + ".sucks/"
-		}
-		// Fallback for non-subdomain IPNS names (e.g. Qm... / 12D3...).
-		return "https://ipfs.aleph.cloud/ipns/" + url.PathEscape(name) + "/"
-	}
-	if g == GatewayEthName {
-		lower := strings.ToLower(name)
-		if strings.HasSuffix(lower, ".eth") {
-			label := strings.TrimSuffix(lower, ".eth")
-			if label != "" && !strings.Contains(label, ".") {
-				return "https://" + label + ".ethna.me/"
-			}
-		}
-		return "https://ethna.me/ipns/" + url.PathEscape(name) + "/"
-	}
-	return "https://" + publicGatewayHost(g) + "/ipns/" + url.PathEscape(name) + "/"
-}
-
-func publicGatewayCIDURL(gw, cid string) string {
-	c := strings.TrimSpace(cid)
-	if c == "" || strings.ContainsAny(c, "\\/\t\r\n ?#@") {
-		return ""
-	}
-	g := NormalizePublicGateway(gw)
-	if g == GatewayEthSucks && len(c) <= 63 {
-		return "https://" + strings.ToLower(c) + ".eth.sucks/"
-	}
-	return "https://" + publicGatewayHost(g) + "/ipfs/" + url.PathEscape(c) + "/"
-}
-
-func siteDomainURL(gw, domain string) string {
-	d := strings.ToLower(strings.TrimSpace(domain))
-	d = strings.TrimPrefix(d, "https://")
-	d = strings.TrimPrefix(d, "http://")
-	d = strings.TrimRight(d, "/")
-	if d == "" || len(d) > 253 || strings.ContainsAny(d, "/\\ \t\r\n?#@") || !strings.Contains(d, ".") {
-		return ""
-	}
-	switch {
-	case strings.HasSuffix(d, ".eth"):
-		return publicGatewayIPNSURL(gw, d)
-	case strings.HasSuffix(d, ".sol"):
-		return "https://" + d + ".build/"
-	case strings.HasSuffix(d, ".bit"):
-		return "https://" + d + ".site/"
-	default:
-		return "https://" + d + "/"
-	}
-}
-
-// sitePublicURL computes the best public HTTP(S) URL for a site based on its
-// custom domain, IPNS key, or last published CID and the chosen public gateway.
-func sitePublicURL(gw string, site store.Site) string {
-	if u := siteDomainURL(gw, site.Domain); u != "" {
-		return u
-	}
-	if u := publicGatewayIPNSURL(gw, site.IPNS); u != "" {
-		return u
-	}
-	if u := publicGatewayCIDURL(gw, site.LastPublishedCID); u != "" {
-		return u
-	}
-	return ""
+	return publicgateway.Default
 }
 
 func siteLocalGatewayURL(localGateway string, site store.Site) string {
@@ -186,39 +46,8 @@ func siteLocalGatewayURL(localGateway string, site store.Site) string {
 	return ""
 }
 
-func articlePathSegment(art store.Article) string {
-	if slug := strings.Trim(strings.TrimSpace(art.Slug), "/"); slug != "" {
-		return url.PathEscape(slug)
-	}
-	if id := strings.Trim(strings.TrimSpace(art.ID), "/"); id != "" {
-		return url.PathEscape(id)
-	}
-	return ""
-}
-
-// articlePublicURL returns the full public HTTP(S) URL for a published article
-// using the selected public gateway (or custom domain).
-func articlePublicURL(gw string, site store.Site, art store.Article) string {
-	base := sitePublicURL(gw, site)
-	if base == "" {
-		return ""
-	}
-	if seg := articlePathSegment(art); seg != "" {
-		return base + seg + "/"
-	}
-	return base
-}
-
-// articleLocalGatewayURL returns the local Kubo gateway URL for a published article.
 func articleLocalGatewayURL(localGateway string, site store.Site, art store.Article) string {
-	base := siteLocalGatewayURL(localGateway, site)
-	if base == "" {
-		return ""
-	}
-	if seg := articlePathSegment(art); seg != "" {
-		return base + seg + "/"
-	}
-	return base
+	return publicgateway.ArticleURL(siteLocalGatewayURL(localGateway, site), art)
 }
 
 func (a *App) resolvedLocalGateway() string {
@@ -234,17 +63,19 @@ func (a *App) resolvedLocalGateway() string {
 	return ""
 }
 
+// PublicGateway returns the current selection and can be called from background jobs.
 func (a *App) PublicGateway() string {
-	return NormalizePublicGateway(a.publicGateway)
+	id, _ := a.publicGateway.Load().(string)
+	return publicgateway.Normalize(id)
 }
 
 func (a *App) SetPublicGateway(gw string) {
-	a.publicGateway = NormalizePublicGateway(gw)
+	a.publicGateway.Store(publicgateway.Normalize(gw))
 	_ = a.maybeSaveLayoutPrefs()
 }
 
 func (a *App) publicGatewayBaseURL() string {
-	return "https://" + publicGatewayHost(a.PublicGateway())
+	return publicgateway.BaseURL(a.PublicGateway())
 }
 
 func (a *App) copyToClipboard(c *ui.Context, text, statusMsg string) {

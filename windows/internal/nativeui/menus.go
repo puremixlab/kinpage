@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"windows/internal/publicgateway"
 	"windows/internal/store"
 )
 
@@ -36,7 +37,7 @@ func (a *App) sidebarSiteContextMenu(c *ui.Context, site store.Site) func(m *ui.
 			outcome.open = true
 			a.publishModal = outcome
 		}
-		if pubURL := sitePublicURL(a.PublicGateway(), site); pubURL != "" {
+		if pubURL := publicgateway.SiteURL(a.PublicGateway(), site); pubURL != "" {
 			if m.Item(a.t("menu.siteCopyURL")).Chosen() {
 				a.copyToClipboard(c, pubURL, a.tf("status.copiedValue", a.t("siteSettings.publicAddress")))
 			}

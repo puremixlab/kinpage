@@ -1,30 +1,29 @@
 package nativeui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"windows/internal/publicgateway"
 	"windows/internal/publisher"
 	"windows/internal/store"
 )
 
 func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
-	if got := NormalizePublicGateway(""); got != GatewayEthSucks {
-		t.Fatalf("empty gateway = %q, want %q", got, GatewayEthSucks)
+	if got := publicgateway.Normalize(""); got != publicgateway.Ethna {
+		t.Fatalf("empty gateway = %q, want %q", got, publicgateway.Ethna)
 	}
-	if got := NormalizePublicGateway("aleph"); got != GatewayAleph {
-		t.Fatalf("aleph gateway = %q, want %q", got, GatewayAleph)
+	if got := publicgateway.Normalize("unknown"); got != publicgateway.Ethna {
+		t.Fatalf("unknown gateway = %q, want %q", got, publicgateway.Ethna)
 	}
-	if got := NormalizePublicGateway("ethna.me"); got != GatewayEthName {
-		t.Fatalf("ethna.me gateway = %q, want %q", got, GatewayEthName)
+	if got := publicgateway.Normalize(" Aleph \t"); got != publicgateway.Aleph {
+		t.Fatalf("aleph gateway = %q, want %q", got, publicgateway.Aleph)
 	}
-	if !isRateLimitedPublicGateway(GatewayDwebLink) || !isRateLimitedPublicGateway(GatewayIPFSIO) {
-		t.Fatalf("expected dweb.link and ipfs.io to be marked rate-limited")
-	}
-	if isRateLimitedPublicGateway(GatewayEthSucks) || isRateLimitedPublicGateway(GatewayEthName) || isRateLimitedPublicGateway(GatewayAleph) {
-		t.Fatalf("expected eth.sucks, ethna.me and aleph not to be marked rate-limited")
+	if got := publicgateway.Normalize("ethna.me"); got != publicgateway.Ethna {
+		t.Fatalf("ethna.me gateway = %q, want %q", got, publicgateway.Ethna)
 	}
 
 	site := store.Site{
@@ -33,41 +32,47 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 		IPNS:             "k51qzi5uqu5dg8w1234567890abcdef",
 		LastPublishedCID: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
 	}
-	if got := sitePublicURL(GatewayEthSucks, site); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/" {
+	if got := publicgateway.SiteURL(publicgateway.EthSucks, site); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/" {
 		t.Fatalf("eth.sucks IPNS URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayEthName, site); got != "https://ethna.me/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+	if got := publicgateway.SiteURL(publicgateway.Ethna, site); got != "https://ethna.me/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
 		t.Fatalf("ethna.me IPNS URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayEthName, store.Site{LastPublishedCID: site.LastPublishedCID}); got != "https://ethna.me/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/" {
+	if got := publicgateway.SiteURL(publicgateway.Ethna, store.Site{LastPublishedCID: site.LastPublishedCID}); got != "https://ethna.me/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/" {
 		t.Fatalf("ethna.me CID URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayAleph, site); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+	if got := publicgateway.SiteURL(publicgateway.Aleph, site); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
 		t.Fatalf("aleph IPNS URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayDwebLink, site); got != "https://dweb.link/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
-		t.Fatalf("dweb.link IPNS URL = %q", got)
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, site); got != "https://ethna.me/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("eth.limo IPNS fallback URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayIPFSIO, site); got != "https://ipfs.io/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
-		t.Fatalf("ipfs.io IPNS URL = %q", got)
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, store.Site{LastPublishedCID: site.LastPublishedCID}); got != "https://ethna.me/ipfs/"+site.LastPublishedCID+"/" {
+		t.Fatalf("eth.limo CID fallback URL = %q", got)
 	}
 
 	ensSite := store.Site{Domain: "planetable.eth"}
-	if got := sitePublicURL(GatewayEthSucks, ensSite); got != "https://planetable.eth.sucks/" {
+	if got := publicgateway.SiteURL(publicgateway.EthSucks, ensSite); got != "https://planetable.eth.sucks/" {
 		t.Fatalf("eth.sucks ENS URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayEthName, ensSite); got != "https://planetable.ethna.me/" {
+	if got := publicgateway.SiteURL(publicgateway.Ethna, ensSite); got != "https://planetable.ethna.me/" {
 		t.Fatalf("ethna.me ENS URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayEthName, store.Site{Domain: "sub.planetable.eth"}); got != "https://ethna.me/ipns/sub.planetable.eth/" {
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, ensSite); got != "https://planetable.eth.limo/" {
+		t.Fatalf("eth.limo ENS URL = %q", got)
+	}
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, store.Site{Domain: "docs.ens.eth"}); got != "https://docs.ens.eth.limo/" {
+		t.Fatalf("eth.limo multi-label ENS URL = %q", got)
+	}
+	if got := publicgateway.SiteURL(publicgateway.Ethna, store.Site{Domain: "sub.planetable.eth"}); got != "https://ethna.me/ipns/sub.planetable.eth/" {
 		t.Fatalf("ethna.me multi-label ENS URL = %q", got)
 	}
-	if got := sitePublicURL(GatewayAleph, ensSite); got != "https://ipfs.aleph.cloud/ipns/planetable.eth/" {
+	if got := publicgateway.SiteURL(publicgateway.Aleph, ensSite); got != "https://ipfs.aleph.cloud/ipns/planetable.eth/" {
 		t.Fatalf("aleph ENS URL = %q", got)
 	}
 
 	customSite := store.Site{Domain: "blog.example.com", IPNS: site.IPNS}
-	if got := sitePublicURL(GatewayEthSucks, customSite); got != "https://blog.example.com/" {
+	if got := publicgateway.SiteURL(publicgateway.EthSucks, customSite); got != "https://blog.example.com/" {
 		t.Fatalf("custom domain URL = %q", got)
 	}
 
@@ -76,11 +81,28 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	}
 }
 
+func TestPublicGatewayRestoresRemovedSelectionsAsDefault(t *testing.T) {
+	for _, gateway := range []string{"dweb.link", "ipfs.io"} {
+		t.Run(gateway, func(t *testing.T) {
+			prefsFile := filepath.Join(t.TempDir(), "nativeui-layout.json")
+			if err := os.WriteFile(prefsFile, []byte(`{"publicGateway":"`+gateway+`"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			app := New(&fakeBackend{})
+			app.EnablePrefsPersistence(prefsFile)
+			if got := app.PublicGateway(); got != publicgateway.Ethna {
+				t.Fatalf("restored gateway = %q, want %q", got, publicgateway.Ethna)
+			}
+		})
+	}
+}
+
 func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) {
 	prefsFile := filepath.Join(t.TempDir(), "nativeui-layout.json")
 	site := store.Site{
 		ID:               "s1",
 		Name:             "山野通信",
+		Domain:           "planetable.eth",
 		IPNS:             "k51qzi5uqu5dg8w1234567890abcdef",
 		LastPublishedCID: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
 	}
@@ -88,13 +110,13 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 
 	app := New(backend)
 	app.EnablePrefsPersistence(prefsFile)
-	app.SetPublicGateway(GatewayAleph)
+	app.SetPublicGateway(publicgateway.EthLimo)
 
 	// Reload in a fresh App instance to verify persistence.
 	reloaded := New(backend)
 	reloaded.EnablePrefsPersistence(prefsFile)
-	if got := reloaded.PublicGateway(); got != GatewayAleph {
-		t.Fatalf("persisted PublicGateway = %q, want %q", got, GatewayAleph)
+	if got := reloaded.PublicGateway(); got != publicgateway.EthLimo {
+		t.Fatalf("persisted PublicGateway = %q, want %q", got, publicgateway.EthLimo)
 	}
 
 	var copied, opened string
@@ -107,8 +129,15 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	// 1. Verify Global Settings -> General displays the Public Gateway selector.
 	reloaded.openToolsModal(toolsTabGeneral)
 	tt.Frame()
-	if _, ok := tt.Find("Aleph Cloud"); !ok {
-		t.Fatalf("expected Public IPFS Gateway selector in Global Settings -> General")
+	for _, label := range []string{"ethna.me", "eth.limo", "eth.sucks", "Aleph Cloud"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("missing gateway option %q in Global Settings -> General", label)
+		}
+	}
+	for _, label := range []string{"dweb.link", "ipfs.io"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("removed gateway %q still shown in Global Settings -> General", label)
+		}
 	}
 	reloaded.toolsModal.open = false
 
@@ -116,9 +145,9 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	reloaded.openSiteSettings(site)
 	reloaded.siteSettings.tab = siteSettingsTabPublish
 	tt.Frame()
-	wantAlephURL := "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/"
-	if _, ok := tt.Find(wantAlephURL); !ok {
-		t.Fatalf("expected site public URL %q in Site Settings -> Publish Behavior", wantAlephURL)
+	wantLimoURL := "https://planetable.eth.limo/"
+	if _, ok := tt.Find(wantLimoURL); !ok {
+		t.Fatalf("expected site public URL %q in Site Settings -> Publish Behavior", wantLimoURL)
 	}
 	reloaded.siteSettings.open = false
 
@@ -129,14 +158,14 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 		result:   publisher.Result{CID: site.LastPublishedCID, IPNS: site.IPNS, Revision: 3},
 	}
 	tt.Frame()
-	if _, ok := tt.Find(wantAlephURL); !ok {
-		t.Fatalf("expected publish modal to show public URL %q", wantAlephURL)
+	if _, ok := tt.Find(wantLimoURL); !ok {
+		t.Fatalf("expected publish modal to show public URL %q", wantLimoURL)
 	}
 
 	// Exercise copy & open helpers directly.
-	reloaded.copyToClipboard(nil, wantAlephURL, "copied")
-	reloaded.openSiteURL(nil, wantAlephURL)
-	if copied != wantAlephURL || opened != wantAlephURL {
+	reloaded.copyToClipboard(nil, wantLimoURL, "copied")
+	reloaded.openSiteURL(nil, wantLimoURL)
+	if copied != wantLimoURL || opened != wantLimoURL {
 		t.Fatalf("copy/open hooks mismatch: copied=%q opened=%q", copied, opened)
 	}
 
@@ -159,10 +188,12 @@ func TestArticleToolbarOpenRemoteAndLocal(t *testing.T) {
 	artWithSlug := store.Article{ID: "art-1", SiteID: "s1", Title: "秋日笔记", Slug: "autumn-note", Content: "正文"}
 	artNoSlug := store.Article{ID: "art-2", SiteID: "s1", Title: "无别名文章", Content: "正文"}
 
-	if got := articlePublicURL(GatewayEthSucks, site, artWithSlug); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/autumn-note/" {
+	ethSucksBase := publicgateway.SiteURL(publicgateway.EthSucks, site)
+	if got := publicgateway.ArticleURL(ethSucksBase, artWithSlug); got != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/autumn-note/" {
 		t.Fatalf("articlePublicURL(slug) = %q", got)
 	}
-	if got := articlePublicURL(GatewayAleph, site, artNoSlug); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/art-2/" {
+	alephBase := publicgateway.SiteURL(publicgateway.Aleph, site)
+	if got := publicgateway.ArticleURL(alephBase, artNoSlug); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/art-2/" {
 		t.Fatalf("articlePublicURL(id) = %q", got)
 	}
 	if got := articleLocalGatewayURL("http://127.0.0.1:8080", site, artWithSlug); got != "http://127.0.0.1:8080/ipns/k51qzi5uqu5dg8w1234567890abcdef/autumn-note/" {
@@ -199,7 +230,7 @@ func TestArticleToolbarOpenRemoteAndLocal(t *testing.T) {
 	if len(opened) != 2 {
 		t.Fatalf("expected 2 opened URLs (remote + local), got %v", opened)
 	}
-	if opened[0] != "https://k51qzi5uqu5dg8w1234567890abcdef.eth.sucks/autumn-note/" {
+	if opened[0] != "https://ethna.me/ipns/k51qzi5uqu5dg8w1234567890abcdef/autumn-note/" {
 		t.Fatalf("remote opened = %q", opened[0])
 	}
 	if opened[1] != "http://127.0.0.1:8080/ipns/k51qzi5uqu5dg8w1234567890abcdef/autumn-note/" {

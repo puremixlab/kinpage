@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"windows/internal/publicgateway"
 )
 
 const macTopBarHeight float32 = 44
@@ -476,7 +477,8 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 				ui.Box(c).Width(0.5).Height(12).Background(pal.prefsCardBorder)
 				if pairBtn("reader-open-remote", lucide.Globe(), a.t("toolbar.openRemote")).Clicked() {
 					if site := a.currentSite(); site != nil {
-						if u := articlePublicURL(a.PublicGateway(), *site, *art); u != "" {
+						base := publicgateway.SiteURL(a.PublicGateway(), *site)
+						if u := publicgateway.ArticleURL(base, *art); u != "" {
 							a.openSiteURL(c, u)
 						} else {
 							a.setError(a.t("status.articleRemoteUnavailable"))

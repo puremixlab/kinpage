@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"windows/internal/publicgateway"
 	"windows/internal/store"
 	"windows/resources"
 )
@@ -83,7 +84,7 @@ func (a *App) EnablePrefsPersistence(path string) {
 		a.locale = NormalizeLocale(p.Locale)
 		a.syncEditorLocale()
 	}
-	a.publicGateway = NormalizePublicGateway(p.PublicGateway)
+	a.publicGateway.Store(publicgateway.Normalize(p.PublicGateway))
 	a.appIcon = resources.NormalizeAppIcon(p.AppIcon)
 	if p.SidebarWidth >= 220 && p.SidebarWidth <= 420 {
 		a.sidebarWidth = p.SidebarWidth

@@ -20,10 +20,10 @@ flowchart LR
 ### 用已有 IPNS 分享站点
 
 1. 在 Planet 保存并发布站点，取得 `k51…` 开头的 IPNS 名称。
-2. 在 Windows 版侧栏的「公共网关」中选择 `eth.sucks`，站点的「复制地址」会生成 `https://<IPNS>.eth.sucks/`。Planet 订阅文章的复制链接也使用所选网关，保留文章路径；普通网页订阅链接保持原样。选择只保存在本机，不会更改 IPNS 发布或同步到其他设备。
+2. 在 Windows 版「全局设置 → 通用」的「公共网关」中选择 `eth.sucks`，站点的「复制地址」会生成 `https://<IPNS>.eth.sucks/`。复制 Planet 订阅文章的链接时，地址也会使用所选网关并保留文章路径。普通网页订阅使用原始链接。网关选择保存在本机。
 3. 在 macOS 原版 Planet 的「设置 → 通用 → IPFS Public Gateway」中选择 `eth.sucks`，再用站点或文章菜单中的 `Open in Public Gateway` 打开。[Planet 的网关说明](https://planetable.sol.build/feature-update-12/)
 
-Windows 版默认使用 `eth.sucks`，还提供 Aleph Cloud，以及可能限流或退场的 `ipfs.io` 与 `dweb.link`。`eth.sucks` 选项支持 `k51…`、`bafz…` IPNS 名称及 `.eth` ENS 名称；遇到其他格式时请选择路径式网关。网关是否可取回内容仍取决于当时的节点、网络和网关状态。
+Windows 版默认使用 `ethna.me`，也可选择 `eth.limo`、`eth.sucks` 或 Aleph Cloud。`eth.sucks` 选项支持 `k51…`、`bafz…` IPNS 名称及 `.eth` ENS 名称。遇到其他格式时请选择路径式网关。网关是否可取回内容仍取决于当时的节点、网络和网关状态。
 
 ### 用固定版本或易读名称访问
 
@@ -43,5 +43,3 @@ Windows 版默认使用 `eth.sucks`，还提供 Aleph Cloud，以及可能限流
 项目提供可选的端到端测试：设置 `PLANET_TEST_KUBO` 为 Kubo 可执行文件路径、`PLANET_TEST_ETH_GATEWAY=1`，运行 `go test ./internal/ipfs -run '^TestEthSucksPublicGateway$' -v -count=1 -timeout=6m`。测试使用临时仓库、临时密钥和每次不同的合成内容，发布到公网，并在节点在线时请求 `eth.sucks`。失败可能发生在发布、DNS、TLS、网关解析或内容取回的不同阶段，应结合错误和独立网络检查，不能把它直接归因于某一环节。
 
 使用 Clash Verge TUN 时，浏览器访问网关和 Kubo 连接 IPFS 节点是两条不同的网络路径。可以按需让 `eth.sucks` 域名及其子域名直连，并为实际运行的 `ipfs.exe` 完整路径单独设置直连；规则变更后重新启动应用，再确认新连接确实命中规则。最新构建也同步到固定路径 `build/windows-amd64/ipfs.exe`；如果运行 `.mygo/releases` 下的独立构建，其路径含构建 ID，规则需要分别匹配。直连仍受网络、NAT 和网关缓存等条件影响，不保证所有网关立即可用。
-
-如果 `ipfs.io` 跳转到 `inbrowser.link` 并显示下载提示，该页面可能正在等待浏览器获取 IPFS 内容。[IPFS 网关调整公告](https://blog.ipfs.tech/2026-10-new-stewards-public-network-services/)

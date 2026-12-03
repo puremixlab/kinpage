@@ -174,7 +174,11 @@ RSS/Atom/JSON Feed 可手动固定图片及音视频；固定后的刷新先准�
 
 ENS 使用 Ethereum Universal Resolver 查询 IPFS/IPNS contenthash（默认 `https://ethereum-rpc.publicnode.com`，可用 `PLANET_ENS_RPC_URL` 指定 RPC），IPNS 解析支持指向子目录。
 
-侧栏可选择 `ethna.me`、`eth.sucks`（默认）、Aleph Cloud、`ipfs.io` 或 `dweb.link` 作为公共网关；站点复制地址和 Planet 订阅文章的分享链接使用所选网关，普通订阅网页链接保持原样。选择保存在本机，公网可达性取决于节点和网关。
+在「全局设置 → 通用」可选择 `ethna.me`（默认）、`eth.limo`、`eth.sucks` 或 Aleph Cloud 作为公共网关。此前选用 `dweb.link` 或 `ipfs.io` 的配置会自动使用 `ethna.me`。站点分享地址、X 和 Telegram 同步的文章链接，以及 Planet 订阅文章的分享链接都使用所选网关，普通订阅网页链接保持原样。选择保存在本机，公网可达性取决于节点和网关。
+
+绑定 ENS 后，文章链接按所选网关的格式使用 `.eth` 名称。例如，`puremix.eth` 使用默认网关时，文章链接以 `https://puremix.ethna.me/` 开头。使用默认网关且未设置站点域名的站点通过 `https://ethna.me/ipns/<IPNS>/` 访问。已配置的普通自定义域名直接用作站点地址。
+
+选择 `eth.limo` 时，`puremix.eth` 的文章链接以 `https://puremix.eth.limo/` 开头。原生 IPNS 或 CID 链接使用 `ethna.me`。
 
 在「站点设置 → 发布偏好」中可直接绑定 `.eth` ENS 域名并一键复制 `ipns://` Content Hash；当配套使用 [`ethna.me`](https://ethna.me/) 公共网关、[`dns.ethna.me`](https://dns.ethna.me/dns-query?name=_dnslink.puremix.eth&type=TXT) 自建 DNSLink 解析与 [`pin.ethna.me`](https://pin.ethna.me/activate)（Kinpin）在线固定托管时，发布核验完成后即使关闭电脑，读者仍可通过子域名（如 [`puremix.ethna.me`](https://puremix.ethna.me/)）或 `/ipns/` 路径入口持续浏览整站图文内容。
 
@@ -273,7 +277,7 @@ Plausible 可使用官方或 HTTPS 自建服务器；切换服务器时需要重
 
 1. 在 [BotFather](https://t.me/BotFather) 创建机器人并取得 Bot Token。将机器人加入目标群组，允许它发送消息；用于频道时将它设为管理员并授予发布消息权限。
 2. 选择站点，打开“更多操作 → Telegram 同步”，填写 Bot Token 和群组/频道的负数 Chat ID（如 `-1001234567890`），也可填写公开频道或超级群组的 `@username`。保存会读取目标信息并固定其数字 ID，不会发送消息。
-3. 成功发布站点后，文章以“标题＋摘要＋文章链接”同步。首次启用会同步站点现有文章；相同内容不会重复发送，修改标题、摘要或链接后更新原消息。草稿和独立页面不参与同步。摘要最多 600 个字符，链接优先使用站点域名，否则使用 IPNS 公共网关。
+3. 成功发布站点后，文章以“标题＋摘要＋文章链接”同步。首次启用会同步站点现有文章。相同内容不会重复发送，修改标题、摘要或链接后更新原消息。草稿和独立页面不参与同步。摘要最多 600 个字符。
 
 每个站点只配置一个目标，多个站点的配置彼此独立。Bot Token 与同步历史使用 Windows 当前用户的 DPAPI 加密，保存在本机 `integrations/telegram`，不会加入公开网站或 `.planet` 导出备份。站点资料中的 Telegram 社交链接与此配置互不关联。
 
@@ -297,7 +301,7 @@ Plausible 可使用官方或 HTTPS 自建服务器；切换服务器时需要重
 
 #### 自动与手动同步
 
-勾选自动同步后，之后新建的文章会在 IPNS 发布成功后发送为一条“标题 + 原文链接”帖子。链接使用站点域名（ENS 等按站点规则解析）或公共 IPNS 网关，使用文章自定义路径；长标题会按 X 字符权重保守截短以保留完整链接。同步不包含正文全文、图片、附件或长线程。
+勾选自动同步后，之后新建的文章会在 IPNS 发布成功后发送为一条“标题 + 原文链接”帖子。链接使用已设置的文章自定义路径。长标题会按 X 字符权重保守截短以保留完整链接。同步不包含正文全文、图片、附件或长线程。
 
 首次启用、重新启用自动同步及更换配置不会批量发送历史文章；历史文章在当前保存版本发布后可在列表中手动同步。草稿、独立页面及导入站点不参与同步。域名需自行正确解析。
 

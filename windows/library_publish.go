@@ -17,6 +17,7 @@ import (
 	"windows/internal/ipfs"
 	"windows/internal/migration"
 	"windows/internal/pinnable"
+	"windows/internal/publicgateway"
 	"windows/internal/publisher"
 	"windows/internal/services"
 	"windows/internal/store"
@@ -204,7 +205,7 @@ func prewarmURLsForSite(site store.Site, cid string) []string {
 	}
 	if cid != "" {
 		if strings.HasPrefix(cid, "Qm") {
-			urls = append(urls, "https://dweb.link/ipfs/"+cid+"/")
+			urls = append(urls, publicgateway.BaseURL(publicgateway.Default)+"/ipfs/"+cid+"/")
 		} else {
 			urls = append(urls, "https://"+cid+".eth.sucks/")
 		}

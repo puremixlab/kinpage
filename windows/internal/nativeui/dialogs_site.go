@@ -10,6 +10,7 @@ import (
 	"github.com/lobehub/lobe-mygo/pkg/field"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
+	"windows/internal/publicgateway"
 	"windows/internal/publisher"
 	"windows/internal/store"
 )
@@ -469,7 +470,7 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 										ui.Text(c, a.t("siteSettings.addressTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.prefsInk)
 										ui.Text(c, a.tf("siteSettings.addressGatewayNote", publicGatewayLabel(a.PublicGateway()))).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted)
 									})
-									pubURL := sitePublicURL(a.PublicGateway(), curSite)
+									pubURL := publicgateway.SiteURL(a.PublicGateway(), curSite)
 									localURL := siteLocalGatewayURL(a.ipfsModal.status.Gateway, curSite)
 									cfURL := ""
 									if outcome, ok := a.publicationResults[st.siteID]; ok {
@@ -790,7 +791,7 @@ func (a *App) viewPublishModal(c *ui.Context) {
 					break
 				}
 			}
-			pubURL := sitePublicURL(a.PublicGateway(), siteForURL)
+			pubURL := publicgateway.SiteURL(a.PublicGateway(), siteForURL)
 			localURL := siteLocalGatewayURL(a.ipfsModal.status.Gateway, siteForURL)
 
 			ui.Column(c).Padding(12).Gap(8).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
@@ -830,9 +831,6 @@ func (a *App) viewPublishModal(c *ui.Context) {
 					} else {
 						ui.Text(c, a.tf("publishModal.targetDone", target.Target)).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
 					}
-				}
-				if isRateLimitedPublicGateway(a.PublicGateway()) {
-					ui.Text(c, a.t("settings.gatewayRateLimitHint")).Font(macPlanetFont).FontSize(11.5).TextColor(pal.amber)
 				}
 				if pm.result.Pending {
 					ui.Text(c, a.t("publishModal.ipnsPending")).Font(macPlanetFont).FontSize(12).TextColor(pal.amber)

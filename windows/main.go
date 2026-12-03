@@ -92,7 +92,10 @@ func main() {
 		}
 	}()
 	mygo.App.WhenReady(func() {
+		nativeApp := nativeui.New(library)
+		library.publicGateway = nativeApp.PublicGateway
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
+			nativeApp.EnablePrefsPersistence(filepath.Join(root, "nativeui-layout.json"))
 			_ = library.ensureAPIServer().Sync(root)
 		}
 		if library.PreventSleep() {
@@ -100,16 +103,12 @@ func main() {
 		}
 		maintenance.Add(1)
 		go func() { defer maintenance.Done(); library.maintainPublished(maintenanceCtx) }()
-		nativeApp := nativeui.New(library)
 		if s, err := library.open(); err == nil {
 			maintenance.Add(1)
 			go func() {
 				defer maintenance.Done()
 				s.WatchExternalChanges(maintenanceCtx, 2*time.Second, nativeApp.MarkDirtyExternal)
 			}()
-		}
-		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
-			nativeApp.EnablePrefsPersistence(filepath.Join(root, "nativeui-layout.json"))
 		}
 		opts := mygo.WindowOptions{
 			Title: "邻页 · Kinpage", Width: 1280, Height: 820, MinWidth: 860, MinHeight: 600,
