@@ -417,9 +417,6 @@ func (a *App) viewToolsGeneral(c *ui.Context) {
 				a.SetPublicGateway(chosen.ID)
 				a.setStatus(a.tf("status.gatewaySwitched", chosen.Label))
 			}
-			if isRateLimitedPublicGateway(a.PublicGateway()) {
-				ui.Text(c, a.t("settings.gatewayRateLimitHint")).Font(macPlanetFont).FontSize(11.5).TextColor(pal.amber)
-			}
 		})
 	})
 

@@ -12,8 +12,6 @@ const (
 	Ethna    = "ethna.me"
 	EthSucks = "eth.sucks"
 	Aleph    = "aleph"
-	DwebLink = "dweb.link"
-	IPFSIO   = "ipfs.io"
 	Default  = Ethna
 )
 
@@ -21,7 +19,7 @@ const (
 func Normalize(raw string) string {
 	id := strings.ToLower(strings.TrimSpace(raw))
 	switch id {
-	case Ethna, EthSucks, Aleph, DwebLink, IPFSIO:
+	case Ethna, EthSucks, Aleph:
 		return id
 	default:
 		return Default

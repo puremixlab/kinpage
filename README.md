@@ -60,7 +60,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Built-In IPFS, IPNS, ENS &amp; Local API</strong><br />
-      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), site-level ENS (<code>.eth</code>) binding with one-click <code>ipns://</code> Content Hash copy, live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable Public IPFS Gateways (<code>ethna.me</code>, <code>eth.sucks</code>, <code>Aleph Cloud</code>, <code>dweb.link</code>, <code>ipfs.io</code>) with copyable published addresses and one-click local/remote browser preview, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
+      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), site-level ENS (<code>.eth</code>) binding with one-click <code>ipns://</code> Content Hash copy, live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable Public IPFS Gateways (<code>ethna.me</code>, <code>eth.sucks</code>, <code>Aleph Cloud</code>) with copyable published addresses and one-click local/remote browser preview, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
     </td>
   </tr>
   <tr>

@@ -601,7 +601,6 @@ var i18nZhCN = map[string]string{
 	"menu.siteOpenURL":                "在浏览器中打开站点",
 	"settings.gatewayTitle":           "公共 IPFS 网关",
 	"settings.gatewayDesc":            "用于站点公开链接、同步到 X 和 Telegram 的文章链接，以及 IPFS 订阅资源。",
-	"settings.gatewayRateLimitHint":   "ipfs.io 和 dweb.link 可能限流或超时。如无法打开，可切换至 ethna.me 或 Aleph Cloud。",
 	"siteSettings.addressTitle":       "站点访问地址",
 	"siteSettings.addressDesc":        "查看、复制或在浏览器中打开当前站点的公开网关、本地网关、IPNS 与 CID 地址。",
 	"siteSettings.addressGatewayNote": "当前公共网关：%s（可在全局设置 → 通用中切换）",

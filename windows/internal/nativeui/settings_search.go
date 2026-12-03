@@ -36,7 +36,7 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			tab: toolsTabGeneral, targetID: "global-gateway",
 			groupKey: "settings.groupGeneral", tabKey: "settings.tabGeneral",
 			titleKey: "settings.gatewayTitle", summaryKey: "settings.gatewayDesc",
-			keywords: []string{"gateway", "ipfs", "ipns", "eth.sucks", "ethna.me", "dweb.link", "aleph", "ipfs.io", "网关", "閘道", "公共网关", "地址"},
+			keywords: []string{"gateway", "ipfs", "ipns", "eth.sucks", "ethna.me", "aleph", "网关", "閘道", "公共网关", "地址"},
 		},
 		{
 			tab: toolsTabGeneral, targetID: "global-sleep",

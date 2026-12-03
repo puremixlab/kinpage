@@ -601,7 +601,6 @@ var i18nEn = map[string]string{
 	"menu.siteOpenURL":                "Open Site in Browser",
 	"settings.gatewayTitle":           "Public IPFS Gateway",
 	"settings.gatewayDesc":            "Used for public site links, articles synced to X and Telegram, and IPFS subscriptions.",
-	"settings.gatewayRateLimitHint":   "ipfs.io and dweb.link may rate-limit or time out. Switch to ethna.me or Aleph Cloud if links fail to load.",
 	"siteSettings.addressTitle":       "Published Site Addresses",
 	"siteSettings.addressDesc":        "View, copy, or open public gateway, local gateway, IPNS, and CID addresses for this site.",
 	"siteSettings.addressGatewayNote": "Current public gateway: %s (configurable in Global Settings → General)",

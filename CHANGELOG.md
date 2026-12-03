@@ -13,6 +13,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 - X and Telegram article links now use the selected public gateway with the site's bound ENS name or IPNS address. Sites with a regular custom domain link directly to it.
 
+### Removed
+
+- Removed `dweb.link` and `ipfs.io` from public gateway settings. Saved selections for either gateway fall back to `ethna.me`.
+
 ## [0.1.8] - 2026-12-02
 
 ### Added

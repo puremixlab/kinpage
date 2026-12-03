@@ -832,9 +832,6 @@ func (a *App) viewPublishModal(c *ui.Context) {
 						ui.Text(c, a.tf("publishModal.targetDone", target.Target)).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
 					}
 				}
-				if isRateLimitedPublicGateway(a.PublicGateway()) {
-					ui.Text(c, a.t("settings.gatewayRateLimitHint")).Font(macPlanetFont).FontSize(11.5).TextColor(pal.amber)
-				}
 				if pm.result.Pending {
 					ui.Text(c, a.t("publishModal.ipnsPending")).Font(macPlanetFont).FontSize(12).TextColor(pal.amber)
 				}

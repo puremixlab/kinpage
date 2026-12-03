@@ -174,7 +174,7 @@ RSS/Atom/JSON Feed 可手动固定图片及音视频；固定后的刷新先准�
 
 ENS 使用 Ethereum Universal Resolver 查询 IPFS/IPNS contenthash（默认 `https://ethereum-rpc.publicnode.com`，可用 `PLANET_ENS_RPC_URL` 指定 RPC），IPNS 解析支持指向子目录。
 
-在「全局设置 → 通用」可选择 `ethna.me`（默认）、`eth.sucks`、Aleph Cloud、`ipfs.io` 或 `dweb.link` 作为公共网关。站点分享地址、X 和 Telegram 同步的文章链接，以及 Planet 订阅文章的分享链接都使用所选网关，普通订阅网页链接保持原样。选择保存在本机，公网可达性取决于节点和网关。
+在「全局设置 → 通用」可选择 `ethna.me`（默认）、`eth.sucks` 或 Aleph Cloud 作为公共网关。此前选用 `dweb.link` 或 `ipfs.io` 的配置会自动使用 `ethna.me`。站点分享地址、X 和 Telegram 同步的文章链接，以及 Planet 订阅文章的分享链接都使用所选网关，普通订阅网页链接保持原样。选择保存在本机，公网可达性取决于节点和网关。
 
 绑定 ENS 后，文章链接按所选网关的格式使用 `.eth` 名称。例如，`puremix.eth` 使用默认网关时，文章链接以 `https://puremix.ethna.me/` 开头。使用默认网关且未设置站点域名的站点通过 `https://ethna.me/ipns/<IPNS>/` 访问。已配置的普通自定义域名直接用作站点地址。
 

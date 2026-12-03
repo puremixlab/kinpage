@@ -130,11 +130,11 @@ func TestTelegramRetryRequiresPublishedSnapshotAndSkipsDrafts(t *testing.T) {
 	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 0 {
 		t.Fatalf("duplicate: %d %v", n, err)
 	}
-	app.SetPublicGateway(publicgateway.DwebLink)
+	app.SetPublicGateway(publicgateway.Aleph)
 	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 1 || api.sends != 1 || api.edits != 1 {
 		t.Fatalf("gateway change: count=%d sends=%d edits=%d err=%v", n, api.sends, api.edits, err)
 	}
-	if want := "https://dweb.link/ipns/k51-test/" + post.ID + "/"; !strings.HasSuffix(api.texts[1], want) {
+	if want := "https://ipfs.aleph.cloud/ipns/k51-test/" + post.ID + "/"; !strings.HasSuffix(api.texts[1], want) {
 		t.Fatalf("edited message = %q, want link %q", api.texts[1], want)
 	}
 	if _, err = lib.SaveArticle(site.ID, post.ID, "Unpublished secret", "Private change"); err != nil {

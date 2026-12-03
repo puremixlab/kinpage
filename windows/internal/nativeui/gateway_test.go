@@ -1,6 +1,7 @@
 package nativeui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,12 +25,6 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	if got := publicgateway.Normalize("ethna.me"); got != publicgateway.Ethna {
 		t.Fatalf("ethna.me gateway = %q, want %q", got, publicgateway.Ethna)
 	}
-	if !isRateLimitedPublicGateway(publicgateway.DwebLink) || !isRateLimitedPublicGateway(publicgateway.IPFSIO) {
-		t.Fatalf("expected dweb.link and ipfs.io to be marked rate-limited")
-	}
-	if isRateLimitedPublicGateway(publicgateway.EthSucks) || isRateLimitedPublicGateway(publicgateway.Ethna) || isRateLimitedPublicGateway(publicgateway.Aleph) {
-		t.Fatalf("expected eth.sucks, ethna.me and aleph not to be marked rate-limited")
-	}
 
 	site := store.Site{
 		ID:               "s1",
@@ -48,12 +43,6 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	}
 	if got := publicgateway.SiteURL(publicgateway.Aleph, site); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
 		t.Fatalf("aleph IPNS URL = %q", got)
-	}
-	if got := publicgateway.SiteURL(publicgateway.DwebLink, site); got != "https://dweb.link/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
-		t.Fatalf("dweb.link IPNS URL = %q", got)
-	}
-	if got := publicgateway.SiteURL(publicgateway.IPFSIO, site); got != "https://ipfs.io/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
-		t.Fatalf("ipfs.io IPNS URL = %q", got)
 	}
 
 	ensSite := store.Site{Domain: "planetable.eth"}
@@ -77,6 +66,22 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 
 	if got := siteLocalGatewayURL("http://127.0.0.1:8080/", site); got != "http://127.0.0.1:8080/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
 		t.Fatalf("local gateway URL = %q", got)
+	}
+}
+
+func TestPublicGatewayRestoresRemovedSelectionsAsDefault(t *testing.T) {
+	for _, gateway := range []string{"dweb.link", "ipfs.io"} {
+		t.Run(gateway, func(t *testing.T) {
+			prefsFile := filepath.Join(t.TempDir(), "nativeui-layout.json")
+			if err := os.WriteFile(prefsFile, []byte(`{"publicGateway":"`+gateway+`"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			app := New(&fakeBackend{})
+			app.EnablePrefsPersistence(prefsFile)
+			if got := app.PublicGateway(); got != publicgateway.Ethna {
+				t.Fatalf("restored gateway = %q, want %q", got, publicgateway.Ethna)
+			}
+		})
 	}
 }
 
@@ -111,8 +116,15 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	// 1. Verify Global Settings -> General displays the Public Gateway selector.
 	reloaded.openToolsModal(toolsTabGeneral)
 	tt.Frame()
-	if _, ok := tt.Find("Aleph Cloud"); !ok {
-		t.Fatalf("expected Public IPFS Gateway selector in Global Settings -> General")
+	for _, label := range []string{"ethna.me", "eth.sucks", "Aleph Cloud"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("missing gateway option %q in Global Settings -> General", label)
+		}
+	}
+	for _, label := range []string{"dweb.link", "ipfs.io"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("removed gateway %q still shown in Global Settings -> General", label)
+		}
 	}
 	reloaded.toolsModal.open = false
 

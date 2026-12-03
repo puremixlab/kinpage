@@ -601,7 +601,6 @@ var i18nZhTW = map[string]string{
 	"menu.siteOpenURL":                "在瀏覽器中開啟站點",
 	"settings.gatewayTitle":           "公共 IPFS 閘道",
 	"settings.gatewayDesc":            "用於站點公開連結、同步至 X 和 Telegram 的文章連結，以及 IPFS 訂閱資源。",
-	"settings.gatewayRateLimitHint":   "ipfs.io 和 dweb.link 可能限流或逾時。若無法開啟，可切換至 ethna.me 或 Aleph Cloud。",
 	"siteSettings.addressTitle":       "站點存取位址",
 	"siteSettings.addressDesc":        "檢視、複製或在瀏覽器中開啟目前站點的公開閘道、本機閘道、IPNS 與 CID 位址。",
 	"siteSettings.addressGatewayNote": "目前公共閘道：%s（可在全域設定 → 一般中切換）",

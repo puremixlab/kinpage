@@ -11,22 +11,14 @@ import (
 )
 
 type publicGatewayOption struct {
-	ID          string
-	Label       string
-	RateLimited bool
+	ID    string
+	Label string
 }
 
 var publicGatewayOptions = []publicGatewayOption{
 	{ID: publicgateway.Ethna, Label: publicgateway.Ethna},
 	{ID: publicgateway.EthSucks, Label: publicgateway.EthSucks},
 	{ID: publicgateway.Aleph, Label: "Aleph Cloud"},
-	{ID: publicgateway.DwebLink, Label: publicgateway.DwebLink, RateLimited: true},
-	{ID: publicgateway.IPFSIO, Label: publicgateway.IPFSIO, RateLimited: true},
-}
-
-func isRateLimitedPublicGateway(gw string) bool {
-	g := publicgateway.Normalize(gw)
-	return g == publicgateway.IPFSIO || g == publicgateway.DwebLink
 }
 
 func publicGatewayLabel(gw string) string {
