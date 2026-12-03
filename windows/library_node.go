@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"windows/internal/applog"
 	"windows/internal/ipfs"
+	"windows/internal/services"
 )
 
 func (l *Library) getNode() *ipfs.Client {
@@ -283,6 +284,53 @@ func (l *Library) scheduleProvide(cids ...string) {
 		cancel()
 		if ready && ctx.Err() == nil {
 			provideAll()
+		}
+	}()
+}
+
+// scheduleKinpinConnect dials the Kinpin swarm peer asynchronously without
+// blocking publish or holding publicMu, deduplicating concurrent dials to the
+// same multiaddr.
+func (l *Library) scheduleKinpinConnect(node *ipfs.Client, server, peerID string) {
+	address, ok := services.KinpinSwarmAddress(server, peerID)
+	if !ok {
+		return
+	}
+	connect := l.kinpinConnect
+	if connect == nil {
+		if node == nil {
+			node = l.getNode()
+		}
+		if node == nil {
+			return
+		}
+		connect = node.ConnectContext
+	}
+	l.provideMu.Lock()
+	if l.provideCtx == nil {
+		l.provideCtx, l.provideCancel = context.WithCancel(context.Background())
+	}
+	if l.kinpinDialing == nil {
+		l.kinpinDialing = make(map[string]struct{})
+	}
+	if _, active := l.kinpinDialing[address]; active {
+		l.provideMu.Unlock()
+		return
+	}
+	l.kinpinDialing[address] = struct{}{}
+	ctx := l.provideCtx
+	l.provideWorkers.Add(1)
+	l.provideMu.Unlock()
+
+	go func() {
+		defer func() {
+			l.provideMu.Lock()
+			delete(l.kinpinDialing, address)
+			l.provideMu.Unlock()
+			l.provideWorkers.Done()
+		}()
+		if err := connect(ctx, address); err != nil && ctx.Err() == nil {
+			log.Printf("connect Kinpin swarm: %v", err)
 		}
 	}()
 }

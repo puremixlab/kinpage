@@ -19,6 +19,7 @@ import (
 const DefaultKinpinBaseURL = "http://localhost:8790"
 
 var kinpinSlugPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
+var kinpinPeerIDPattern = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{16,128}$`)
 
 // ValidKinpinSlug reports whether slug satisfies Kinpage Hosting's rules:
 // 1-40 lowercase ASCII letters, digits, or hyphens; starts and ends with a
@@ -105,6 +106,7 @@ type KinpinSite struct {
 	Slug        string           `json:"slug"`
 	Source      string           `json:"source"`
 	Status      string           `json:"status"`
+	SwarmPeerID string           `json:"swarmPeerId,omitempty"`
 	URL         string           `json:"url"`
 	LastChecked string           `json:"lastChecked,omitempty"`
 	Observed    string           `json:"observed,omitempty"`
@@ -290,6 +292,42 @@ func (c *Client) KinpinVerify(server, token string) error {
 	return err
 }
 
+// ValidKinpinPeerID reports whether peerID is a plausible base58 IPFS peer ID.
+func ValidKinpinPeerID(peerID string) bool {
+	return kinpinPeerIDPattern.MatchString(peerID)
+}
+
+// KinpinSwarmAddress builds the secure WebSocket swarm multiaddr for a
+// configured HTTPS Kinpin server and a validated peer ID.
+func KinpinSwarmAddress(server, peerID string) (string, bool) {
+	if !ValidKinpinPeerID(peerID) {
+		return "", false
+	}
+	origin, err := KinpinServerOrigin(server)
+	if err != nil {
+		return "", false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" {
+		return "", false
+	}
+	host, port := u.Hostname(), u.Port()
+	if port == "" {
+		port = "443"
+	}
+	// The Kubo RPC resolves DNS before dialing. Carry the hostname through TLS and HTTP.
+	protocol, tls := "dns", "/tls/sni/"+host
+	if ip := net.ParseIP(host); ip != nil {
+		tls = "/tls"
+		if ipv4 := ip.To4(); ipv4 != nil {
+			protocol, host = "ip4", ipv4.String()
+		} else {
+			protocol, host = "ip6", ip.String()
+		}
+	}
+	return "/" + protocol + "/" + host + "/tcp/" + port + tls + "/ws/p2p/" + peerID, true
+}
+
 func (c *Client) kinpinRegisterSite(server, token, slug, source string) (KinpinSite, int, error) {
 	origin, err := KinpinServerOrigin(server)
 	if err != nil {
@@ -416,6 +454,9 @@ func SyncKinpinPublished(root, siteID, ipns, ens, cid string, syncer KinpinSynce
 	}
 	if updated.KinpinSource == "" && site.Source != "" {
 		updated.KinpinSource = site.Source
+	}
+	if ValidKinpinPeerID(site.SwarmPeerID) {
+		updated.KinpinSwarmPeerID = site.SwarmPeerID
 	}
 	if updated != cfg {
 		_ = SaveConfig(root, siteID, "kinpin", updated)

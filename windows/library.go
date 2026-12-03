@@ -33,6 +33,8 @@ type Library struct {
 	provideWorkers      sync.WaitGroup
 	providePollInterval time.Duration
 	provideWaitLimit    time.Duration
+	kinpinDialing       map[string]struct{}
+	kinpinConnect       func(context.Context, string) error
 	audioMu             sync.Mutex
 	audio               *audiostream.Server
 	audioTemp           string

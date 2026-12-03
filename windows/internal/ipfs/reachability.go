@@ -115,6 +115,17 @@ func (c *Client) ProvideContext(ctx context.Context, cid string) error {
 	if !safeName.MatchString(cid) {
 		return errors.New("CID 无效")
 	}
+	return c.swarmRPC(ctx, "routing/provide", url.Values{"arg": {cid}, "recursive": {"true"}})
+}
+
+// ConnectContext connects the running publishing node to a hosting peer.
+func (c *Client) ConnectContext(ctx context.Context, address string) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	return c.swarmRPC(ctx, "swarm/connect", url.Values{"arg": {address}})
+}
+
+func (c *Client) swarmRPC(ctx context.Context, command string, args url.Values) error {
 	snap := c.snapshot()
 	if !snap.running || !snap.online {
 		return errors.New("Kubo 在线节点未运行")
@@ -123,10 +134,8 @@ func (c *Client) ProvideContext(ctx context.Context, cid string) error {
 		return errors.New("Kubo API 地址无效")
 	}
 	port := strings.TrimPrefix(snap.api, "/ip4/127.0.0.1/tcp/")
-	endpoint := "http://127.0.0.1:" + port + "/api/v0/routing/provide?" + url.Values{
-		"arg":       []string{cid},
-		"recursive": []string{"true"},
-	}.Encode()
+	path := "/api/v0/" + command
+	endpoint := "http://127.0.0.1:" + port + path + "?" + args.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
 		return err
@@ -143,7 +152,7 @@ func (c *Client) ProvideContext(ctx context.Context, cid string) error {
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Kubo RPC /api/v0/routing/provide 失败: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("Kubo RPC %s 失败: HTTP %d", path, resp.StatusCode)
 	}
 	return nil
 }
