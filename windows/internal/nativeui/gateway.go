@@ -17,6 +17,7 @@ type publicGatewayOption struct {
 
 var publicGatewayOptions = []publicGatewayOption{
 	{ID: publicgateway.Ethna, Label: publicgateway.Ethna},
+	{ID: publicgateway.EthLimo, Label: publicgateway.EthLimo},
 	{ID: publicgateway.EthSucks, Label: publicgateway.EthSucks},
 	{ID: publicgateway.Aleph, Label: "Aleph Cloud"},
 }

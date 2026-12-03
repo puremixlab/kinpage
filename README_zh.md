@@ -60,7 +60,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>内置 IPFS / IPNS、ENS 与本地 API</strong><br />
-      随包内置 Kubo 节点，支持自动发布、后台 IPNS 续期、快速/完整重建、<code>Ctrl+O</code> 打开 IPFS 资源（CID / IPNS / <code>.eth</code> / <code>.sol</code> / <code>.bit</code> / <code>.fc</code>）、站点级 ENS（<code>.eth</code>）绑定与一键复制 <code>ipns://</code> Content Hash、实时流量与中继诊断、可切换公共 IPFS 网关（<code>ethna.me</code>、<code>eth.sucks</code>、<code>Aleph Cloud</code>）、一键复制已发布地址与文章本地/公网浏览器预览，以及对齐原版的 Local API（<code>/v0/id</code>、<code>/public/*</code> 静态预览与内置 <code>/app/</code> Web 客户端）。
+      随包内置 Kubo 节点，支持自动发布、后台 IPNS 续期、快速/完整重建、<code>Ctrl+O</code> 打开 IPFS 资源（CID / IPNS / <code>.eth</code> / <code>.sol</code> / <code>.bit</code> / <code>.fc</code>）、站点级 ENS（<code>.eth</code>）绑定与一键复制 <code>ipns://</code> Content Hash、实时流量与中继诊断、可切换公共 IPFS 网关（<code>ethna.me</code>、<code>eth.limo</code>、<code>eth.sucks</code>、<code>Aleph Cloud</code>）、一键复制已发布地址与文章本地/公网浏览器预览，以及对齐原版的 Local API（<code>/v0/id</code>、<code>/public/*</code> 静态预览与内置 <code>/app/</code> Web 客户端）。
     </td>
   </tr>
   <tr>

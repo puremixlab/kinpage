@@ -4,6 +4,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+### Added
+
+- Added `eth.limo` for ENS site links. When selected, raw IPNS and CID links use `ethna.me`.
+
 ### Changed
 
 - Reduced Windows installer and MSIX package sizes by ~22 MB (~33%) by stripping debug symbols (`-s -w`) from the bundled Kubo binary and optimizing embedded preset avatar and scaled achievement PNG assets.

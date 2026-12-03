@@ -159,7 +159,7 @@ func TestXManualSyncRequiresPublishedRevisionAndDoesNotRepeat(t *testing.T) {
 func TestXAutomaticSyncOnlyNewArticlesAndSkipsPages(t *testing.T) {
 	l, site, root, p := xTestLibrary(t)
 	prefsPath := filepath.Join(root, "nativeui-layout.json")
-	if err := os.WriteFile(prefsPath, []byte(`{"publicGateway":"aleph"}`), 0600); err != nil {
+	if err := os.WriteFile(prefsPath, []byte(`{"publicGateway":"eth.limo"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	app := nativeui.New(l)
@@ -205,7 +205,7 @@ func TestXAutomaticSyncOnlyNewArticlesAndSkipsPages(t *testing.T) {
 	if warning := l.syncPublishedX(root, snapshot, articles); warning != "" || p.calls != 1 {
 		t.Fatalf("auto: %s %d", warning, p.calls)
 	}
-	if want := "https://ipfs.aleph.cloud/ipns/example.eth/" + fresh.ID + "/"; !strings.HasSuffix(p.text, want) {
+	if want := "https://example.eth.limo/" + fresh.ID + "/"; !strings.HasSuffix(p.text, want) {
 		t.Fatalf("X post = %q, want link %q", p.text, want)
 	}
 	if warning := l.syncPublishedX(root, snapshot, articles); warning != "" || p.calls != 1 {

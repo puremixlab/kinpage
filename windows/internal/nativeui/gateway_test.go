@@ -44,6 +44,12 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	if got := publicgateway.SiteURL(publicgateway.Aleph, site); got != "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
 		t.Fatalf("aleph IPNS URL = %q", got)
 	}
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, site); got != "https://ethna.me/ipns/k51qzi5uqu5dg8w1234567890abcdef/" {
+		t.Fatalf("eth.limo IPNS fallback URL = %q", got)
+	}
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, store.Site{LastPublishedCID: site.LastPublishedCID}); got != "https://ethna.me/ipfs/"+site.LastPublishedCID+"/" {
+		t.Fatalf("eth.limo CID fallback URL = %q", got)
+	}
 
 	ensSite := store.Site{Domain: "planetable.eth"}
 	if got := publicgateway.SiteURL(publicgateway.EthSucks, ensSite); got != "https://planetable.eth.sucks/" {
@@ -51,6 +57,12 @@ func TestPublicGatewayURLGenerationAndNormalization(t *testing.T) {
 	}
 	if got := publicgateway.SiteURL(publicgateway.Ethna, ensSite); got != "https://planetable.ethna.me/" {
 		t.Fatalf("ethna.me ENS URL = %q", got)
+	}
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, ensSite); got != "https://planetable.eth.limo/" {
+		t.Fatalf("eth.limo ENS URL = %q", got)
+	}
+	if got := publicgateway.SiteURL(publicgateway.EthLimo, store.Site{Domain: "docs.ens.eth"}); got != "https://docs.ens.eth.limo/" {
+		t.Fatalf("eth.limo multi-label ENS URL = %q", got)
 	}
 	if got := publicgateway.SiteURL(publicgateway.Ethna, store.Site{Domain: "sub.planetable.eth"}); got != "https://ethna.me/ipns/sub.planetable.eth/" {
 		t.Fatalf("ethna.me multi-label ENS URL = %q", got)
@@ -90,6 +102,7 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	site := store.Site{
 		ID:               "s1",
 		Name:             "山野通信",
+		Domain:           "planetable.eth",
 		IPNS:             "k51qzi5uqu5dg8w1234567890abcdef",
 		LastPublishedCID: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
 	}
@@ -97,13 +110,13 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 
 	app := New(backend)
 	app.EnablePrefsPersistence(prefsFile)
-	app.SetPublicGateway(publicgateway.Aleph)
+	app.SetPublicGateway(publicgateway.EthLimo)
 
 	// Reload in a fresh App instance to verify persistence.
 	reloaded := New(backend)
 	reloaded.EnablePrefsPersistence(prefsFile)
-	if got := reloaded.PublicGateway(); got != publicgateway.Aleph {
-		t.Fatalf("persisted PublicGateway = %q, want %q", got, publicgateway.Aleph)
+	if got := reloaded.PublicGateway(); got != publicgateway.EthLimo {
+		t.Fatalf("persisted PublicGateway = %q, want %q", got, publicgateway.EthLimo)
 	}
 
 	var copied, opened string
@@ -116,7 +129,7 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	// 1. Verify Global Settings -> General displays the Public Gateway selector.
 	reloaded.openToolsModal(toolsTabGeneral)
 	tt.Frame()
-	for _, label := range []string{"ethna.me", "eth.sucks", "Aleph Cloud"} {
+	for _, label := range []string{"ethna.me", "eth.limo", "eth.sucks", "Aleph Cloud"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatalf("missing gateway option %q in Global Settings -> General", label)
 		}
@@ -132,9 +145,9 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	reloaded.openSiteSettings(site)
 	reloaded.siteSettings.tab = siteSettingsTabPublish
 	tt.Frame()
-	wantAlephURL := "https://ipfs.aleph.cloud/ipns/k51qzi5uqu5dg8w1234567890abcdef/"
-	if _, ok := tt.Find(wantAlephURL); !ok {
-		t.Fatalf("expected site public URL %q in Site Settings -> Publish Behavior", wantAlephURL)
+	wantLimoURL := "https://planetable.eth.limo/"
+	if _, ok := tt.Find(wantLimoURL); !ok {
+		t.Fatalf("expected site public URL %q in Site Settings -> Publish Behavior", wantLimoURL)
 	}
 	reloaded.siteSettings.open = false
 
@@ -145,14 +158,14 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 		result:   publisher.Result{CID: site.LastPublishedCID, IPNS: site.IPNS, Revision: 3},
 	}
 	tt.Frame()
-	if _, ok := tt.Find(wantAlephURL); !ok {
-		t.Fatalf("expected publish modal to show public URL %q", wantAlephURL)
+	if _, ok := tt.Find(wantLimoURL); !ok {
+		t.Fatalf("expected publish modal to show public URL %q", wantLimoURL)
 	}
 
 	// Exercise copy & open helpers directly.
-	reloaded.copyToClipboard(nil, wantAlephURL, "copied")
-	reloaded.openSiteURL(nil, wantAlephURL)
-	if copied != wantAlephURL || opened != wantAlephURL {
+	reloaded.copyToClipboard(nil, wantLimoURL, "copied")
+	reloaded.openSiteURL(nil, wantLimoURL)
+	if copied != wantLimoURL || opened != wantLimoURL {
 		t.Fatalf("copy/open hooks mismatch: copied=%q opened=%q", copied, opened)
 	}
 

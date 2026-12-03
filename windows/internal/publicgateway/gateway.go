@@ -10,6 +10,7 @@ import (
 
 const (
 	Ethna    = "ethna.me"
+	EthLimo  = "eth.limo"
 	EthSucks = "eth.sucks"
 	Aleph    = "aleph"
 	Default  = Ethna
@@ -19,18 +20,22 @@ const (
 func Normalize(raw string) string {
 	id := strings.ToLower(strings.TrimSpace(raw))
 	switch id {
-	case Ethna, EthSucks, Aleph:
+	case Ethna, EthLimo, EthSucks, Aleph:
 		return id
 	default:
 		return Default
 	}
 }
 
-// BaseURL returns the HTTPS origin of a public gateway.
+// BaseURL returns the HTTPS origin for path-based IPFS and IPNS links.
 func BaseURL(gateway string) string {
 	host := Normalize(gateway)
-	if host == Aleph {
+	switch host {
+	case Aleph:
 		host = "ipfs.aleph.cloud"
+	case EthLimo:
+		// eth.limo serves content through ENS names.
+		host = Default
 	}
 	return "https://" + host
 }
@@ -68,6 +73,10 @@ func ipnsURL(gateway, ipns string) string {
 		}
 		// Legacy IPNS names such as Qm... and 12D3... use a path gateway.
 		return BaseURL(Aleph) + "/ipns/" + url.PathEscape(name) + "/"
+	case EthLimo:
+		if strings.HasSuffix(lower, ".eth") {
+			return "https://" + lower + ".limo/"
+		}
 	case Ethna:
 		if label, ok := strings.CutSuffix(lower, ".eth"); ok && label != "" && !strings.Contains(label, ".") {
 			return "https://" + label + ".ethna.me/"
