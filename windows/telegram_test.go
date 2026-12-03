@@ -10,6 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"windows/internal/backup"
+	"windows/internal/nativeui"
+	"windows/internal/publicgateway"
 	"windows/internal/services"
 	"windows/internal/sitegen"
 	"windows/internal/store"
@@ -99,6 +101,8 @@ func TestTelegramConfigurationIsPrivateAndSiteScoped(t *testing.T) {
 
 func TestTelegramRetryRequiresPublishedSnapshotAndSkipsDrafts(t *testing.T) {
 	lib, api, _, site := telegramLibrary(t)
+	app := nativeui.New(lib)
+	lib.publicGateway = app.PublicGateway
 	post, err := lib.SaveArticle(site.ID, "", "Published title", "Public **summary**.")
 	if err != nil {
 		t.Fatal(err)
@@ -120,22 +124,29 @@ func TestTelegramRetryRequiresPublishedSnapshotAndSkipsDrafts(t *testing.T) {
 	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 1 {
 		t.Fatalf("retry: %d %v", n, err)
 	}
-	if len(api.texts) != 1 || !strings.Contains(api.texts[0], "Public summary.") || !strings.Contains(api.texts[0], "/"+post.ID+"/") {
+	if len(api.texts) != 1 || !strings.Contains(api.texts[0], "Public summary.") || !strings.HasSuffix(api.texts[0], "https://ethna.me/ipns/k51-test/"+post.ID+"/") {
 		t.Fatalf("message: %q", api.texts)
 	}
 	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 0 {
 		t.Fatalf("duplicate: %d %v", n, err)
 	}
+	app.SetPublicGateway(publicgateway.DwebLink)
+	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 1 || api.sends != 1 || api.edits != 1 {
+		t.Fatalf("gateway change: count=%d sends=%d edits=%d err=%v", n, api.sends, api.edits, err)
+	}
+	if want := "https://dweb.link/ipns/k51-test/" + post.ID + "/"; !strings.HasSuffix(api.texts[1], want) {
+		t.Fatalf("edited message = %q, want link %q", api.texts[1], want)
+	}
 	if _, err = lib.SaveArticle(site.ID, post.ID, "Unpublished secret", "Private change"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = lib.RetryTelegram(site.ID); err == nil || api.edits != 0 {
+	if _, err = lib.RetryTelegram(site.ID); err == nil || api.edits != 1 {
 		t.Fatal("unpublished update sent")
 	}
 }
 
-func TestTelegramPostsUsePlainSummaryAndCanonicalLinks(t *testing.T) {
-	posts, err := telegramPosts(store.Site{ID: "site", Domain: "example.eth"}, []store.Article{
+func TestTelegramPostsUsePlainSummaryAndGatewayLinks(t *testing.T) {
+	posts, err := telegramPosts("", store.Site{ID: "site", Domain: "example.eth", IPNS: "k51-test"}, []store.Article{
 		{ID: "post", SiteID: "site", Slug: "hello", Title: "A <title>", Content: "Hello **world** &amp; [link](https://example.com).\n\n<script>secret</script>\n\nNext."},
 		{ID: "page", SiteID: "site", ArticleType: 1, Title: "Page"},
 	})
@@ -143,7 +154,7 @@ func TestTelegramPostsUsePlainSummaryAndCanonicalLinks(t *testing.T) {
 		t.Fatalf("posts: %+v %v", posts, err)
 	}
 	text := posts[0].Text
-	for _, want := range []string{"A <title>", "Hello world & link.", "Next.", "https://example.eth.limo/hello/"} {
+	for _, want := range []string{"A <title>", "Hello world & link.", "Next.", "https://example.ethna.me/hello/"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q: %q", want, text)
 		}
@@ -151,7 +162,7 @@ func TestTelegramPostsUsePlainSummaryAndCanonicalLinks(t *testing.T) {
 	if strings.Contains(text, "secret") || strings.Contains(text, "**") {
 		t.Fatalf("markup leaked: %s", text)
 	}
-	posts, err = telegramPosts(store.Site{ID: "site", IPNS: "k51-test"}, []store.Article{{ID: "post", SiteID: "site", Title: strings.Repeat("😀", 5000), Content: strings.Repeat("😀", 5000)}})
+	posts, err = telegramPosts("", store.Site{ID: "site", IPNS: "k51-test"}, []store.Article{{ID: "post", SiteID: "site", Title: strings.Repeat("😀", 5000), Content: strings.Repeat("😀", 5000)}})
 	if err != nil || len(utf16.Encode([]rune(posts[0].Text))) > 4096 || !strings.HasSuffix(posts[0].Text, "/post/") {
 		t.Fatalf("oversized message: %v", err)
 	}
@@ -180,6 +191,9 @@ func TestTelegramPublicationUsesCapturedSnapshot(t *testing.T) {
 	}
 	if api.sends != 1 || strings.Contains(api.texts[0], "secret") || !strings.Contains(api.texts[0], "Public title") {
 		t.Fatalf("wrong snapshot: %q", api.texts)
+	}
+	if want := "https://ethna.me/ipns/k51-test/" + post.ID + "/"; !strings.HasSuffix(api.texts[0], want) {
+		t.Fatalf("Telegram message = %q, want link %q", api.texts[0], want)
 	}
 	dir := t.TempDir()
 	if err = sitegen.Render(dir, snapshot, articles); err != nil {
@@ -251,9 +265,9 @@ func TestTelegramImportedArticleUsesPublishedSlug(t *testing.T) {
 	if parsed.Articles[0].Slug != "" {
 		t.Fatal("fixture must exercise raw metadata overlay")
 	}
-	posts, err := telegramSnapshotPosts(parsed.Site, parsed.Articles, parsed.Raw)
-	if err != nil || len(posts) != 1 || !strings.HasSuffix(posts[0].Text, "/hello/") {
-		t.Fatalf("imported canonical link: %+v %v", posts, err)
+	posts, err := telegramSnapshotPosts(publicgateway.Aleph, parsed.Site, parsed.Articles, parsed.Raw)
+	if err != nil || len(posts) != 1 || !strings.HasSuffix(posts[0].Text, "https://ipfs.aleph.cloud/ipns/k51-test/hello/") {
+		t.Fatalf("imported gateway link: %+v %v", posts, err)
 	}
 	if parsed.Articles[0].Slug != "" {
 		t.Fatal("mutated source snapshot")

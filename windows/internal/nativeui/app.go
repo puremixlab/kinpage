@@ -237,7 +237,7 @@ type App struct {
 	subWebViewURL    string
 	pal              macPalette
 	locale           Locale
-	publicGateway    string
+	publicGateway    atomic.Value
 	onLocaleChange   func(Locale)
 	bitmapCache      map[bitmapDataKey]*ui.Bitmap
 	settingsMenuOpen bool

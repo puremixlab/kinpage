@@ -3,11 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	"windows/internal/publicgateway"
 	"windows/internal/services"
 	"windows/internal/store"
 )
@@ -114,18 +114,6 @@ func (l *Library) DisableXSync(siteID string) error {
 	return services.SaveConfig(root, siteID, "x", services.Config{})
 }
 
-func xArticleURL(site store.Site, article store.Article) (string, error) {
-	base := store.CanonicalSiteBase(site.Domain, site.IPNS)
-	if !strings.HasPrefix(base, "https://") {
-		return "", errors.New("文章尚无公开链接，请先发布站点")
-	}
-	path := article.ID
-	if article.Slug != "" {
-		path = article.Slug
-	}
-	return base + url.PathEscape(path) + "/", nil
-}
-
 func (l *Library) SyncXArticle(siteID, articleID string, retry bool) (XSyncPostInfo, error) {
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
@@ -157,30 +145,31 @@ func (l *Library) SyncXArticle(siteID, articleID string, retry bool) (XSyncPostI
 		if !xPublishedCurrent(site) {
 			return XSyncPostInfo{}, errors.New("请先发布站点的当前保存版本，再同步到 X")
 		}
-		record, err = l.sendXArticle(root, site, article, cfg, record, retry)
+		base := publicgateway.SiteURL(l.selectedPublicGateway(), site)
+		record, err = l.sendXArticle(root, siteID, base, article, cfg, record, retry)
 		return xPostInfo(site, article, record, true), err
 	}
 	return XSyncPostInfo{}, errors.New("文章不存在")
 }
 
 // sendXArticle runs under publicMu for both automatic and manual callers.
-func (l *Library) sendXArticle(root string, site store.Site, article store.Article, cfg services.Config, record services.XPostRecord, retry bool) (services.XPostRecord, error) {
+func (l *Library) sendXArticle(root, siteID, base string, article store.Article, cfg services.Config, record services.XPostRecord, retry bool) (services.XPostRecord, error) {
 	if record.Status == "sent" {
 		return record, nil
 	}
 	if record.Status != "" && !retry {
 		return record, errors.New("上次 X 请求尚未成功，请检查 X 后手动重试")
 	}
-	link, err := xArticleURL(site, article)
-	if err != nil {
-		return record, err
+	link := publicgateway.ArticleURL(base, article)
+	if link == "" {
+		return record, errors.New("文章尚无公开链接，请先发布站点")
 	}
 	text, err := services.XPostText(article.Title, link)
 	if err != nil {
 		return record, err
 	}
 	record = services.XPostRecord{Status: "pending"}
-	if err = services.SaveXPost(root, site.ID, article.ID, record); err != nil {
+	if err = services.SaveXPost(root, siteID, article.ID, record); err != nil {
 		return record, errors.New("无法保存 X 请求状态，未发送")
 	}
 	poster := l.xPoster
@@ -193,13 +182,13 @@ func (l *Library) sendXArticle(root string, site store.Site, article store.Artic
 			record.Status = "failed"
 		}
 		record.Error = services.XPostMessage(err)
-		if saveErr := services.SaveXPost(root, site.ID, article.ID, record); saveErr != nil {
+		if saveErr := services.SaveXPost(root, siteID, article.ID, record); saveErr != nil {
 			return record, errors.New("X 请求未确认且本机状态保存失败，请先到 X 检查")
 		}
 		return record, errors.New(record.Error)
 	}
 	record = services.XPostRecord{Status: "sent", PostID: id, URL: "https://x.com/i/web/status/" + id}
-	if err = services.SaveXPost(root, site.ID, article.ID, record); err != nil {
+	if err = services.SaveXPost(root, siteID, article.ID, record); err != nil {
 		return services.XPostRecord{Status: "pending"}, errors.New("X 已接收帖子，但保存本机记录失败，请先到 X 检查，勿直接重试")
 	}
 	return record, nil
@@ -215,6 +204,7 @@ func (l *Library) syncPublishedX(root string, site store.Site, articles []store.
 	if cfg.XCredentials == nil || !cfg.AutoSync {
 		return ""
 	}
+	base := publicgateway.SiteURL(l.selectedPublicGateway(), site)
 	for _, article := range articles {
 		if article.ArticleType != 0 || article.Created.Before(cfg.XEnabledAt) {
 			continue
@@ -226,7 +216,7 @@ func (l *Library) syncPublishedX(root string, site store.Site, articles []store.
 		if record.Status != "" {
 			continue
 		}
-		if _, err = l.sendXArticle(root, site, article, cfg, record, false); err != nil {
+		if _, err = l.sendXArticle(root, site.ID, base, article, cfg, record, false); err != nil {
 			// Stop this batch on the first failure; later publications can send
 			// remaining new articles, but never retry this uncertain request.
 			return fmt.Sprintf("文章“%s”未同步到 X：%s", article.Title, err)

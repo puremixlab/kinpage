@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"net/url"
 	"sort"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	xhtml "golang.org/x/net/html"
 	"windows/internal/backup"
 	"windows/internal/preview"
+	"windows/internal/publicgateway"
 	"windows/internal/services"
 	"windows/internal/store"
 )
@@ -131,7 +131,7 @@ func (l *Library) RetryTelegram(siteID string) (int, error) {
 	if cfg.Token == "" {
 		return 0, errors.New("请先配置 Telegram 同步")
 	}
-	posts, err := telegramSnapshotPosts(site, articles, raw)
+	posts, err := telegramSnapshotPosts(l.selectedPublicGateway(), site, articles, raw)
 	if err != nil {
 		return 0, err
 	}
@@ -147,7 +147,7 @@ func (l *Library) syncPublishedTelegram(root string, site store.Site, articles [
 	if cfg.Token == "" {
 		return ""
 	}
-	posts, err := telegramSnapshotPosts(site, articles, raw)
+	posts, err := telegramSnapshotPosts(l.selectedPublicGateway(), site, articles, raw)
 	if err == nil {
 		_, err = services.SyncTelegram(root, site.ID, posts, false, l.telegramClient())
 	}
@@ -157,7 +157,7 @@ func (l *Library) syncPublishedTelegram(root string, site store.Site, articles [
 	return ""
 }
 
-func telegramSnapshotPosts(site store.Site, articles []store.Article, raw json.RawMessage) ([]services.TelegramPost, error) {
+func telegramSnapshotPosts(gateway string, site store.Site, articles []store.Article, raw json.RawMessage) ([]services.TelegramPost, error) {
 	if len(raw) > 0 {
 		var original struct {
 			ID       string `json:"id"`
@@ -183,12 +183,12 @@ func telegramSnapshotPosts(site store.Site, articles []store.Article, raw json.R
 			}
 		}
 	}
-	return telegramPosts(site, articles)
+	return telegramPosts(gateway, site, articles)
 }
 
-func telegramPosts(site store.Site, articles []store.Article) ([]services.TelegramPost, error) {
-	base := store.CanonicalSiteBase(site.Domain, site.IPNS)
-	if base == "/" {
+func telegramPosts(gateway string, site store.Site, articles []store.Article) ([]services.TelegramPost, error) {
+	base := publicgateway.SiteURL(gateway, site)
+	if base == "" {
 		return nil, errors.New("Telegram 文章链接需要已发布的站点地址")
 	}
 	ordered := append([]store.Article(nil), articles...)
@@ -206,10 +206,6 @@ func telegramPosts(site store.Site, articles []store.Article) ([]services.Telegr
 		if article.SiteID != site.ID {
 			return nil, errors.New("Telegram 文章与站点不匹配")
 		}
-		path := article.Slug
-		if path == "" {
-			path = article.ID
-		}
 		summary, err := telegramSummary(article.Content)
 		if err != nil {
 			return nil, err
@@ -222,7 +218,7 @@ func telegramPosts(site store.Site, articles []store.Article) ([]services.Telegr
 		if summary != "" {
 			text += summary + "\n\n"
 		}
-		text += base + url.PathEscape(path) + "/"
+		text += publicgateway.ArticleURL(base, article)
 		posts = append(posts, services.TelegramPost{ID: article.ID, Text: text})
 	}
 	return posts, nil

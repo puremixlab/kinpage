@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"windows/internal/nativeui"
 	"windows/internal/services"
 	"windows/internal/store"
 )
@@ -140,7 +141,7 @@ func TestXManualSyncRequiresPublishedRevisionAndDoesNotRepeat(t *testing.T) {
 	if err != nil || post.Status != "sent" || post.URL != "https://x.com/i/web/status/123456789" || p.calls != 1 {
 		t.Fatalf("post: %#v %v calls=%d", post, err, p.calls)
 	}
-	if !strings.Contains(p.text, "https://ipfs.io/ipns/test-ipns/"+a.ID+"/") {
+	if !strings.HasSuffix(p.text, "https://ethna.me/ipns/test-ipns/"+a.ID+"/") {
 		t.Fatal(p.text)
 	}
 	if _, err = l.SyncXArticle(site.ID, a.ID, true); err != nil || p.calls != 1 {
@@ -157,6 +158,16 @@ func TestXManualSyncRequiresPublishedRevisionAndDoesNotRepeat(t *testing.T) {
 
 func TestXAutomaticSyncOnlyNewArticlesAndSkipsPages(t *testing.T) {
 	l, site, root, p := xTestLibrary(t)
+	prefsPath := filepath.Join(root, "nativeui-layout.json")
+	if err := os.WriteFile(prefsPath, []byte(`{"publicGateway":"aleph"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := nativeui.New(l)
+	app.EnablePrefsPersistence(prefsPath)
+	l.publicGateway = app.PublicGateway
+	if _, err := l.UpdateSiteProfile(site.ID, `{"domain":"example.eth"}`); err != nil {
+		t.Fatal(err)
+	}
 	old, err := l.SaveArticle(site.ID, "", "Old", "body")
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +205,9 @@ func TestXAutomaticSyncOnlyNewArticlesAndSkipsPages(t *testing.T) {
 	if warning := l.syncPublishedX(root, snapshot, articles); warning != "" || p.calls != 1 {
 		t.Fatalf("auto: %s %d", warning, p.calls)
 	}
+	if want := "https://ipfs.aleph.cloud/ipns/example.eth/" + fresh.ID + "/"; !strings.HasSuffix(p.text, want) {
+		t.Fatalf("X post = %q, want link %q", p.text, want)
+	}
 	if warning := l.syncPublishedX(root, snapshot, articles); warning != "" || p.calls != 1 {
 		t.Fatalf("repeated: %s %d", warning, p.calls)
 	}
@@ -214,6 +228,9 @@ func TestPublicationWithIPNSDisabledStillSyncsX(t *testing.T) {
 	result, err := l.PublishSite(site.ID)
 	if err != nil || result.CID != "" || !result.HasWarnings() || poster.calls != 1 {
 		t.Fatalf("publish result = %#v, sync calls = %d, err = %v", result, poster.calls, err)
+	}
+	if !strings.Contains(poster.text, "\nhttps://example.com/") {
+		t.Fatalf("expected custom domain in X post, got %q", poster.text)
 	}
 	if _, err := l.PublishSite(site.ID); err != nil || poster.calls != 1 {
 		t.Fatalf("publish retry repeated the social post: calls = %d, err = %v", poster.calls, err)

@@ -11,6 +11,7 @@ import (
 	"windows/internal/audiostream"
 	"windows/internal/ipfs"
 	"windows/internal/localapi"
+	"windows/internal/publicgateway"
 	"windows/internal/services"
 	"windows/internal/store"
 	"windows/internal/updates"
@@ -47,12 +48,20 @@ type Library struct {
 	updateCancel        context.CancelFunc
 	updateClosing       bool
 	updateWorkers       sync.WaitGroup
+	publicGateway       func() string
 	xPoster             services.XPoster
 	telegramAPI         services.TelegramAPI
 	apiMu               sync.Mutex
 	apiServer           *localapi.Server
 	activePublishes     atomic.Int32
 	defaultDataDir      string
+}
+
+func (l *Library) selectedPublicGateway() string {
+	if l.publicGateway == nil {
+		return publicgateway.Default
+	}
+	return l.publicGateway()
 }
 
 func (l *Library) open() (*store.Store, error) {
