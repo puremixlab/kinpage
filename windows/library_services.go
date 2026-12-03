@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"windows/internal/backup"
+	"windows/internal/ipfs"
 	"windows/internal/pinnable"
 	"windows/internal/services"
 	"windows/internal/store"
@@ -455,6 +457,17 @@ func (l *Library) TestKinpinConnection(siteID, server, token string) error {
 	return services.NewClient().KinpinVerify(origin, token)
 }
 
+func kinpinSyncClient(ctx context.Context, node *ipfs.Client) *services.Client {
+	if node == nil {
+		return services.NewClient()
+	}
+	return services.NewKinpinClient(func(address string) {
+		if err := node.ConnectContext(ctx, address); err != nil && ctx.Err() == nil {
+			log.Printf("connect Kinpin swarm: %v", err)
+		}
+	})
+}
+
 func (l *Library) RequestKinpinSync(siteID string) (services.KinpinSite, error) {
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
@@ -477,7 +490,7 @@ func (l *Library) RequestKinpinSync(siteID string) (services.KinpinSite, error) 
 	if cfg.Token == "" {
 		return services.KinpinSite{}, errors.New("请先配置 Kinpin")
 	}
-	return services.SyncKinpinPublished(root, siteID, site.IPNS, site.Domain, site.LastPublishedCID, services.NewClient())
+	return services.SyncKinpinPublished(root, siteID, site.IPNS, site.Domain, site.LastPublishedCID, kinpinSyncClient(context.Background(), l.getNode()))
 }
 
 func (l *Library) KinpinStatus(siteID string) (services.KinpinSite, error) {

@@ -19,6 +19,7 @@ import (
 const DefaultKinpinBaseURL = "http://localhost:8790"
 
 var kinpinSlugPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
+var kinpinPeerIDPattern = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{16,128}$`)
 
 // ValidKinpinSlug reports whether slug satisfies Kinpage Hosting's rules:
 // 1-40 lowercase ASCII letters, digits, or hyphens; starts and ends with a
@@ -105,6 +106,7 @@ type KinpinSite struct {
 	Slug        string           `json:"slug"`
 	Source      string           `json:"source"`
 	Status      string           `json:"status"`
+	SwarmPeerID string           `json:"swarmPeerId,omitempty"`
 	URL         string           `json:"url"`
 	LastChecked string           `json:"lastChecked,omitempty"`
 	Observed    string           `json:"observed,omitempty"`
@@ -290,6 +292,38 @@ func (c *Client) KinpinVerify(server, token string) error {
 	return err
 }
 
+// NewKinpinClient lets the publishing node connect to the configured HTTPS server.
+func NewKinpinClient(connect func(string)) *Client {
+	client := NewClient()
+	client.kinpinConnect = connect
+	return client
+}
+
+func (c *Client) connectKinpinPeer(origin, peerID string) {
+	if c.kinpinConnect == nil || !kinpinPeerIDPattern.MatchString(peerID) {
+		return
+	}
+	server, err := url.Parse(origin)
+	if err != nil || server.Scheme != "https" {
+		return
+	}
+	host, port := server.Hostname(), server.Port()
+	if port == "" {
+		port = "443"
+	}
+	// The Kubo RPC resolves DNS before dialing. Carry the hostname through TLS and HTTP.
+	protocol, tls := "dns", "/tls/sni/"+host
+	if ip := net.ParseIP(host); ip != nil {
+		tls = "/tls"
+		if ipv4 := ip.To4(); ipv4 != nil {
+			protocol, host = "ip4", ipv4.String()
+		} else {
+			protocol, host = "ip6", ip.String()
+		}
+	}
+	c.kinpinConnect("/" + protocol + "/" + host + "/tcp/" + port + tls + "/ws/p2p/" + peerID)
+}
+
 func (c *Client) kinpinRegisterSite(server, token, slug, source string) (KinpinSite, int, error) {
 	origin, err := KinpinServerOrigin(server)
 	if err != nil {
@@ -310,6 +344,9 @@ func (c *Client) kinpinRegisterSite(server, token, slug, source string) (KinpinS
 		"slug":   slug,
 		"source": source,
 	}, &site, http.StatusCreated, http.StatusOK)
+	if err == nil {
+		c.connectKinpinPeer(origin, site.SwarmPeerID)
+	}
 	return site, status, err
 }
 
@@ -350,6 +387,9 @@ func (c *Client) KinpinSyncSite(server, token, slug string) (KinpinSite, error) 
 	}
 	var site KinpinSite
 	_, err = c.kinpinDo(http.MethodPost, origin+"/api/v1/sites/"+url.PathEscape(slug)+"/sync", token, nil, &site, http.StatusAccepted)
+	if err == nil {
+		c.connectKinpinPeer(origin, site.SwarmPeerID)
+	}
 	return site, err
 }
 
