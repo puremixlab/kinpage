@@ -19,14 +19,14 @@ var upstream = []Builtin{
 }
 
 var kinpage = []Builtin{
-	{"gazette", "Gazette", "头条与分栏的杂志版式", 1},
-	{"folio", "Folio", "以封面为主的作品集", 1},
-	{"notebook", "Notebook", "按主题浏览的知识笔记", 1},
-	{"dispatch", "Dispatch", "适合连载与通讯的阅读版式", 1},
-	{"revision", "Revision", "按时间浏览的项目更新", 1},
-	{"airwaves", "Airwaves", "可在首页播放的播客与音频日志", 1},
-	{"waypoint", "Waypoint", "图文并排的旅行手记", 1},
-	{"linkshelf", "Linkshelf", "带短评的链接收藏", 1},
+	{"gazette", "Gazette", "头条与分栏的杂志版式", 2},
+	{"folio", "Folio", "以封面为主的作品集", 2},
+	{"notebook", "Notebook", "按主题浏览的知识笔记", 2},
+	{"dispatch", "Dispatch", "适合连载与通讯的阅读版式", 2},
+	{"revision", "Revision", "按时间浏览的项目更新", 2},
+	{"airwaves", "Airwaves", "可在首页播放的播客与音频日志", 2},
+	{"waypoint", "Waypoint", "图文并排的旅行手记", 2},
+	{"linkshelf", "Linkshelf", "带短评的链接收藏", 2},
 }
 
 func Builtins() []Builtin { return slices.Concat(upstream, kinpage) }

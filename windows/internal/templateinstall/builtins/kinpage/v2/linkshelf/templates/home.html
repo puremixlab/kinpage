@@ -1,0 +1,23 @@
+<div class="bookmarks">
+  {% for article in articles %}
+  <article class="bookmark{% if article.externalLink %} is-external{% else %} is-note{% endif %}">
+    <div class="bookmark-top">
+      {% if article.linkHost %}
+      <p class="destination">{{ article.linkHost|escape }}</p>
+      {% else %}
+      <span class="note-badge">Note</span>
+      {% endif %}
+      {% include "modules/entry_meta.html" %}
+    </div>
+    <h2>
+      {% if article.externalLink %}
+      <a href="{{ article.externalLink|escape }}">{{ article.title|default:article.linkHost|default:"External link"|escape }} <span class="ext-arrow" aria-hidden="true">↗</span></a>
+      {% else %}
+      <a href=".{{ article.link|escape }}">{{ article.title|default:"Untitled post"|escape }}</a>
+      {% endif %}
+    </h2>
+    {% if article.excerpt %}<p class="excerpt">{{ article.excerpt|escape }}</p>{% endif %}
+    {% include "modules/entry_tags.html" %}
+  </article>
+  {% endfor %}
+</div>

@@ -1,0 +1,165 @@
+:root {
+  --paper: #fcf4e9;
+  --surface: #f4e6d6;
+  --surface-2: #ebd6be;
+  --ink: #332720;
+  --muted: #6c5549;
+  --rule: color-mix(in oklab, var(--ink) 16%, transparent);
+  --accent: #9a3b28;
+  --accent-ink: #fcf4e9;
+  --heading: var(--display-serif);
+  --body: var(--serif);
+  --radius: 2px;
+  --radius-media: 2px;
+  --max-width: 40rem;
+}
+
+.layout-index .site-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.site-intro > .site-avatar,
+.site-about {
+  margin-inline: auto;
+}
+
+.site-intro::before {
+  content: "";
+  display: block;
+  inline-size: 3rem;
+  block-size: 0.18rem;
+  margin: 0 auto 0.9rem;
+  background: var(--accent);
+}
+
+.masthead {
+  font-size: clamp(2.5rem, 7.5vw, 4.75rem);
+  letter-spacing: -0.04em;
+}
+
+.site-kicker {
+  order: 2;
+  margin-block: 0.45rem 0;
+  font-family: var(--serif);
+  font-size: 0.96rem;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.site-kicker::before { content: "by "; }
+.site-about { order: 3; }
+
+.layout-index .site-nav .link-row {
+  justify-content: center;
+  gap: 0.1rem 0;
+}
+
+.layout-index .site-nav li {
+  display: inline-flex;
+  align-items: center;
+}
+
+.layout-index .site-nav li + li::before {
+  content: "·";
+  padding-inline: 0.65rem;
+  color: var(--muted);
+}
+
+.feed-link { letter-spacing: 0.06em; }
+
+.issues {
+  counter-reset: issue;
+}
+
+.issue {
+  counter-increment: issue;
+  padding-block: 0.5rem 1.25rem;
+}
+
+.issue + .issue::before {
+  content: "§";
+  display: block;
+  margin-block: 0.35rem 1.35rem;
+  text-align: center;
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  opacity: 0.7;
+}
+
+.issue .entry-meta::before {
+  content: "No. " counter(issue, decimal-leading-zero);
+  margin-inline-end: 0.45rem;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.issue h2 {
+  margin-block: 0.35rem 0.45rem;
+  font-size: clamp(1.45rem, 4.2vw, 2rem);
+}
+
+.issue:first-child h2 {
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+}
+
+.issue .excerpt {
+  max-inline-size: 58ch;
+  font-size: 1.08rem;
+  line-height: 1.68;
+}
+
+.issue:first-child .excerpt::first-letter {
+  float: inline-start;
+  margin-inline-end: 0.12em;
+  padding-block-start: 0.06em;
+  font-family: var(--display-serif);
+  font-size: 3.1em;
+  font-weight: 700;
+  line-height: 0.8;
+  color: var(--accent);
+}
+
+/* Article letter prose */
+.layout-article .prose {
+  font-size: 1.15rem;
+  line-height: 1.75;
+}
+
+.layout-article .prose > p + p {
+  text-indent: 1.5em;
+  margin-block-start: 0.45em;
+}
+
+.layout-article .prose::after {
+  content: "❧";
+  display: block;
+  margin-block-start: 2.25rem;
+  text-align: center;
+  color: var(--accent);
+  font-size: 1.35rem;
+  opacity: 0.8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #2c201b;
+    --surface: #3b2a23;
+    --surface-2: #4a352c;
+    --ink: #f8e8db;
+    --muted: #dfc1ac;
+    --rule: color-mix(in oklab, var(--ink) 18%, transparent);
+    --accent: #ffae91;
+    --accent-ink: #2c201b;
+  }
+}
