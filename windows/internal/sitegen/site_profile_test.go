@@ -104,3 +104,101 @@ func TestCustomDomainAppliesToTemplateSocialImage(t *testing.T) {
 		t.Fatalf("wrong social image: %v", err)
 	}
 }
+
+func TestBuiltinTemplatesRenderSocialLinksWithoutFallbackOnArticles(t *testing.T) {
+	builtinsRoot := filepath.Join("..", "templateinstall", "builtins")
+	templateDirs := []struct {
+		name string
+		rel  string
+	}{
+		{name: "plain", rel: "plain"},
+		{name: "grid", rel: "grid"},
+		{name: "platinum", rel: "platinum"},
+		{name: "sepia", rel: "sepia"},
+		{name: "gamedb", rel: "gamedb"},
+	}
+	wantLinks := []string{
+		`href="https://twitter.com/alice"`,
+		`href="https://github.com/alice-smith"`,
+		`href="https://t.me/alice_tg"`,
+		`href="https://social.example/@alice"`,
+		`href="https://discord.gg/xyz"`,
+	}
+
+	for _, tc := range templateDirs {
+		t.Run(tc.name+"_bound", func(t *testing.T) {
+			dir := t.TempDir()
+			site := store.Site{
+				ID:               "S",
+				Name:             "Kinpage",
+				TwitterUsername:  "alice",
+				GithubUsername:   "alice-smith",
+				TelegramUsername: "alice_tg",
+				MastodonUsername: "@alice@social.example",
+				DiscordLink:      "https://discord.gg/xyz",
+			}
+			article := store.Article{
+				ID:      "POST1",
+				SiteID:  "S",
+				Title:   "Hello Social",
+				Content: "Body text.",
+				Created: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC),
+			}
+			tplDir := filepath.Join(builtinsRoot, tc.rel)
+			if err := RenderWithTemplate(dir, site, []store.Article{article}, tplDir); err != nil {
+				t.Fatalf("render %s: %v", tc.name, err)
+			}
+			for _, pageRel := range []string{"index.html", filepath.Join("POST1", "index.html")} {
+				raw, err := os.ReadFile(filepath.Join(dir, pageRel))
+				if err != nil {
+					t.Fatalf("read %s %s: %v", tc.name, pageRel, err)
+				}
+				htmlStr := string(raw)
+				if strings.Contains(htmlStr, "planet-social-extra") {
+					t.Errorf("%s %s triggered unstyled planet-social-extra fallback", tc.name, pageRel)
+				}
+				for _, want := range wantLinks {
+					if !strings.Contains(htmlStr, want) {
+						t.Errorf("%s %s missing social link %s", tc.name, pageRel, want)
+					}
+				}
+			}
+			if tc.name == "plain" {
+				raw, err := os.ReadFile(filepath.Join(dir, "POST1", "index.html"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				htmlStr := string(raw)
+				colophonIdx := strings.Index(htmlStr, `class="article-colophon"`)
+				footerIdx := strings.Index(htmlStr, `<footer id="footer"`)
+				if colophonIdx < 0 || footerIdx < 0 || colophonIdx > footerIdx {
+					t.Errorf("plain article colophon should appear inside main before footer (colophon=%d footer=%d)", colophonIdx, footerIdx)
+				}
+			}
+		})
+
+		t.Run(tc.name+"_unbound", func(t *testing.T) {
+			dir := t.TempDir()
+			site := store.Site{ID: "S", Name: "Kinpage"}
+			article := store.Article{
+				ID:      "POST1",
+				SiteID:  "S",
+				Title:   "No Social",
+				Content: "Body text.",
+				Created: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC),
+			}
+			tplDir := filepath.Join(builtinsRoot, tc.rel)
+			if err := RenderWithTemplate(dir, site, []store.Article{article}, tplDir); err != nil {
+				t.Fatalf("render %s unbound: %v", tc.name, err)
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, "POST1", "index.html"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			htmlStr := string(raw)
+			if strings.Contains(htmlStr, "planet-social-extra") || strings.Contains(htmlStr, `class="article-colophon"`) || strings.Contains(htmlStr, `class="article-social"`) {
+				t.Errorf("%s unbound article should not render empty social container", tc.name)
+			}
+		})
+	}
+}

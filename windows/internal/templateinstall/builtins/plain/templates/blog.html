@@ -59,4 +59,20 @@
   {{ content_html }}
 </div>
 {% include 'modules/article_tags.html' %}
+{% if article_type != 1 %}{% if social_links %}
+<section class="article-colophon" aria-label="Site social links">
+  <a href="{{ assets_prefix }}" class="article-colophon-brand">
+    {% if has_avatar %}<img src="{{ assets_prefix }}avatar.png" alt="" class="article-colophon-avatar">{% endif %}
+    <span class="article-colophon-name">{{ planet.name|escape }}</span>
+  </a>
+  <nav class="article-social-links" aria-label="Social links">
+    {% for link in social_links %}
+    <a href="{{ link.Href|escape }}" class="article-social-link" target="_blank" rel="noopener noreferrer">
+      <img src="{{ assets_prefix }}assets/{{ link.ID }}.svg" alt="" aria-hidden="true" class="article-social-icon">
+      <span>{{ link.Title|escape }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+</section>
+{% endif %}{% endif %}
 {% endblock %}

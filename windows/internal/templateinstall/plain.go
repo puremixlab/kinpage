@@ -12,9 +12,25 @@ import (
 	"strings"
 )
 
+type verifiedTemplateRevision struct {
+	files      map[string]string
+	assetsHash string
+}
+
+func cloneWithOverrides(base map[string]string, overrides map[string]string) map[string]string {
+	out := make(map[string]string, len(base))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range overrides {
+		out[k] = v
+	}
+	return out
+}
+
 // Fingerprints of the template files in Planet's pinned Plain template
 // b29140fd906877206a76edb5e9510f816d16e336, with CRLF normalized to LF.
-var plainFiles = map[string]string{
+var plainFilesLegacy = map[string]string{
 	"archive.html":              "aec8d11dfc682bd5f73c9c6f543407c5fd7fdefc1efabd9210d85cd1d29ebbf8",
 	"base.html":                 "689e5ada98d874ff1e828fb7750e47574a791299817cf280829310bdb8c1dc0b",
 	"blog.html":                 "764a39bc413f79182889fd8617b13fb890a6e6203f43471cab7ec4fc96e126d5",
@@ -28,6 +44,11 @@ var plainFiles = map[string]string{
 	"modules/top.html":          "1ce4d5aa6e37c7952b587a44255f77b7de1e0ea9da71d193e853368907c2fbcf",
 	"modules/video.js":          "b2be0657d532c73180e6dd1c2d512d4f9ff269ed63fbc7116e0b012efbfbb195",
 }
+
+var plainFiles = cloneWithOverrides(plainFilesLegacy, map[string]string{
+	"blog.html":        "d8db5bfb1371707150d31ae72e48edb5b4d791ded6b188d5acf291d1b6767d90",
+	"modules/nav.html": "c5a9aff194ae5a0af155305c6d79b97de8ce009b982d147a00cb7d8232b3fa18",
+})
 
 func VerifyName(root, name string) error {
 	if err := Verify(root); err != nil {
@@ -47,7 +68,7 @@ func VerifyName(root, name string) error {
 }
 
 // The 8-bit and Grid files are pinned to the revisions in Planet's Package.resolved.
-var eightBitFiles = map[string]string{
+var eightBitFilesLegacy = map[string]string{
 	"archive.html":             "a45dc20daa80517669e1810333dac2a64bb2f560f51469f01a96876c9e9c94f5",
 	"base.html":                "56c29972966864f8a36a2788f717c6d700a9e2a1467cefeff8ba2442a2a5b441",
 	"blog.html":                "0476edfe89c992ac9cc121b0f718fc0d62195d96a223b052ba045b9ed4f4834d",
@@ -58,7 +79,13 @@ var eightBitFiles = map[string]string{
 	"modules/site_header.html": "76e81fd616881165c2d947d3621417f49fcfb4f411f662f5a74fac66e6d36c83",
 	"tags.html":                "3041d3660b931ca2bf1ce9fc2bf42b16a2e67f71be6a3016cf732079373208f3",
 }
-var gridFiles = map[string]string{
+
+var eightBitFiles = cloneWithOverrides(eightBitFilesLegacy, map[string]string{
+	"blog.html":        "b88b522f9513a5f353f82f601711ebb9dd3fffa3c5bcd4c5148a0b1320c9a19d",
+	"modules/nav.html": "d4e7bf7f0b70f127380b2e9abc910a1e2dba9229dc6c437cc8254be2907d7cde",
+})
+
+var gridFilesLegacy = map[string]string{
 	"archive.html":              "8eb532b3b095174c858449eaf4ac1d09d414c8a2673c89c164d1b2cf5f3d969f",
 	"base.html":                 "2c4b26a52af54c6940affc4c35e5b5ab466c211db30513da7224fdc8c97cf908",
 	"blog.html":                 "a03dc99b7e5d9c30d1b8a01a1dfb75e3da9b453949477cc5503a994b88ecd8cb",
@@ -71,8 +98,13 @@ var gridFiles = map[string]string{
 	"tags.html":                 "819aaef1d399f04e526997953b1223fa845ba6cb5d3f7b91e11933741108efa8",
 }
 
+var gridFiles = cloneWithOverrides(gridFilesLegacy, map[string]string{
+	"blog.html":        "ea0d89188d55deb617c67dfad6178a06c8f292fc6676c835bdbf62fad17b71a0",
+	"modules/nav.html": "f9985b206184a913403ac9b3e0f77845ac3ca94ca2f564eda06d9470eeee3873",
+})
+
 // Platinum build 20 from the pinned PlanetSiteTemplates checkout.
-var platinumFiles = map[string]string{
+var platinumFilesLegacy = map[string]string{
 	"archive.html":               "23f7d884cb5f7d6e17a62fe77b7765c0a30d8c385e092f27af8760b4caec19d3",
 	"base.html":                  "dd337da57933773d828b053f1c4ccc2c783c33402a3077c87560d95eb38cde1d",
 	"blog.html":                  "693f2ebca5405891cf95dd764464548aff000606b1a27ab9cf67a1ca965a8a40",
@@ -96,8 +128,13 @@ var platinumFiles = map[string]string{
 	"modules/type.html":          "4ca4ed820d5aa92964d3587304fb0ec9f14fd177cc041886adbcb35c3f475add",
 }
 
+var platinumFiles = cloneWithOverrides(platinumFilesLegacy, map[string]string{
+	"blog.html":  "2dae09ec3080e61cb5f6881b89877e4e50fcddf6fc81bd6948e7d391499ca797",
+	"index.html": "96e2241665c8d124dd4010d09826d109a8133446436082fee8cc536bea45f570",
+})
+
 // Sepia build 90 from the pinned PlanetSiteTemplates checkout.
-var sepiaFiles = map[string]string{
+var sepiaFilesLegacy = map[string]string{
 	"archive.html":              "223efbc52a895ee9c0636dbac79b11869842429dedd20170a96eb327997c64c2",
 	"base.html":                 "54ba1abfa1847f8bc9314ee5facb8ec645583fa715e0f3c52c1b6f2763e74bb9",
 	"blog.html":                 "7fe72f33df1183e429ee04cabad6108bd6617e328af4e61ea597a9395f4a605e",
@@ -110,6 +147,11 @@ var sepiaFiles = map[string]string{
 	"modules/video.js":          "83f8db44e2847dd83c214319e5e115f8a6adea673c84d0a57da4f7b754189673",
 	"tags.html":                 "fa83c9d89bc44ca6e0e60e81eeeafe43241e55dc7f96dc445cbc627a6cd08e24",
 }
+
+var sepiaFiles = cloneWithOverrides(sepiaFilesLegacy, map[string]string{
+	"blog.html":                "26802aeb3a418fba174c5bb776c79dbb3d9c3a53ca29514d2d860a604cb818f5",
+	"modules/site_header.html": "6025cd6dd1cf085c2f2795ec310f741326732d7cc24d6daa6bdebbb3aa65f1da",
+})
 
 func normalizeTemplateText(data []byte) []byte {
 	return bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
@@ -171,32 +213,50 @@ func Verify(root string) error {
 	if err != nil {
 		return err
 	}
-	var files map[string]string
-	var assetsHash string
+	var revisions []verifiedTemplateRevision
 	switch templateTextDigest(b) {
 	case "b103b8288e67811257d00dfccafeb0a0ee5d463345244e5a373191a8cfc68ca5":
-		files = plainFiles
-		assetsHash = "f9ba47c3bdbb7f119cb74d6ccc914bacf515d7f283c6c15821b26cd0b03d412b"
+		revisions = []verifiedTemplateRevision{
+			{files: plainFiles, assetsHash: "2ab9a8fa3c5f3a4af5a3ba85047af44ae25b9480e9039f4b7e5163d79854c788"},
+			{files: plainFilesLegacy, assetsHash: "f9ba47c3bdbb7f119cb74d6ccc914bacf515d7f283c6c15821b26cd0b03d412b"},
+		}
 	case "053e214456c43dd5ed5aaa54ab2e9cd08bca722c0073d5fa0d16a7f541296e71":
-		files = eightBitFiles
-		assetsHash = "02ad2edb71ffd95172cdbf6620b403910e2bcdf23b2b27e6affa54331a7c7fc7"
+		revisions = []verifiedTemplateRevision{
+			{files: eightBitFiles, assetsHash: "68c571a57e6b75d956c63fde0ea9c40c13588b2df2eb573d6971b9b1b592e530"},
+			{files: eightBitFilesLegacy, assetsHash: "02ad2edb71ffd95172cdbf6620b403910e2bcdf23b2b27e6affa54331a7c7fc7"},
+		}
 	case "37f7b376ef903d66599e9bc8702baaa53d48e8a6e5b75932e324b4ae56221985":
-		files = gridFiles
-		assetsHash = "2a252f1b8643c076b43c38b108bdae2ed95bb4d5ef19719b7fdf4bfda40c34f5"
+		revisions = []verifiedTemplateRevision{
+			{files: gridFiles, assetsHash: "b6de83617c5a4d1a4ad44d57e0ec299ef6bec40bad57116bddc76561e65110a8"},
+			{files: gridFilesLegacy, assetsHash: "2a252f1b8643c076b43c38b108bdae2ed95bb4d5ef19719b7fdf4bfda40c34f5"},
+		}
 	case "9e2e3c5221eb22b0af3a8ec32da25c9e74f5a904883b0732e80b3c0a8ff53bbe":
-		files = platinumFiles
 		// Normalize the pinned RSS stylesheet just like the other text assets.
-		assetsHash = "f6a58e4b6de14450e0e811c4f43712579d817b00bef5cb4cf4be41cbf8c04770"
+		revisions = []verifiedTemplateRevision{
+			{files: platinumFiles, assetsHash: "71f82eb4e4c5fea4c14f55e9db0fb846b5cb0efa201dc195a2cad6b71ab51b71"},
+			{files: platinumFilesLegacy, assetsHash: "f6a58e4b6de14450e0e811c4f43712579d817b00bef5cb4cf4be41cbf8c04770"},
+		}
 	case "c86d5d5047c56326478143d5ef4ce6bd9c6de79b9643b72cb394ea4accb75454":
-		files = sepiaFiles
-		assetsHash = "146e7dffea1e9fcca7b3470cbd5d1d9bc710520a4d8de16bb7cccb6544540bd1"
+		revisions = []verifiedTemplateRevision{
+			{files: sepiaFiles, assetsHash: "22d00588597ed74dc74339f0e68cd37a762f4fbf968e9f51fbd0660a7adf0624"},
+			{files: sepiaFilesLegacy, assetsHash: "146e7dffea1e9fcca7b3470cbd5d1d9bc710520a4d8de16bb7cccb6544540bd1"},
+		}
 	default:
 		return verifyKinpage(root, b)
 	}
-	if err := verifyFiles(filepath.Join(root, "templates"), files); err != nil {
-		return err
+	var lastErr error
+	for _, rev := range revisions {
+		if err := verifyFiles(filepath.Join(root, "templates"), rev.files); err != nil {
+			lastErr = err
+			continue
+		}
+		if err := verifyAssets(filepath.Join(root, "assets"), rev.assetsHash); err != nil {
+			lastErr = err
+			continue
+		}
+		return nil
 	}
-	return verifyAssets(filepath.Join(root, "assets"), assetsHash)
+	return lastErr
 }
 
 func verifyAssets(root, expected string) error {

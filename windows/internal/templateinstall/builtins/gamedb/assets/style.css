@@ -434,6 +434,48 @@ span.prev {
   line-break: initial;
 }
 
+.article-social {
+  margin: 20px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-family: "dinkie";
+}
+
+.article-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-color-dark);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--foreground-color);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.article-social-link:link,
+.article-social-link:visited {
+  color: var(--foreground-color);
+  text-decoration: none;
+}
+
+.article-social-link:hover,
+.article-social-link:focus-visible {
+  border-color: var(--border-color);
+  color: #639bff;
+  text-decoration: none;
+}
+
+.article-social-icon {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+  display: block;
+}
+
 @media (max-width: 600px) {
   .site-title {
     font-size: 16px;

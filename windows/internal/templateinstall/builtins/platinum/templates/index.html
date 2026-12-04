@@ -29,6 +29,9 @@
     </div>
     {% endfor %}
   </div>
+  {% if social_links %}
+  <nav class="article-social" aria-label="Social links"><span class="quiet">Links</span>{% for link in social_links %}<a href="{{ link.Href|escape }}" class="tag" target="_blank" rel="noopener noreferrer">{{ link.Title|escape }}</a>{% endfor %}</nav>
+  {% endif %}
 </div>
 {% endblock %}
 {% block status %}

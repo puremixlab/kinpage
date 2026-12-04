@@ -29,27 +29,27 @@ func normalizedSiteProfile(site store.Site) (store.Site, error) {
 
 func socialLinks(site store.Site) []navigationItem {
 	links := []navigationItem{}
-	add := func(title, href string) {
+	add := func(id, title, href string) {
 		if href != "" {
-			links = append(links, navigationItem{Title: title, Href: href})
+			links = append(links, navigationItem{ID: id, Title: title, Href: href})
 		}
 	}
 	if site.TwitterUsername != "" {
-		add("Twitter", "https://twitter.com/"+site.TwitterUsername)
+		add("twitter", "Twitter", "https://twitter.com/"+site.TwitterUsername)
 	}
 	if site.GithubUsername != "" {
-		add("GitHub", "https://github.com/"+site.GithubUsername)
+		add("github", "GitHub", "https://github.com/"+site.GithubUsername)
 	}
 	if site.TelegramUsername != "" {
-		add("Telegram", "https://t.me/"+site.TelegramUsername)
+		add("telegram", "Telegram", "https://t.me/"+site.TelegramUsername)
 	}
 	if site.MastodonUsername != "" {
 		parts := strings.Split(strings.TrimPrefix(site.MastodonUsername, "@"), "@")
 		if len(parts) == 2 {
-			add("Mastodon", "https://"+parts[1]+"/@"+parts[0])
+			add("mastodon", "Mastodon", "https://"+parts[1]+"/@"+parts[0])
 		}
 	}
-	add("Discord", site.DiscordLink)
+	add("discord", "Discord", site.DiscordLink)
 	return links
 }
 

@@ -258,3 +258,7 @@ html.serif .post-title, html.serif .content { font-family: var(--serif); }
 /* the replies: the hub's frame fills the sunken frame edge to edge, as
    tall as its rows say; before it says, the height of its empty line */
 .replies iframe.thread { display: block; width: 100%; height: 42px; border: 0; background: #fff; }
+.article-social { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 11px; }
+.article-social .quiet { color: var(--quiet); margin-right: 2px; }
+.article-social a { color: #333399; text-decoration: none; }
+.article-social a:hover { text-decoration: underline; }
