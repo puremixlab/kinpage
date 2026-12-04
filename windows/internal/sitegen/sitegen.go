@@ -117,7 +117,7 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	if !site.Imported {
+	if !site.Imported || site.AvatarPNG != "" {
 		if err := siteimage.WriteFiles(dir, site.AvatarPNG); err != nil {
 			return fmt.Errorf("生成站点头像失败：%w", err)
 		}

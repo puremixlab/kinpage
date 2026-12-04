@@ -60,3 +60,26 @@ func TestNativeSiteIdentityIsInPublicMetadata(t *testing.T) {
 		t.Fatalf("identity missing from public metadata: %s", b)
 	}
 }
+
+func TestImportedSiteReplacedAvatarWritesFiles(t *testing.T) {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	avatar := base64.StdEncoding.EncodeToString(b.Bytes())
+	site := store.Site{ID: "SITE", Name: "Site", Imported: true, AvatarPNG: avatar}
+	dir := t.TempDir()
+	if err := Render(dir, site, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "avatar.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, b.Bytes()) {
+		t.Fatalf("expected replaced avatar.png written for imported site")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "favicon.ico")); err != nil {
+		t.Fatalf("expected favicon.ico written for imported site: %v", err)
+	}
+}
