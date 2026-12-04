@@ -122,6 +122,7 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 	if err != nil {
 		return publisher.Result{}, err
 	}
+	publisher.ReportStage(ctx, publisher.StagePreparing)
 	p, err := l.prepareSitePublication(ctx, s, siteID)
 	if err != nil {
 		return publisher.Result{}, err
@@ -134,6 +135,7 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 	site, root := p.site, p.root
 	result := publisher.Result{Revision: site.ContentRevision}
 	if p.node != nil {
+		publisher.ReportStage(ctx, publisher.StagePublishingIPNS)
 		// The directory owns all assets needed by Kubo and external targets.
 		// Let authoring operations proceed while the network request is in flight.
 		result, err = publisher.PublishDirectory(publicationNode{Client: p.node, ctx: ctx}, p.dir, site)
@@ -160,6 +162,7 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 		return result, err
 	}
 	if p.node != nil {
+		publisher.ReportStage(ctx, publisher.StageSyncingServices)
 		kinpinCfg, kinpinCfgErr := services.LoadConfig(root, siteID, "kinpin")
 		if kinpinCfgErr == nil && kinpinCfg.Token != "" && kinpinCfg.KinpinSwarmPeerID != "" {
 			l.scheduleKinpinConnect(p.node, kinpinCfg.Server, kinpinCfg.KinpinSwarmPeerID)
@@ -190,6 +193,7 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 			}
 		}
 	}
+	publisher.ReportStage(ctx, publisher.StageDeploying)
 	result.Deployments = l.autoDeploy(root, siteID, p.dir)
 	if p.node == nil && len(result.Deployments) == 0 {
 		result.PinnableWarning = "尚未配置站点发布目标。"

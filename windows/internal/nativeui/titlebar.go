@@ -1,6 +1,7 @@
 package nativeui
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -192,11 +193,18 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 					}
 					if !a.editing {
 						label := a.t("toolbar.publishSite")
-						pending := a.publishInProgress(siteID)
-						if pending {
-							label = a.t("toolbar.sitePublishing")
+						active, queued, stageLabel := a.sitePublishStatus(siteID)
+						pending := active || queued
+						if pending && stageLabel != "" {
+							label = stageLabel
 						}
-						if toolbarIconBtn(c, "site-publish", lucide.Upload(), label).Disabled(pending).Clicked() {
+						if pending {
+							ui.ButtonBase(c.Key("site-publish")).Label(label).
+								Size(28, 28).Radius(6).Center().Tooltip(label).Disabled(true).
+								Children(func() {
+									spinningLoaderIcon(c, "site-publish-spin", 15, pal.accent)
+								})
+						} else if toolbarIconBtn(c, "site-publish", lucide.Upload(), label).Clicked() {
 							a.triggerPublishSite(*site)
 						}
 					}
@@ -236,9 +244,20 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 			}
 		})
 
-		// Flexible draggable middle area with TTS marquee (while speaking),
-		// sticky article title (when scrolled), or subtle context title.
-		ui.Row(c).Grow(1).MinWidth(12).Height(h).AlignItems(ui.Center).PaddingX(8).DragWindow().Children(func() {
+		// Flexible draggable middle area with global publish status capsule (while
+		// publishing), TTS marquee (while speaking), sticky article title (when
+		// scrolled), or subtle context title.
+		ui.Row(c).Grow(1).MinWidth(12).Height(h).AlignItems(ui.Center).Justify(ui.Center).Gap(8).PaddingX(8).DragWindow().Children(func() {
+			if a.viewPublishStatusPill(c) {
+				if a.speaker != nil && a.speaker.Speaking() {
+					if speakingTitle := a.activeSpeakingTitle(); speakingTitle != "" {
+						a.viewTTSMarqueePill(c, speakingTitle)
+					}
+				} else if a.ttsTitle != "" {
+					a.ttsTitle = ""
+				}
+				return
+			}
 			if a.speaker != nil && a.speaker.Speaking() {
 				if speakingTitle := a.activeSpeakingTitle(); speakingTitle != "" {
 					a.viewTTSMarqueePill(c, speakingTitle)
@@ -345,6 +364,101 @@ func (a *App) activeSpeakingTitle() string {
 		return a.fallbackTitle(cur.item.Title)
 	}
 	return ""
+}
+
+func spinningLoaderIcon(c *ui.Context, key string, size float32, color ui.Color) ui.Element {
+	icon := ui.Icon(c.Key(key), lucide.LoaderCircle()).Size(size, size).TextColor(color).Shrink(0)
+	if !c.Preferences().ReduceMotion {
+		angle := icon.Loop("spin", 900*time.Millisecond, ui.Linear) * 360
+		icon.Rotate(angle)
+	}
+	return icon
+}
+
+// viewWaveText renders a restrained per-character traveling wave for ongoing
+// status text, automatically degrading to static text when Reduce Motion is on.
+func viewWaveText(c *ui.Context, host ui.Element, text string, pal macPalette) {
+	if c.Preferences().ReduceMotion {
+		ui.Text(c, text).Font(macPlanetFont).FontSize(12).FontWeight(500).
+			TextColor(pal.secondary).MaxWidth(180).MaxLines(1).Ellipsis("…")
+		return
+	}
+	progress := float64(host.Loop("publish-wave", 2000*time.Millisecond, ui.Linear))
+	runes := []rune(text)
+	const (
+		stagger = 0.045
+		window  = 0.26
+		liftPx  = 2.2
+	)
+	ui.Row(c).AlignItems(ui.Center).PaddingY(3).MaxWidth(180).Children(func() {
+		for i, r := range runes {
+			if r == ' ' {
+				ui.Box(c).Width(3.5).Shrink(0)
+				continue
+			}
+			phase := math.Mod(progress-float64(i)*stagger+4.0, 1.0)
+			dy := float32(0)
+			alpha := float32(0.80)
+			if phase < window {
+				wave := math.Sin((phase / window) * math.Pi)
+				dy = float32(-liftPx * wave)
+				alpha = float32(0.80 + 0.20*wave)
+			}
+			ch := ui.Text(c, string(r)).Font(macPlanetFont).FontSize(12).FontWeight(500).
+				TextColor(pal.secondary).NoWrap().Shrink(0)
+			if dy != 0 {
+				ch.Translate(0, dy)
+			}
+			ch.Opacity(alpha)
+		}
+	})
+}
+
+// viewPublishStatusPill renders a global, non-blocking top-toolbar capsule while
+// any site is publishing asynchronously, showing the site name, live stage with
+// a restrained character-wave motion, and queued count across every view.
+func (a *App) viewPublishStatusPill(c *ui.Context) bool {
+	siteID, siteName, stageLabel, queued, active := a.activePublishSummary()
+	if !active {
+		return false
+	}
+	pal := a.pal
+	tip := a.tf("publish.pill.tooltip", siteName, stageLabel)
+	pillBg := pal.pillBg
+	pillBorder := pal.accent.Alpha(0.32)
+
+	pill := ui.ButtonBase(c.Key("tb-publish-status")).Label(tip).
+		Height(26).Padding(0, 10, 0, 10).Radius(13).
+		Background(pillBg).Border(0.5, pillBorder).
+		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(tip).
+		Transition(stickyTitleTransition)
+	switch {
+	case pill.Pressed():
+		pill.Background(pal.active)
+	case pill.Hovered() || pill.FocusVisible():
+		pill.Background(pal.hover)
+		pill.Border(0.5, pal.accent.Alpha(0.55))
+	}
+	pill.Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent).Shrink(0)
+			ui.Text(c, siteName).Font(macPlanetFont).FontSize(12).FontWeight(600).
+				TextColor(pal.ink).MaxWidth(120).MaxLines(1).Ellipsis("…")
+			ui.Text(c, "·").Font(macPlanetFont).FontSize(12).TextColor(pal.muted).NoWrap().Shrink(0)
+			viewWaveText(c, pill, stageLabel, pal)
+			if queued > 0 {
+				ui.Box(c).PaddingX(5).PaddingY(1).Radius(8).Background(pal.accent.Alpha(0.14)).Center().Shrink(0).Children(func() {
+					ui.Text(c, a.tf("publish.pill.queued", queued)).Font(macPlanetFont).FontSize(10.5).FontWeight(600).
+						TextColor(pal.accent).NoWrap()
+				})
+			}
+		})
+	})
+	if pill.Clicked() {
+		targetID := siteID
+		a.guardUnsaved(func() { a.selectSite(targetID) })
+	}
+	return true
 }
 
 // viewTTSMarqueePill renders a compact, restrained speaking indicator whose

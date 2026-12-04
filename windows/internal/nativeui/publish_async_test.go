@@ -16,6 +16,7 @@ type waitingPublishBackend struct {
 	*fakeBackend
 	started chan string
 	release <-chan struct{}
+	stageCh <-chan publisher.PublishStage
 	calls   atomic.Int32
 }
 
@@ -25,10 +26,15 @@ func (b *waitingPublishBackend) PublishSiteContext(ctx context.Context, siteID s
 		b.started <- siteID
 	}
 	if b.release != nil {
-		select {
-		case <-b.release:
-		case <-ctx.Done():
-			return publisher.Result{}, ctx.Err()
+		for {
+			select {
+			case st := <-b.stageCh:
+				publisher.ReportStage(ctx, st)
+			case <-b.release:
+				return b.fakeBackend.PublishSiteContext(ctx, siteID)
+			case <-ctx.Done():
+				return publisher.Result{}, ctx.Err()
+			}
 		}
 	}
 	return b.fakeBackend.PublishSiteContext(ctx, siteID)
@@ -133,5 +139,95 @@ func TestNativeUIPublishSiteClickReturnsWhileRequestIsPending(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("publish site click blocked the UI frame while the request was pending")
+	}
+}
+
+func TestNativeUIPublishGlobalToolbarPillAndStages(t *testing.T) {
+	site1 := store.Site{ID: "s1", Name: "山野通信"}
+	site2 := store.Site{ID: "s2", Name: "设计观察"}
+	release := make(chan struct{})
+	stageCh := make(chan publisher.PublishStage, 4)
+	backend := &waitingPublishBackend{
+		fakeBackend: &fakeBackend{sites: []store.Site{site1, site2}},
+		started:     make(chan string, 2),
+		release:     release,
+		stageCh:     stageCh,
+	}
+	app := New(backend)
+	t.Cleanup(func() {
+		app.Close()
+	})
+	tt := ui.NewTester(app.View, 1280, 820)
+	tt.Frame()
+
+	// Start publishing site1 and queue site2.
+	app.selectSite(site1.ID)
+	tt.Frame()
+	app.triggerPublishSite(site1)
+	select {
+	case got := <-backend.started:
+		if got != site1.ID {
+			t.Fatalf("started %q, want %q", got, site1.ID)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("publish did not start")
+	}
+	app.triggerPublishSite(site2)
+	tt.Frame()
+
+	// Global top-toolbar pill and sidebar status badges are visible on site view.
+	if !tt.HasText("正在生成静态站点…") || !tt.HasText("+1 排队") || !tt.HasText("发布中") || !tt.HasText("排队中") {
+		t.Fatalf("expected initial publish stage pill and sidebar badges to be visible")
+	}
+
+	// Report IPNS stage and verify live update.
+	stageCh <- publisher.StagePublishingIPNS
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if tt.HasText("正在发布到 IPNS…") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !tt.HasText("正在发布到 IPNS…") {
+		t.Fatalf("expected live IPNS stage text in top-toolbar pill")
+	}
+
+	// Switch to Writing Desk (写作台): global pill stays visible in the top toolbar.
+	if err := tt.Click("写作台"); err != nil {
+		t.Fatal(err)
+	}
+	if app.mode != viewOverview {
+		t.Fatalf("expected viewOverview, got %v", app.mode)
+	}
+	if !tt.HasText("正在发布到 IPNS…") || !tt.HasText("+1 排队") {
+		t.Fatalf("expected global publish pill to persist on Writing Desk toolbar")
+	}
+
+	// Clicking the top-toolbar publish pill navigates back to the active site.
+	if err := tt.Click("山野通信：正在发布到 IPNS…（点击定位到该站点）"); err != nil {
+		t.Fatalf("click publish status pill: %v", err)
+	}
+	if app.mode != viewSite || app.selectedSiteID != site1.ID {
+		t.Fatalf("clicking publish pill should navigate to %s, got mode=%v site=%q", site1.ID, app.mode, app.selectedSiteID)
+	}
+
+	// Release both publishes and confirm the pill clears once complete.
+	close(release)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if !app.HasPendingPublications() {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if app.HasPendingPublications() {
+		t.Fatal("expected publications to complete")
+	}
+	tt.Frame()
+	if tt.HasText("正在发布到 IPNS…") || tt.HasText("发布中") || tt.HasText("排队中") {
+		t.Fatal("expected publish pill and sidebar badges to clear after completion")
 	}
 }

@@ -12,11 +12,13 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 - Reduced Windows installer and MSIX package sizes by ~22 MB (~33%) by stripping debug symbols (`-s -w`) from the bundled Kubo binary and optimizing embedded preset avatar and scaled achievement PNG assets.
 - Made `ethna.me` the default public IPFS gateway.
+- Added a persistent top-toolbar publish status capsule with live stage reporting, restrained character-wave motion (respecting Reduced Motion), a spinning in-place publish button, and sidebar publishing/queued site badges while async site publication runs.
 
 ### Fixed
 
 - Connected the publishing node directly to Kinpin over secure WebSocket during site sync when the hosting server supports it.
 - X and Telegram article links now use the selected public gateway with the site's bound ENS name or IPNS address. Sites with a regular custom domain link directly to it.
+- Redesigned bound social links on built-in article templates (`Plain`, `Grid`, `Platinum`, `Sepia`, and `8-bit`) into styled in-layout colophons/link bars so published articles no longer fall back to unstyled bottom-left `.planet-social-extra` links.
 
 ### Removed
 

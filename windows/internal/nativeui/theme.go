@@ -307,6 +307,10 @@ func interactiveRow(c *ui.Context, key, ariaLabel string, restBg, hoverBg, activ
 }
 
 func sidebarNavRowElem(c *ui.Context, key, label string, selected bool, badge int, leading func(), pal macPalette) ui.Element {
+	return sidebarNavRowWithStatusElem(c, key, label, selected, badge, "", false, leading, pal)
+}
+
+func sidebarNavRowWithStatusElem(c *ui.Context, key, label string, selected bool, badge int, statusLabel string, statusAccent bool, leading func(), pal macPalette) ui.Element {
 	rest := ui.Transparent
 	hover := pal.hover
 	active := pal.active
@@ -325,7 +329,17 @@ func sidebarNavRowElem(c *ui.Context, key, label string, selected bool, badge in
 				if selected {
 					txt.FontWeight(500)
 				}
-				if badge > 0 {
+				if statusLabel != "" {
+					pillBg := pal.pillBg
+					pillFg := pal.muted
+					if statusAccent {
+						pillBg = pal.accent.Alpha(0.14)
+						pillFg = pal.accent
+					}
+					ui.Box(c).PaddingX(6).PaddingY(1.5).Radius(9).Background(pillBg).Center().Shrink(0).Children(func() {
+						ui.Text(c, statusLabel).Font(macPlanetFont).FontSize(10.5).FontWeight(500).TextColor(pillFg).NoWrap()
+					})
+				} else if badge > 0 {
 					ui.Box(c).MinWidth(20).PaddingX(6).PaddingY(1).Radius(10).Background(pal.pillBg).Center().Shrink(0).Children(func() {
 						ui.Text(c, fmt.Sprintf("%d", badge)).Font(macPlanetFont).FontSize(11).FontWeight(500).TextColor(pal.secondary).NoWrap()
 					})
