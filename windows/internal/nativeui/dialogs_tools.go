@@ -76,7 +76,7 @@ type toolsModalState struct {
 	logs      []applog.Entry
 }
 
-var logCategories = []string{"", "Kinpage", "IPFS", "API"}
+var logCategories = [...]string{"", applog.CategoryKinpage, applog.CategoryIPFS, applog.CategoryAPI}
 
 func (a *App) openToolsModal(tab int) {
 	a.toolsModal.open = true
@@ -1073,10 +1073,12 @@ func (a *App) viewToolsKeyImportSheet(c *ui.Context) {
 func (a *App) viewToolsLogs(c *ui.Context) {
 	pal := a.pal
 	m := &a.toolsModal
+	labels := logCategories
+	labels[0] = a.t("common.all")
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().AlignSelf(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			prev := m.logCatIdx
-			macSegmented(c, "log-cat", &m.logCatIdx, []string{a.t("common.all"), "Kinpage", "IPFS", "API"}, pal)
+			macSegmented(c, "log-cat", &m.logCatIdx, labels[:], pal)
 			if m.logCatIdx != prev {
 				a.refreshToolsTab(toolsTabLogs)
 			}

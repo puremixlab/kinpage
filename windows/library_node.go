@@ -66,7 +66,13 @@ func (l *Library) SetIPFSEnabled(enabled bool) error {
 	if !enabled {
 		l.stopProvideWorkers()
 		if l.node != nil {
-			return l.node.Close()
+			if err := l.node.Close(); err != nil {
+				applog.Global.Append(applog.CategoryIPFS, "关闭 IPFS 节点失败："+err.Error())
+				return err
+			}
+		}
+		if !wasDisabled {
+			applog.Global.Append(applog.CategoryIPFS, "已关闭 IPFS 节点")
 		}
 		return nil
 	}
@@ -140,7 +146,7 @@ func (l *Library) ExportIPNSKey(ctx context.Context, name string) (string, error
 	if err := l.node.ExportKey(name, target); err != nil {
 		return "", err
 	}
-	applog.Global.Append("IPFS", "已导出 IPNS 密钥："+name)
+	applog.Global.Append(applog.CategoryIPFS, "已导出 IPNS 密钥："+name)
 	return target, nil
 }
 
@@ -162,7 +168,7 @@ func (l *Library) ImportIPNSKey(ctx context.Context, name string) (string, error
 	if err != nil {
 		return "", err
 	}
-	applog.Global.Append("IPFS", fmt.Sprintf("已导入 IPNS 密钥：%s (%s)", name, id))
+	applog.Global.Append(applog.CategoryIPFS, fmt.Sprintf("已导入 IPNS 密钥：%s (%s)", name, id))
 	return id, nil
 }
 
@@ -186,20 +192,25 @@ func (l *Library) ensureNode(online bool) (string, string, error) {
 		return "", "", err
 	}
 	executable := filepath.Join(resources, "ipfs.exe")
-	if _, err = os.Stat(executable); err != nil {
-		return "", "", errors.New("缺少 Kubo 程序，请使用包含 Kubo 的安装包")
+	if _, err := os.Stat(executable); err != nil {
+		const message = "缺少 Kubo 程序，请使用包含 Kubo 的安装包"
+		applog.Global.Append(applog.CategoryIPFS, message)
+		return "", "", errors.New(message)
 	}
 	if l.node == nil {
 		l.setNode(ipfs.New(executable, filepath.Join(dataDir, "ipfs")))
 	}
 	if !l.node.Alive() {
 		if err = l.node.Init(); err != nil {
+			applog.Global.Append(applog.CategoryIPFS, "初始化 IPFS 节点失败："+err.Error())
 			return "", "", err
 		}
 		if online {
 			if err = l.node.Start(false); err != nil {
+				applog.Global.Append(applog.CategoryIPFS, "启动 IPFS 节点失败："+err.Error())
 				return "", "", err
 			}
+			applog.Global.Append(applog.CategoryIPFS, "IPFS 节点已启动")
 		}
 	}
 	return dataDir, executable, nil

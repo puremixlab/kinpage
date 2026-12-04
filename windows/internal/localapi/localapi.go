@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"windows/internal/applog"
 	"windows/internal/store"
 )
 
@@ -193,6 +194,7 @@ func (srv *Server) appendLog(entry LogEntry) {
 func (srv *Server) Sync(root string) error {
 	sc, err := loadStoredConfig(root)
 	if err != nil {
+		applog.Global.Append(applog.CategoryAPI, "读取本地 API 配置失败："+err.Error())
 		return err
 	}
 	srv.mu.Lock()
@@ -205,8 +207,10 @@ func (srv *Server) Sync(root string) error {
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", sc.Port))
 	if err != nil {
+		err = fmt.Errorf("无法监听本地 API 端口 %d：%w", sc.Port, err)
+		applog.Global.Append(applog.CategoryAPI, err.Error())
 		srv.mu.Unlock()
-		return fmt.Errorf("无法监听本地 API 端口 %d：%w", sc.Port, err)
+		return err
 	}
 	actualPort := ln.Addr().(*net.TCPAddr).Port
 	httpSrv := &http.Server{
@@ -218,6 +222,7 @@ func (srv *Server) Sync(root string) error {
 	srv.server = httpSrv
 	srv.running = true
 	srv.port = actualPort
+	applog.Global.Append(applog.CategoryAPI, fmt.Sprintf("本地 API 已启动（端口 %d）", actualPort))
 	srv.mu.Unlock()
 
 	go func() {
@@ -247,6 +252,11 @@ func (srv *Server) stopLocked() error {
 	if srv.listener != nil {
 		_ = srv.listener.Close()
 		srv.listener = nil
+	}
+	if err != nil {
+		applog.Global.Append(applog.CategoryAPI, "停止本地 API 时发生错误："+err.Error())
+	} else {
+		applog.Global.Append(applog.CategoryAPI, "本地 API 已停止")
 	}
 	return err
 }

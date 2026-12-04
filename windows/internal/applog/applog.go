@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+const (
+	CategoryKinpage = "Kinpage"
+	CategoryIPFS    = "IPFS"
+	CategoryAPI     = "API"
+)
+
 type Entry struct {
 	Time     string `json:"time"`
 	Category string `json:"category"`

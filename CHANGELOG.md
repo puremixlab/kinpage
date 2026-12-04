@@ -16,6 +16,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Fixed
 
+- App Logs in Global Settings now shows Kinpage startup and IPFS and Local API lifecycle diagnostics for the current session.
 - Connected the publishing node directly to Kinpin over secure WebSocket during site sync when the hosting server supports it.
 - X and Telegram article links now use the selected public gateway with the site's bound ENS name or IPNS address. Sites with a regular custom domain link directly to it.
 - Redesigned bound social links on built-in article templates (`Plain`, `Grid`, `Platinum`, `Sepia`, and `8-bit`) into styled in-layout colophons/link bars so published articles no longer fall back to unstyled bottom-left `.planet-social-extra` links.

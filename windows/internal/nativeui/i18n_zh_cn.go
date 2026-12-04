@@ -858,7 +858,7 @@ var i18nZhCN = map[string]string{
 	"tools.keys.empty":                      "暂无 IPNS 密钥（离线仓库也可导入与管理）",
 	"tools.keys.exportedMsg":                "已导出至：%s",
 	"tools.logs.clearBtn":                   "清空日志",
-	"tools.logs.empty":                      "暂无日志记录",
+	"tools.logs.empty":                      "本次运行暂无日志记录",
 	"settings.globalTitle":                  "全局设置",
 	"settings.tabDataRepo":                  "数据仓库",
 	"settings.prereq.foldersPublishIPFS":    "查看与新增文件夹可离线使用；执行文件夹发布时需先启动并联网 IPFS 节点。",

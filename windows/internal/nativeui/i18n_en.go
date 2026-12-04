@@ -858,7 +858,7 @@ var i18nEn = map[string]string{
 	"tools.keys.empty":                      "No IPNS keys yet (offline repo supports import and export)",
 	"tools.keys.exportedMsg":                "Exported to: %s",
 	"tools.logs.clearBtn":                   "Clear Logs",
-	"tools.logs.empty":                      "No log entries",
+	"tools.logs.empty":                      "No logs for this session yet",
 	"settings.globalTitle":                  "Global Settings",
 	"settings.tabDataRepo":                  "Data Repository",
 	"settings.prereq.foldersPublishIPFS":    "Listing and adding folders work offline; publishing a folder requires an online IPFS node.",
