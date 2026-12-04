@@ -14,14 +14,15 @@
   <a href="https://github.com/puremixlab/kinpage/actions/workflows/windows-ci.yml"><img src="https://github.com/puremixlab/kinpage/actions/workflows/windows-ci.yml/badge.svg" alt="Windows Checks"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-0078d4" alt="Platform: Windows x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea043" alt="MIT License"></a>
-  <a href="https://awesomemygo.dev/apps/planet-windows"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
 </p>
 
 <p>
+  <a href="https://awesomemygo.dev/apps/planet-windows"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo" height="40"></a>
+  &nbsp;
   <a href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?mode=direct">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg">
-      <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200">
+      <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="40">
     </picture>
   </a>
 </p>
@@ -52,28 +53,28 @@
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Native macOS-Style Writing Desk</strong><br />
-      Three-column MyGo Native UI with a Sequoia Letterpress Writing Desk (<em>写作台</em>) pinned at the top of the sidebar: editorial date masthead with subtle parallax, Day/Week/Month 14-week activity heatmap, draggable 3D writing medals, Trophy Shelf, local Writing Year in Review, hover-only darkroom cover reveal on 3:2 article cards, Apple Tree writing prompts, optional Amo desktop pet, and 4 custom app icons. Supports split Markdown editing with native <code>flowchart</code>/<code>mermaid</code> diagram rendering (including inline SVG in exported static HTML), draft custom URL slugs, batch &amp; drag-and-drop attachment uploads, reverse-chronological article lists with automatic background site publishing, a floating reader &amp; static-page outline panel (scrollspy heading tree, click-to-jump, reading progress, and read time), Quick Post, cross-site article moves, <code>.article.zip</code> import/export, and <code>podcast.xml</code> generation.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Built-In IPFS, IPNS, ENS &amp; Local API</strong><br />
-      Bundles Kubo for automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, <code>Ctrl+O</code> Open IPFS Resource (CID, IPNS, <code>.eth</code>/<code>.sol</code>/<code>.bit</code>/<code>.fc</code>), site-level ENS (<code>.eth</code>) binding with one-click <code>ipns://</code> Content Hash copy, live traffic &amp; <code>/p2p-circuit</code> diagnostics, configurable Public IPFS Gateways (<code>ethna.me</code>, <code>eth.limo</code>, <code>eth.sucks</code>, <code>Aleph Cloud</code>) with copyable published addresses and one-click local/remote browser preview, plus macOS Planet Local API (<code>/v0/id</code>, <code>/public/*</code> static previews, and built-in <code>/app/</code> Web Client).
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Feed, ENS &amp; Offline Reader</strong><br />
-      Follow RSS, Atom, JSON Feed, website homepages with feed auto-discovery, IPNS names, and ENSIP-15 <code>.eth</code> sites. Organize reading with Smart Feeds (<em>Today</em>, <em>Unread</em>, <em>Favorites</em>) and 6 star types, interactive GFM To-Do checkboxes, native flowchart rendering, privacy-enhanced YouTube embeds, sandboxed original webpage toggle, hybrid BM25 + semantic search, TTS narration, and offline media pinning.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Templates, Backups, Web3 &amp; Integrations</strong><br />
-      Ships with 13 templates across the Planet collection and Kinpage's original layouts, with sandboxed in-app previews and static HTML export. Supports <code>.planet</code> backup import/export and custom repository relocation. Integrates <strong>Kinpin</strong> (<code>pin.ethna.me</code>) verified hosting, Cloudflare Pages, SSH/rsync, Pinnable, Filebase, Farcaster <code>.well-known/farcaster.json</code>, EIP-681 ETH creator tipping, Plausible, Telegram, and X sync.
-    </td>
-  </tr>
-</table>
+### Native macOS-Style Writing Desk
+- **Sequoia Letterpress Workspace (写作台)** — Date masthead with subtle parallax, Day/Week/Month 14-week activity heatmap, draggable 3D writing medals, Trophy Shelf, local Writing Year in Review, and 3:2 article cards with hover darkroom cover reveal.
+- **Markdown & Media Authoring** — Split Markdown editor with native `flowchart`/`mermaid` rendering (inline SVG in static HTML), draft custom URL slugs, batch & drag-and-drop attachments, and Apple Tree writing prompts.
+- **Publishing & Organization** — Reverse-chronological article lists with auto background publishing, floating reader & static-page outline panel (scrollspy, click-to-jump, progress, read time), Quick Post, cross-site moves, `.article.zip` import/export, and `podcast.xml`.
+- **Personalization** — Optional Amo desktop pet and 4 custom app icons.
+
+### Built-In IPFS, IPNS, ENS & Local API
+- **Bundled Kubo Node** — Automatic IPNS publishing, background renewal, Quick vs. Full rebuilds, and live traffic & `/p2p-circuit` diagnostics.
+- **Decentralized Addressing** — `Ctrl+O` Open IPFS Resource (CID, IPNS, `.eth`/`.sol`/`.bit`/`.fc`) and site-level ENS (`.eth`) binding with one-click `ipns://` Content Hash copy.
+- **Public Gateways & Previews** — Switchable gateways (`ethna.me`, `eth.limo`, `eth.sucks`, `Aleph Cloud`), copyable published URLs, and one-click local/remote browser preview.
+- **Local API** — Compatible `/v0/id`, `/public/*` static previews, and built-in `/app/` Web Client.
+
+### Feed, ENS & Offline Reader
+- **Broad Protocol Support** — Follow RSS, Atom, JSON Feed, website homepages with auto-discovery, IPNS names, and ENSIP-15 `.eth` sites.
+- **Smart Organization** — *Today*, *Unread*, and *Favorites* views with 6 star types.
+- **Rich Reading Experience** — Interactive GFM To-Do checkboxes, native flowchart rendering, privacy-enhanced YouTube embeds, sandboxed original webpage toggle, hybrid BM25 + semantic search, TTS narration, and offline media pinning.
+
+### Templates, Backups, Web3 & Integrations
+- **13 Built-In Templates** — Planet collection and Kinpage original layouts, with sandboxed in-app previews and static HTML export.
+- **Portable Data** — `.planet` backup import/export and custom repository relocation.
+- **Hosting & Deployments** — **Kinpin** (`pin.ethna.me`) verified hosting, Cloudflare Pages, SSH/rsync, Pinnable, and Filebase.
+- **Web3 & Social Sync** — Farcaster `.well-known/farcaster.json`, EIP-681 ETH creator tipping, Plausible analytics, Telegram, and X sync.
 
 ## Publishing Ecosystem
 

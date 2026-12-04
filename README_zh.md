@@ -14,14 +14,15 @@
   <a href="https://github.com/puremixlab/kinpage/actions/workflows/windows-ci.yml"><img src="https://github.com/puremixlab/kinpage/actions/workflows/windows-ci.yml/badge.svg" alt="Windows Checks"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-0078d4" alt="平台：Windows x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea043" alt="MIT 许可证"></a>
-  <a href="https://awesomemygo.dev/apps/planet-windows"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
 </p>
 
 <p>
+  <a href="https://awesomemygo.dev/apps/planet-windows"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo" height="40"></a>
+  &nbsp;
   <a href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?hl=zh-cn&gl=CN&mode=direct">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20light.svg">
-      <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" alt="从 Microsoft 获取" width="200">
+      <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" alt="从 Microsoft 获取" height="40">
     </picture>
   </a>
 </p>
@@ -52,28 +53,28 @@
 
 ## 核心特性
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>原生 macOS 风格写作台与内容管理</strong><br />
-      三栏 MyGo 原生界面，侧栏置顶 Sequoia 活版印纸风格<strong>写作台</strong>（带轻微视差的日期刊头、日/周/月 14 周热力条、可拖拽 3D 写作徽章、写作荣誉墙、本地年度写作回顾与悬停暗房显影的 3:2 文章卡片）；内置编辑器苹果树写作灵感、可选 Amo 桌面小宠与 4 款应用图标。支持 Markdown 分栏编辑、原生 <code>flowchart</code> / <code>mermaid</code> 流程图渲染（静态站点导出内联 SVG）、草稿自定义 URL slug、批量及拖拽附件上传、文章按时间倒序排列并支持发布草稿后自动后台发布站点、阅读器与静态文章页浮动目录大纲面板（标题树、滚动高亮、点击跳转、阅读进度条与预计阅读时间）、快捷发文、跨站点移动文章、<code>.article.zip</code> 单篇导入导出与 <code>podcast.xml</code> 播客生成。
-    </td>
-    <td width="50%" valign="top">
-      <strong>内置 IPFS / IPNS、ENS 与本地 API</strong><br />
-      随包内置 Kubo 节点，支持自动发布、后台 IPNS 续期、快速/完整重建、<code>Ctrl+O</code> 打开 IPFS 资源（CID / IPNS / <code>.eth</code> / <code>.sol</code> / <code>.bit</code> / <code>.fc</code>）、站点级 ENS（<code>.eth</code>）绑定与一键复制 <code>ipns://</code> Content Hash、实时流量与中继诊断、可切换公共 IPFS 网关（<code>ethna.me</code>、<code>eth.limo</code>、<code>eth.sucks</code>、<code>Aleph Cloud</code>）、一键复制已发布地址与文章本地/公网浏览器预览，以及对齐原版的 Local API（<code>/v0/id</code>、<code>/public/*</code> 静态预览与内置 <code>/app/</code> Web 客户端）。
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>订阅、ENS 与离线阅读</strong><br />
-      支持 RSS、Atom、JSON Feed、网站首页自动发现、IPNS 与 ENSIP-15 <code>.eth</code> 站点；提供「今天 / 未读 / 收藏」智能视图与 6 类多类型星标、可交互待办清单、原生流程图渲染、隐私增强 YouTube 嵌入、沙箱原网页切换、BM25 + 语义混合检索、语音朗读及离线固定阅读。
-    </td>
-    <td width="50%" valign="top">
-      <strong>站点模板、备份、Web3 与外部集成</strong><br />
-      内置 13 套模板，包含 Planet 原版及邻页原创版式，支持沙箱内嵌预览和静态 HTML 导出。支持 <code>.planet</code> 备份导入导出与数据仓库迁移，集成 <strong>Kinpin</strong>（<code>pin.ethna.me</code>）核验托管固定服务、Cloudflare Pages、SSH/rsync、Pinnable、Filebase、Farcaster <code>.well-known/farcaster.json</code>、EIP-681 ETH 打赏、Plausible、Telegram 与 X 同步。
-    </td>
-  </tr>
-</table>
+### 原生 macOS 风格写作台与内容管理
+- **Sequoia 活版印纸写作台**：侧栏置顶展示带轻微视差的日期刊头、日/周/月 14 周写作热力条、可拖拽 3D 写作徽章、写作荣誉墙、本地年度写作回顾，以及悬停暗房显影的 3:2 文章卡片。
+- **Markdown 与媒体创作**：分栏 Markdown 编辑、原生 `flowchart` / `mermaid` 流程图渲染（静态导出内联 SVG）、草稿自定义 URL slug、批量及拖拽附件上传、编辑器苹果树写作灵感。
+- **发布与内容组织**：文章按时间倒序排列并支持发布草稿后自动后台发布站点、阅读器与静态文章页浮动目录大纲面板（标题树、滚动高亮、点击跳转、阅读进度与预计阅读时间）、快捷发文、跨站点移动文章、`.article.zip` 单篇导入导出与 `podcast.xml` 播客生成。
+- **个性化体验**：支持可选 Amo 桌面小宠与 4 款应用图标切换。
+
+### 内置 IPFS / IPNS、ENS 与本地 API
+- **内置 Kubo 节点**：支持自动发布、后台 IPNS 续期、快速/完整重建，以及实时流量与 `/p2p-circuit` 中继诊断。
+- **去中心化寻址**：`Ctrl+O` 打开 IPFS 资源（CID / IPNS / `.eth` / `.sol` / `.bit` / `.fc`），支持站点级 ENS（`.eth`）绑定与一键复制 `ipns://` Content Hash。
+- **公共网关与预览**：可切换公共 IPFS 网关（`ethna.me`、`eth.limo`、`eth.sucks`、`Aleph Cloud`），支持一键复制已发布地址与文章本地/公网浏览器预览。
+- **本地 API**：对齐原版 Local API（`/v0/id`、`/public/*` 静态预览与内置 `/app/` Web 客户端）。
+
+### 订阅、ENS 与离线阅读
+- **多协议订阅**：支持 RSS、Atom、JSON Feed、网站首页自动发现、IPNS 与 ENSIP-15 `.eth` 站点。
+- **智能整理**：提供「今天 / 未读 / 收藏」智能视图与 6 类多类型星标。
+- **沉浸阅读体验**：支持可交互待办清单、原生流程图渲染、隐私增强 YouTube 嵌入、沙箱原网页切换、BM25 + 语义混合检索、语音朗读及离线固定阅读。
+
+### 站点模板、备份、Web3 与外部集成
+- **13 套内置模板**：涵盖 Planet 原版及邻页原创版式，支持沙箱内嵌预览与静态 HTML 导出。
+- **数据可迁移**：支持 `.planet` 备份导入导出与数据仓库迁移。
+- **托管与部署**：集成 **Kinpin**（`pin.ethna.me`）核验托管固定服务、Cloudflare Pages、SSH/rsync、Pinnable 与 Filebase。
+- **Web3 与社交同步**：支持 Farcaster `.well-known/farcaster.json`、EIP-681 ETH 打赏、Plausible 统计、Telegram 与 X 同步。
 
 ## 发布与在线访问生态
 
