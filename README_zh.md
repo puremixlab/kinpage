@@ -30,7 +30,6 @@
 <p>
   <a href="README.md">English</a> ·
   <strong>简体中文</strong> ·
-  <a href="#下载安装">下载安装</a> ·
   <a href="#核心特性">核心特性</a> ·
   <a href="#发布与在线访问生态">发布与在线访问生态</a> ·
   <a href="#界面预览">界面预览</a> ·
@@ -153,20 +152,6 @@
     </td>
   </tr>
 </table>
-
-## 下载安装
-
-| 版本 | 适用平台 | 运行环境 | 校验与说明 |
-| --- | --- | --- | --- |
-| **[邻页 · Kinpage v0.1.8](https://github.com/puremixlab/kinpage/releases/tag/v0.1.8)** | Windows x64 | Windows 10/11 + WebView2 Runtime | [Release 页面](https://github.com/puremixlab/kinpage/releases)（支持 Microsoft Store MSIX / 独立 NSIS 安装包、SHA-256 与源码归档） |
-
-可从 Release 页面下载 Windows x64 安装包。商店构建和侧载要求见 [MSIX 打包文档](windows/docs/msix-packaging.md)。
-
-> [!NOTE]
-> **已发布的 v0.1.8 NSIS 和 MSIX 安装包均未签名。** 可用发行页公布的 SHA-256 校验下载文件的完整性。签名稳定版仍需核验发布者并完成 Windows 原生验收。详见[稳定版发行规范](docs/releasing.md)。
-
-> [!WARNING]
-> 导出的 `.planet` 备份包含**未加密的 IPNS 私钥**，请妥善保管，切勿上传到公开仓库或网盘。
 
 ## 快速上手
 
