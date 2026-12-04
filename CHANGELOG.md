@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-04
+
 ### Added
 
 - Added `eth.limo` for ENS site links. When selected, raw IPNS and CID links use `ethna.me`.
