@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/net/html"
 	"windows/internal/feeds"
+	"windows/internal/preview"
 )
 
 // htmlToReadableMarkdown converts simple RSS/Atom HTML fragments into clean
@@ -24,6 +25,34 @@ func formatMarkdownImage(alt, rawURL string) string {
 		return "![" + cleanAlt + "](<" + u + ">)"
 	}
 	return "![" + cleanAlt + "](" + u + ")"
+}
+
+func formatYouTubeMarkdown(rawURL, title string) (string, bool) {
+	id, ok := preview.ExtractYouTubeID(rawURL)
+	if !ok {
+		return "", false
+	}
+	watchURL := "https://www.youtube.com/watch?v=" + id
+	cleanTitle := strings.Join(strings.Fields(title), " ")
+	cleanTitle = strings.ReplaceAll(cleanTitle, "[", "(")
+	cleanTitle = strings.ReplaceAll(cleanTitle, "]", ")")
+	if cleanTitle != "" {
+		return "\n\n[" + cleanTitle + "](" + watchURL + ")\n\n", true
+	}
+	return "\n\n" + watchURL + "\n\n", true
+}
+
+func attrValue(n *html.Node, keys ...string) string {
+	for _, k := range keys {
+		for _, attr := range n.Attr {
+			if strings.EqualFold(attr.Key, k) {
+				if val := strings.TrimSpace(attr.Val); val != "" {
+					return val
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func firstSrcsetURL(srcset string) string {
@@ -151,6 +180,13 @@ func htmlToReadableMarkdownWithBase(raw, baseURL string) string {
 					out.WriteString("\n\n" + formatMarkdownImage("", resolved) + "\n\n")
 				}
 				return
+			case "iframe", "embed", "oembed", "object":
+				rawSrc := attrValue(n, "src", "data-src", "data-lazy-src", "url", "data", "href")
+				title := attrValue(n, "title", "aria-label", "alt")
+				if ytMD, ok := formatYouTubeMarkdown(rawSrc, title); ok {
+					out.WriteString(ytMD)
+					return
+				}
 			case "img":
 				chosen, alt := extractImgURL(n, "")
 				if chosen != "" {
@@ -228,20 +264,38 @@ func htmlToReadableMarkdownWithBase(raw, baseURL string) string {
 				out.WriteString("`")
 				return
 			case "a":
+				href := attrValue(n, "href")
 				// RSS/Atom feeds frequently wrap images inside <a href="..."><img src="..."></a>.
-				// Preserve nested images by walking children normally instead of dropping non-text nodes.
+				// Convert YouTube thumbnail links to standalone YouTube cards; otherwise preserve nested images.
 				if nodeContainsImage(n) {
+					if href != "" {
+						title := attrValue(n, "title", "aria-label")
+						if title == "" {
+							var findAlt func(*html.Node) string
+							findAlt = func(cur *html.Node) string {
+								if cur.Type == html.ElementNode && strings.EqualFold(cur.Data, "img") {
+									if alt := attrValue(cur, "alt", "title"); alt != "" {
+										return alt
+									}
+								}
+								for ch := cur.FirstChild; ch != nil; ch = ch.NextSibling {
+									if alt := findAlt(ch); alt != "" {
+										return alt
+									}
+								}
+								return ""
+							}
+							title = findAlt(n)
+						}
+						if ytMD, ok := formatYouTubeMarkdown(href, title); ok {
+							out.WriteString(ytMD)
+							return
+						}
+					}
 					for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 						walk(ch)
 					}
 					return
-				}
-				href := ""
-				for _, attr := range n.Attr {
-					if strings.EqualFold(attr.Key, "href") {
-						href = strings.TrimSpace(attr.Val)
-						break
-					}
 				}
 				var label strings.Builder
 				var collect func(*html.Node)
@@ -257,6 +311,10 @@ func htmlToReadableMarkdownWithBase(raw, baseURL string) string {
 				text := strings.TrimSpace(label.String())
 				if href != "" && text != "" {
 					out.WriteString("[" + text + "](" + href + ")")
+				} else if href != "" {
+					if ytMD, ok := formatYouTubeMarkdown(href, attrValue(n, "title", "aria-label")); ok {
+						out.WriteString(ytMD)
+					}
 				} else if text != "" {
 					out.WriteString(text)
 				}
