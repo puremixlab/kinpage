@@ -277,6 +277,16 @@ func (a *App) siteAvatar(c *ui.Context, site store.Site, index int, size float32
 	avatarCircleIndexed(c, site.Name, index, size)
 }
 
+func (a *App) siteAvatarSquare(c *ui.Context, site store.Site, index int, size float32) {
+	if bmp := a.bitmapForDataURL(site.AvatarPNG, siteAvatarBitmapMaxSide); bmp != nil {
+		ui.Box(c).Size(size, size).Shrink(0).Children(func() {
+			ui.Image(c, bmp).Size(size, size)
+		})
+		return
+	}
+	avatarCircleIndexed(c, site.Name, index, size)
+}
+
 func (a *App) subAvatar(c *ui.Context, sub store.Subscription, size float32, pal macPalette) {
 	if bmp := a.bitmapForDataURL(sub.Feed.IconPNG, 64); bmp != nil {
 		ui.Box(c).Size(size, size).Radius(5).Clip().Shrink(0).Children(func() {

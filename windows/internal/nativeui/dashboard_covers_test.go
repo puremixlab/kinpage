@@ -1,8 +1,11 @@
 package nativeui
 
 import (
+	"bytes"
 	"fmt"
 	"image"
+	"image/color"
+	"image/png"
 	"testing"
 	"time"
 
@@ -127,5 +130,158 @@ func TestWritingDeskDarkroomHoverRevealForArticleAndDraft(t *testing.T) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func cardBottomTitleDiffCount(a, b image.Image, r ui.Rect) int {
+	if a == nil || b == nil {
+		return 0
+	}
+	x0 := max(int(r.X)+12, a.Bounds().Min.X)
+	x1 := min(int(r.X+r.W)-12, a.Bounds().Max.X)
+	y0 := max(int(r.Y+r.H)-48, a.Bounds().Min.Y)
+	y1 := min(int(r.Y+r.H)-10, a.Bounds().Max.Y)
+	diff := 0
+	for y := y0; y < y1; y += 2 {
+		for x := x0; x < x1; x += 2 {
+			r1, g1, b1, _ := a.At(x, y).RGBA()
+			r2, g2, b2, _ := b.At(x, y).RGBA()
+			if r1 != r2 || g1 != g2 || b1 != b2 {
+				diff++
+			}
+		}
+	}
+	return diff
+}
+
+func TestWritingDeskCardTitleMarqueeRepeatsAndRestarts(t *testing.T) {
+	now := time.Now()
+	longTitle := "黄仁勋参议院听证会完整中文字幕版【新闻特写】这是一段非常长的标题用来触发横向滚动效果"
+	backend := &fakeBackend{
+		sites: []store.Site{
+			{ID: "s1", Name: "kinpage", Created: now.AddDate(0, -1, 0), LastPublished: &now},
+		},
+		articles: []store.Article{
+			{
+				ID: "a1", SiteID: "s1", Title: longTitle,
+				Content: "正文内容", Created: now.AddDate(0, 0, -1), Modified: now,
+			},
+			{
+				ID: "a2", SiteID: "s1", Title: "第二篇文章",
+				Content: "正文内容", Created: now.AddDate(0, 0, -2), Modified: now.AddDate(0, 0, -1),
+			},
+			{
+				ID: "a3", SiteID: "s1", Title: "第三篇文章",
+				Content: "正文内容", Created: now.AddDate(0, 0, -3), Modified: now.AddDate(0, 0, -2),
+			},
+		},
+	}
+
+	app := New(backend)
+	tt := ui.NewTester(app.View, 1360, 860)
+	tt.Move(4, 4)
+	tt.Frame()
+
+	rect, ok := tt.Find(longTitle)
+	if !ok {
+		t.Fatalf("could not find card for %q", longTitle)
+	}
+
+	// First hover: should scroll title horizontally after lead pause.
+	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.Frame()
+	startImg1 := tt.Image()
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	midImg1 := tt.Image()
+	if diff := cardBottomTitleDiffCount(startImg1, midImg1, rect); diff < 15 {
+		t.Fatalf("expected first hover to scroll overflowing title, only %d title pixels changed", diff)
+	}
+
+	// Leave card, wait, then hover a second time: must restart and scroll again.
+	tt.Move(4, 4)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+
+	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.Frame()
+	startImg2 := tt.Image()
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	midImg2 := tt.Image()
+	if diff := cardBottomTitleDiffCount(startImg2, midImg2, rect); diff < 15 {
+		t.Fatalf("expected second hover to restart and scroll overflowing title, only %d title pixels changed", diff)
+	}
+}
+
+type coverAttachmentBackend struct {
+	*fakeBackend
+	files map[string][]byte
+}
+
+func (b *coverAttachmentBackend) ReadMarkdownAttachment(siteID, articleID, draftID, name string) ([]byte, string, error) {
+	if raw, ok := b.files[name]; ok {
+		return raw, "image/png", nil
+	}
+	return nil, "", fmt.Errorf("not found: %s", name)
+}
+
+func makeSolidTestPNG(c color.RGBA) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for y := range 32 {
+		for x := range 32 {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+func TestWritingDeskCardUsesArticleImageAttachmentCover(t *testing.T) {
+	now := time.Now()
+	bluePNG := makeSolidTestPNG(color.RGBA{R: 24, G: 112, B: 224, A: 255})
+	backend := &coverAttachmentBackend{
+		fakeBackend: &fakeBackend{
+			sites: []store.Site{
+				{ID: "s1", Name: "kinpage", Created: now.AddDate(0, -1, 0), LastPublished: &now},
+			},
+			articles: []store.Article{
+				{
+					ID: "a1", SiteID: "s1", Title: "带图片附件的文章",
+					Content: "正文", Attachments: []string{"photo.png"},
+					Created: now.AddDate(0, 0, -1), Modified: now,
+				},
+				{
+					ID: "a2", SiteID: "s1", Title: "纯文字文章",
+					Content: "正文",
+					Created: now.AddDate(0, 0, -2), Modified: now.AddDate(0, 0, -1),
+				},
+			},
+		},
+		files: map[string][]byte{
+			"photo.png": bluePNG,
+		},
+	}
+
+	app := New(backend)
+	if app.articleCovers["art:s1:a1"] == nil {
+		t.Fatalf("expected article attachment cover to be loaded for art:s1:a1")
+	}
+	if app.articleCovers["art:s1:a2"] != nil {
+		t.Fatalf("expected no custom attachment cover for art:s1:a2")
+	}
+
+	tt := ui.NewTester(app.View, 1360, 860)
+	tt.Frame()
+	rect, ok := tt.Find("带图片附件的文章")
+	if !ok {
+		t.Fatalf("could not find card for 带图片附件的文章")
+	}
+	rendered := tt.Image()
+	px := rendered.RGBAAt(int(rect.X+rect.W/2), int(rect.Y+28))
+	if px.B <= px.R+40 {
+		t.Fatalf("expected blue attachment cover to render on card, got rgba=%+v", px)
 	}
 }

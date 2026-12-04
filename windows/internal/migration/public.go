@@ -205,9 +205,11 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 		}
 		hasSettings = true
 	}
-	for _, name := range []string{"avatar.png", "favicon.ico"} {
-		if err := copyPublicSiteImage(archive, destination, name); err != nil {
-			return err
+	if site.AvatarPNG == "" {
+		for _, name := range []string{"avatar.png", "favicon.ico"} {
+			if err := copyPublicSiteImage(archive, destination, name); err != nil {
+				return err
+			}
 		}
 	}
 	if err := sitegen.RenderWithTemplateSettingsForOwnership(destination, site, generated, templateDir, settings, marker); err != nil {

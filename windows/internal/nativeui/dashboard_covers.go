@@ -73,25 +73,37 @@ func writingDeskCoverFor(key string) *ui.Bitmap {
 	return writingDeskCovers[idx]
 }
 
-// viewDarkroomCoverOverlay renders the hover/focus-revealed "Darkroom Reveal"
-// cover layer behind Writing Desk article and draft cards. At rest the card
-// stays pure Sequoia Letterpress paper; on hover or keyboard focus the card's
-// artwork gently develops under a vertical paper-fade scrim tuned for Light and
-// Dark legibility.
+// viewDarkroomCoverOverlay renders the gallery cover layer behind Writing Desk
+// article and draft cards. At rest the deterministic artwork is visible beneath
+// a bottom-weighted paper-fade scrim for crisp title legibility; on hover or
+// keyboard focus the cover brightens as the upper scrim lifts.
 func viewDarkroomCoverOverlay(c *ui.Context, key string, bmp *ui.Bitmap, revealed bool, pal macPalette) {
-	if bmp == nil || !revealed {
+	if bmp == nil {
 		return
 	}
 	base := pal.prefsCard
-	topAlpha := float32(0.32)
-	midAlpha := float32(0.86)
-	botAlpha := float32(0.96)
-	imgOpacity := float32(0.92)
+	topAlpha := float32(0.28)
+	midAlpha := float32(0.54)
+	botAlpha := float32(0.95)
+	imgOpacity := float32(0.82)
 	if pal.dark {
-		topAlpha = 0.52
-		midAlpha = 0.88
-		botAlpha = 0.97
-		imgOpacity = 0.78
+		topAlpha = 0.44
+		midAlpha = 0.66
+		botAlpha = 0.96
+		imgOpacity = 0.68
+	}
+	if revealed {
+		if pal.dark {
+			topAlpha = 0.14
+			midAlpha = 0.42
+			botAlpha = 0.94
+			imgOpacity = 0.92
+		} else {
+			topAlpha = 0.04
+			midAlpha = 0.28
+			botAlpha = 0.92
+			imgOpacity = 1.0
+		}
 	}
 	ui.Box(c.Key(key)).Absolute().Fill().ZIndex(0).Transition(darkroomRevealTransition).Children(func() {
 		ui.Image(c, bmp).Absolute().Fill().Fit(ui.Cover).Opacity(imgOpacity)
@@ -99,8 +111,9 @@ func viewDarkroomCoverOverlay(c *ui.Context, key string, bmp *ui.Bitmap, reveale
 			Angle: 180,
 			Stops: []ui.GradientStop{
 				{Color: base.Alpha(topAlpha), At: 0},
-				{Color: base.Alpha(midAlpha), At: 0.56},
-				{Color: base.Alpha(botAlpha), At: 1},
+				{Color: base.Alpha(midAlpha), At: 0.46},
+				{Color: base.Alpha(botAlpha), At: 0.88},
+				{Color: base.Alpha(0.98), At: 1},
 			},
 		})
 	})

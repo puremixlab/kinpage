@@ -813,108 +813,164 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 		if len(items) < cols {
 			cols = len(items)
 		}
-		ui.Column(c).AlignSelf(ui.Stretch).Gap(16).Children(func() {
+		cardW := (containerW - float32(cols-1)*16) / float32(cols)
+		titleViewportW := max(cardW-36, 120)
+		reduceMotion := c.Preferences().ReduceMotion
+		ui.Column(c).AlignSelf(ui.Stretch).Gap(22).Children(func() {
 			for rowStart := 0; rowStart < len(items); rowStart += cols {
-				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Gap(16).Children(func() {
-					for col := range cols {
-						idx := rowStart + col
-						if idx >= len(items) {
-							ui.Box(c).Grow(1).MinWidth(0)
-							continue
-						}
-						item := items[idx]
-						entry := item.entry
-						siteID, itemID := entry.SiteID, entry.ID
-						title := a.fallbackTitle(entry.Title)
-						siteName := a.fallbackTitle(entry.SiteName)
-						label := fmt.Sprintf("%s  ·  %s", title, siteName)
-						prefix := "art:"
-						cardKey := "dash-art-" + itemID
-						if item.isDraft {
-							prefix = "draft:"
-							cardKey = "dash-draft-" + itemID
-						}
-						cacheKey := prefix + siteID + ":" + itemID
-						excerpt := ""
-						wordCount := 0
-						if a.articleExcerpts != nil {
-							excerpt = a.articleExcerpts[cacheKey]
-						}
-						if a.articleWordCounts != nil {
-							wordCount = a.articleWordCounts[cacheKey]
-						}
-						if item.isDraft && excerpt == "" {
-							excerpt = a.t("dashboard.localDraftHint")
-						}
+				ui.Column(c).AlignSelf(ui.Stretch).Gap(0).Children(func() {
+					ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Gap(16).Padding(0, 10, 0, 10).Children(func() {
+						for col := range cols {
+							idx := rowStart + col
+							if idx >= len(items) {
+								ui.Box(c).Grow(1).MinWidth(0)
+								continue
+							}
+							item := items[idx]
+							entry := item.entry
+							siteID, itemID := entry.SiteID, entry.ID
+							title := a.fallbackTitle(entry.Title)
+							siteName := a.fallbackTitle(entry.SiteName)
+							label := fmt.Sprintf("%s  ·  %s", title, siteName)
+							prefix := "art:"
+							cardKey := "dash-art-" + itemID
+							if item.isDraft {
+								prefix = "draft:"
+								cardKey = "dash-draft-" + itemID
+							}
+							cacheKey := prefix + siteID + ":" + itemID
 
-						metaLeft := siteName
-						if item.isDraft {
-							metaLeft = a.tf("dashboard.draftSuffix", siteName)
-						}
-						dotColor := a.siteStatusDotColor(siteID)
+							metaLeft := siteName
+							if item.isDraft {
+								metaLeft = a.tf("dashboard.draftSuffix", siteName)
+							}
+							dotColor := a.siteStatusDotColor(siteID)
+							shortDate := a.formatShortDate(entry.Modified)
 
-						coverBmp := writingDeskCoverFor(cacheKey)
-						card := ui.ButtonBase(c.Key(cardKey)).Label(label).
-							Grow(1).MinWidth(0).MinHeight(148).Radius(10).
-							Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
-							Shadow(0, 2, 8, 0, pal.prefsCardShadow).
-							Cursor(ui.CursorPointer).Transition(motionMicroTransition)
-						revealed := card.Hovered() || card.FocusVisible()
-						if card.Pressed() {
-							card.Background(pal.active).Border(0.5, hoverBorder)
-						} else if revealed {
-							card.Background(hoverBg).Border(0.5, hoverBorder)
-						}
-						card.Children(func() {
-							ui.Column(c).Fill().Radius(10).Clip().AlignItems(ui.Start).Children(func() {
-								viewDarkroomCoverOverlay(c, "cover-"+cardKey, coverBmp, revealed, pal)
-								// Top 0.5px specular light edge (Letterpress Paper).
-								ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).ZIndex(1).Background(topHighlight)
-								ui.Column(c).Fill().ZIndex(1).Padding(18, 20, 15, 20).Gap(8).AlignItems(ui.Start).Children(func() {
-									// Top metadata: site dot + site name on left, date on right.
-									ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-										ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {
-											ui.Box(c).Size(5.5, 5.5).Radius(3).Background(dotColor).Shrink(0)
-											ui.Text(c, metaLeft).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).NoWrap().Ellipsis("…")
-										})
-										ui.Text(c, a.formatShortDate(entry.Modified)).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).Shrink(0).NoWrap()
-									})
-									// Bold editorial title.
-									ui.Text(c, title).Font(macPlanetFont).FontSize(15).FontWeight(600).LetterSpacing(-0.015).
-										TextColor(pal.prefsInk).MaxLines(2).Ellipsis("…")
-									// Prose excerpt.
-									if excerpt != "" {
-										ui.Text(c, excerpt).Font(macPlanetFont).FontSize(13).TextColor(pal.prefsSecondary).
-											MaxLines(3).Ellipsis("…")
-									}
-									ui.Box(c).Grow(1)
-									// Subtle hairline footer: word count left, hover/focus-revealed action right.
-									ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(pal.prefsCardBorder)
-									ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(6, 0, 0, 0).Children(func() {
-										ui.Text(c, a.formatWordCount(wordCount)).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).NoWrap()
-										if revealed {
-											actionText := a.t("dashboard.readAction")
-											if item.isDraft {
-												actionText = a.t("dashboard.continueWritingAction")
+							coverBmp := a.articleCovers[cacheKey]
+							if coverBmp == nil {
+								coverBmp = writingDeskCoverFor(cacheKey)
+							}
+							textW, _ := c.MeasureText(0, ui.Span{Text: title, Font: macPlanetFont, Size: 18, Weight: 600})
+							overflow := textW - titleViewportW
+							card := ui.ButtonBase(c.Key(cardKey)).Label(label).
+								Grow(1).MinWidth(0).MinHeight(188).Radius(8).
+								Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
+								Shadow(0, 6, 14, -2, pal.prefsCardShadow).
+								Cursor(ui.CursorPointer).Transition(motionMicroTransition)
+							if overflow > 0 {
+								card.Tooltip(title)
+							}
+							revealed := card.Hovered() || card.FocusVisible()
+							if a.cardMarqueeRun == nil {
+								a.cardMarqueeRun = make(map[string]uint64)
+							}
+							if a.cardMarqueePrev == nil {
+								a.cardMarqueePrev = make(map[string]bool)
+							}
+							if revealed && !a.cardMarqueePrev[cardKey] {
+								a.cardMarqueeRun[cardKey]++
+							}
+							a.cardMarqueePrev[cardKey] = revealed
+							if card.Pressed() {
+								card.Background(pal.active).Border(0.5, hoverBorder)
+							} else if revealed {
+								card.Background(hoverBg).Border(0.5, hoverBorder)
+							}
+							offsetX := float32(0)
+							scrollActive := revealed && overflow > 0 && !reduceMotion
+							if scrollActive {
+								const speedPx = float32(55)
+								scrollDur := time.Duration(float64(overflow) / float64(speedPx) * float64(time.Second))
+								if scrollDur < 1200*time.Millisecond {
+									scrollDur = 1200 * time.Millisecond
+								} else if scrollDur > 4500*time.Millisecond {
+									scrollDur = 4500 * time.Millisecond
+								}
+								const (
+									leadPause = 280 * time.Millisecond
+									tailPause = 900 * time.Millisecond
+									returnDur = 420 * time.Millisecond
+								)
+								tl := card.Timeline("card-title-marquee", ui.TimelineOptions{
+									Run:         a.cardMarqueeRun[cardKey],
+									Repeat:      ui.RepeatForever,
+									RepeatDelay: 400 * time.Millisecond,
+								})
+								offsetX = tl.Tween(ui.Tween{From: 0, To: -overflow, Duration: scrollDur, Ease: ui.EaseOut}, ui.AtTime(leadPause))
+								offsetX += tl.Tween(ui.Tween{From: 0, To: overflow, Duration: returnDur, Ease: ui.EaseOut}, ui.AtTime(leadPause+scrollDur+tailPause))
+							}
+							card.Children(func() {
+								ui.Column(c).Fill().Radius(8).Clip().AlignItems(ui.Start).Children(func() {
+									viewDarkroomCoverOverlay(c, "cover-"+cardKey, coverBmp, revealed, pal)
+									// Top 0.5px specular light edge (Letterpress Paper).
+									ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).ZIndex(1).Background(topHighlight)
+									ui.Column(c).Fill().ZIndex(1).Padding(16, 18, 16, 18).Gap(8).AlignItems(ui.Start).Children(func() {
+										// Top metadata: borderless dot + site · date on left, hover/focus action on right.
+										ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+											ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {
+												ui.Box(c).Size(5.5, 5.5).Radius(3).Background(dotColor).Shrink(0)
+												ui.Text(c, metaLeft+" · "+shortDate).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsInk.Alpha(0.82)).NoWrap().Ellipsis("…")
+											})
+											if revealed {
+												actionText := a.t("dashboard.readAction")
+												if item.isDraft {
+													actionText = a.t("dashboard.continueWritingAction")
+												}
+												ui.Text(c, actionText).Font(macPlanetFont).FontSize(11).FontWeight(500).TextColor(pal.prefsInk).Shrink(0).NoWrap()
 											}
-											ui.Text(c, actionText).Font(macPlanetFont).FontSize(11).FontWeight(500).TextColor(pal.prefsInk).NoWrap()
+										})
+										ui.Box(c).Grow(1)
+										// Single-line 18px editorial title; scrolls horizontally on hover/focus when overflowing.
+										if scrollActive {
+											ui.Row(c).AlignSelf(ui.Stretch).Height(26).Clip().AlignItems(ui.Center).Justify(ui.Start).Children(func() {
+												ui.Row(c).AlignItems(ui.Center).Translate(offsetX, 0).Children(func() {
+													ui.Text(c, title).Font(macPlanetFont).FontSize(18).FontWeight(600).LetterSpacing(-0.015).
+														TextColor(pal.prefsInk).NoWrap()
+												})
+											})
+										} else {
+											ui.Row(c).AlignSelf(ui.Stretch).Height(26).AlignItems(ui.Center).Justify(ui.Start).Children(func() {
+												ui.Text(c, title).Font(macPlanetFont).FontSize(18).FontWeight(600).LetterSpacing(-0.015).
+													TextColor(pal.prefsInk).MaxLines(1).Ellipsis("…")
+											})
 										}
 									})
 								})
 							})
-						})
-						if card.Clicked() {
-							if item.isDraft {
-								a.openDraftByID(siteID, itemID)
-							} else {
-								a.openArticleForRead(siteID, itemID)
+							if card.Clicked() {
+								if item.isDraft {
+									a.openDraftByID(siteID, itemID)
+								} else {
+									a.openArticleForRead(siteID, itemID)
+								}
 							}
 						}
-					}
+					})
+					viewDashboardShelfLedge(c, pal, topHighlight)
 				})
 			}
 		})
 	})
+}
+
+func viewDashboardShelfLedge(c *ui.Context, pal macPalette, topHighlight ui.Color) {
+	ledgeBg := ui.RGB(233, 235, 239)
+	ledgeBottom := pal.prefsCardBorder
+	ledgeShadow := ui.RGBA(15, 23, 42, 0.08)
+	if pal.dark {
+		ledgeBg = ui.RGB(44, 46, 52)
+		ledgeBottom = ui.RGBA(0, 0, 0, 0.45)
+		ledgeShadow = ui.RGBA(0, 0, 0, 0.42)
+	}
+	ui.Column(c).AlignSelf(ui.Stretch).Height(6).Radius(3).Clip().
+		Background(ledgeBg).
+		Shadow(0, 4, 10, 0, ledgeShadow).
+		Children(func() {
+			ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(topHighlight)
+			ui.Box(c).Grow(1)
+			ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(ledgeBottom)
+		})
 }
 
 func (a *App) draftBookmarkChip(c *ui.Context, label string, active bool, onClick func()) {

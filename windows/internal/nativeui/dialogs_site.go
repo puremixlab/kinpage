@@ -131,7 +131,7 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 8, 4, 6).Radius(6).
 						Background(pal.hover).Border(0.5, pal.prefsCardBorder).AlignSelf(ui.Stretch).Children(func() {
 						if activeSite != nil {
-							a.siteAvatar(c, *activeSite, 0, 18)
+							a.siteAvatarSquare(c, *activeSite, 0, 18)
 						}
 						ui.Text(c, activeSiteName).Font(macPlanetFont).FontSize(12).FontWeight(500).
 							TextColor(pal.prefsInk).NoWrap().Ellipsis("…").Grow(1).MinWidth(0)
@@ -270,7 +270,7 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 							macInsetCard(c, pal, func() {
 								ui.Row(c).Gap(14).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
 									if site := a.findSiteByID(st.siteID); site != nil {
-										a.siteAvatar(c, *site, 0, 52)
+										a.siteAvatarSquare(c, *site, 0, 52)
 									}
 									ui.Column(c).Gap(6).Grow(1).MinWidth(0).Children(func() {
 										ui.Text(c, a.t("siteSettings.avatarTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.prefsInk)
@@ -317,7 +317,7 @@ func (a *App) viewSiteSettingsModal(c *ui.Context) {
 													title = p.Key
 												}
 												btn := ui.ButtonBase(c.Key("ss-preset-"+p.Key)).Label(title).
-													Size(40, 40).Radius(20).Border(0.5, pal.prefsCardBorder).
+													Size(40, 40).Radius(8).Border(0.5, pal.prefsCardBorder).
 													Center().Clip().Cursor(ui.CursorPointer).Tooltip(title)
 												if btn.Hovered() {
 													btn.Border(0.5, pal.prefsInk)

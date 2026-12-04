@@ -137,7 +137,14 @@ func (l *Library) SelectSiteAvatar(ctx context.Context, siteID string) (store.Si
 	if err != nil {
 		return store.Site{}, err
 	}
-	return s.SetSiteAvatar(siteID, avatar)
+	updated, err := s.SetSiteAvatar(siteID, avatar)
+	if err != nil {
+		return store.Site{}, err
+	}
+	if err := l.syncSiteAvatarAssets(updated); err != nil {
+		return store.Site{}, err
+	}
+	return updated, nil
 }
 
 func (l *Library) RemoveSiteAvatar(siteID string) (store.Site, error) {
@@ -145,7 +152,14 @@ func (l *Library) RemoveSiteAvatar(siteID string) (store.Site, error) {
 	if err != nil {
 		return store.Site{}, err
 	}
-	return s.SetSiteAvatar(siteID, "")
+	updated, err := s.SetSiteAvatar(siteID, "")
+	if err != nil {
+		return store.Site{}, err
+	}
+	if err := l.syncSiteAvatarAssets(updated); err != nil {
+		return store.Site{}, err
+	}
+	return updated, nil
 }
 
 func (l *Library) PresetAvatars() []siteimage.PresetAvatar {
@@ -161,7 +175,14 @@ func (l *Library) ApplyPresetAvatar(siteID, key string) (store.Site, error) {
 	if err != nil {
 		return store.Site{}, err
 	}
-	return s.SetSiteAvatar(siteID, avatar)
+	updated, err := s.SetSiteAvatar(siteID, avatar)
+	if err != nil {
+		return store.Site{}, err
+	}
+	if err := l.syncSiteAvatarAssets(updated); err != nil {
+		return store.Site{}, err
+	}
+	return updated, nil
 }
 
 func (l *Library) SetSaveRoundAvatar(siteID string, round bool) (store.Site, error) {
@@ -169,7 +190,43 @@ func (l *Library) SetSaveRoundAvatar(siteID string, round bool) (store.Site, err
 	if err != nil {
 		return store.Site{}, err
 	}
-	return s.SetSaveRoundAvatar(siteID, round)
+	updated, err := s.SetSaveRoundAvatar(siteID, round)
+	if err != nil {
+		return store.Site{}, err
+	}
+	if err := l.syncSiteAvatarAssets(updated); err != nil {
+		return store.Site{}, err
+	}
+	return updated, nil
+}
+
+func (l *Library) syncSiteAvatarAssets(site store.Site) error {
+	root, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return err
+	}
+	return syncSiteAvatarAssetsAtRoot(l, root, site)
+}
+
+func syncSiteAvatarAssetsAtRoot(l *Library, root string, site store.Site) error {
+	if l != nil {
+		l.publicMu.Lock()
+		defer l.publicMu.Unlock()
+	}
+	siteDir := filepath.Join(root, "sites", site.ID)
+	info, err := os.Stat(siteDir)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	if site.AvatarPNG != "" {
+		return siteimage.WriteFiles(siteDir, site.AvatarPNG)
+	}
+	for _, name := range []string{"avatar.png", "favicon.ico"} {
+		if err := os.Remove(filepath.Join(siteDir, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (l *Library) SetSiteArchived(siteID string, archived bool) (store.Site, error) {

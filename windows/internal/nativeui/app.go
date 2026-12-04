@@ -58,6 +58,8 @@ type App struct {
 	subscriptions     []store.Subscription
 	articleExcerpts   map[string]string
 	articleWordCounts map[string]int
+	articleCovers     map[string]*ui.Bitmap
+	articleCoverNames map[string]string
 
 	// Reading / editing selection within the selected site.
 	editing              bool
@@ -162,6 +164,8 @@ type App struct {
 	yearReviewScroll    ui.ScrollState
 	ttsRun              uint64
 	ttsTitle            string
+	cardMarqueeRun      map[string]uint64
+	cardMarqueePrev     map[string]bool
 	badgesHidden        bool
 	badgePositions      map[string]ui.Point
 	badgeDragOffsets    map[string]*ui.Point
@@ -380,6 +384,36 @@ func (a *App) refreshDashboardExcerpts() {
 	capHint := len(a.dashboard.RecentArticles) + len(a.dashboard.RecentDrafts)
 	excerpts := make(map[string]string, capHint)
 	wordCounts := make(map[string]int, capHint)
+	covers := make(map[string]*ui.Bitmap, capHint)
+	coverNames := make(map[string]string, capHint)
+
+	resolveCover := func(cacheKey, siteID, articleID, draftID, heroImage, content string, attachments []string) {
+		hero := strings.TrimSpace(heroImage)
+		if hero == "" {
+			hero = store.DeriveHeroImage(content, attachments)
+		}
+		if hero == "" {
+			return
+		}
+		if a.articleCoverNames != nil && a.articleCoverNames[cacheKey] == hero && a.articleCovers != nil {
+			if bmp := a.articleCovers[cacheKey]; bmp != nil {
+				covers[cacheKey] = bmp
+				coverNames[cacheKey] = hero
+				return
+			}
+		}
+		raw, _, err := a.backend.ReadMarkdownAttachment(siteID, articleID, draftID, hero)
+		if err != nil || len(raw) == 0 {
+			return
+		}
+		bmp, err := ui.DecodeBitmapScaled(raw, 480)
+		if err != nil || bmp == nil {
+			return
+		}
+		covers[cacheKey] = bmp
+		coverNames[cacheKey] = hero
+	}
+
 	seenArtSites := map[string]bool{}
 	for _, entry := range a.dashboard.RecentArticles {
 		if entry.SiteID == "" || seenArtSites[entry.SiteID] {
@@ -391,6 +425,7 @@ func (a *App) refreshDashboardExcerpts() {
 				k := "art:" + art.SiteID + ":" + art.ID
 				excerpts[k] = excerptText(art.Content, 120)
 				wordCounts[k] = countBodyChars(art.Content)
+				resolveCover(k, art.SiteID, art.ID, "", art.HeroImage, art.Content, art.Attachments)
 			}
 		}
 	}
@@ -405,11 +440,14 @@ func (a *App) refreshDashboardExcerpts() {
 				k := "draft:" + d.SiteID + ":" + d.ID
 				excerpts[k] = excerptText(d.Content, 140)
 				wordCounts[k] = countBodyChars(d.Content)
+				resolveCover(k, d.SiteID, "", d.ID, d.HeroImage, d.Content, d.Attachments)
 			}
 		}
 	}
 	a.articleExcerpts = excerpts
 	a.articleWordCounts = wordCounts
+	a.articleCovers = covers
+	a.articleCoverNames = coverNames
 }
 
 func countBodyChars(raw string) int {
