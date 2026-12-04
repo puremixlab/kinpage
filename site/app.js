@@ -2,13 +2,59 @@
   const doc = document;
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // 1. Showcase Light/Dark + View Tab switcher with subtle optical swap
+  // 0. macOS Segmented Control sliding pill indicator
+  function setupSegmentedControl(container, buttonSelector, isActiveFn) {
+    if (!container) return () => {};
+    const buttons = [...container.querySelectorAll(buttonSelector)];
+    if (!buttons.length) return () => {};
+
+    const indicator = doc.createElement("span");
+    indicator.className = "seg-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    container.prepend(indicator);
+    container.classList.add("has-indicator");
+
+    const update = () => {
+      const active = buttons.find(isActiveFn) || buttons[0];
+      if (!active) return;
+      // Only glide on single-row layout; fallback cleanly if wrapped on narrow screens
+      const wrapped = active.offsetTop > 8;
+      if (wrapped) {
+        container.classList.remove("has-indicator");
+        indicator.style.opacity = "0";
+        return;
+      }
+      container.classList.add("has-indicator");
+      indicator.style.opacity = "1";
+      indicator.style.width = `${active.offsetWidth}px`;
+      indicator.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+    };
+
+    requestAnimationFrame(update);
+    window.addEventListener("resize", update, { passive: true });
+    return update;
+  }
+
+  // 1. Showcase Light/Dark + View Tab switcher (with sliding macOS segmented pill & arrow-key support)
   const appFrame = doc.getElementById("app-frame");
   const showcaseImg = doc.getElementById("showcase-img");
   const showcaseCaption = doc.getElementById("showcase-caption");
+  const viewTabsWrap = doc.querySelector(".view-tabs");
+  const themePillWrap = doc.querySelector(".theme-pill");
   const viewTabs = [...doc.querySelectorAll("[data-view-tab]")];
   const themeButtons = [...doc.querySelectorAll("[data-theme-mode]")];
   const themedImages = [...doc.querySelectorAll("img[data-light-src][data-dark-src]")];
+
+  const syncViewIndicator = setupSegmentedControl(
+    viewTabsWrap,
+    "[data-view-tab]",
+    (btn) => btn.getAttribute("aria-selected") === "true"
+  );
+  const syncThemeIndicator = setupSegmentedControl(
+    themePillWrap,
+    "[data-theme-mode]",
+    (btn) => btn.getAttribute("aria-pressed") === "true"
+  );
 
   let activeTheme = "light";
   let activeTab = viewTabs[0] || null;
@@ -44,15 +90,29 @@
     for (const btn of themeButtons) {
       btn.setAttribute("aria-pressed", String(btn.dataset.themeMode === activeTheme));
     }
+    syncViewIndicator();
+    syncThemeIndicator();
   }
 
-  for (const tab of viewTabs) {
-    tab.addEventListener("click", () => {
-      activeTab = tab;
-      for (const item of viewTabs) {
-        item.setAttribute("aria-selected", String(item === tab));
+  function selectTab(tab) {
+    activeTab = tab;
+    for (const item of viewTabs) {
+      item.setAttribute("aria-selected", String(item === tab));
+    }
+    applyShowcase(true);
+  }
+
+  for (const [index, tab] of viewTabs.entries()) {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + viewTabs.length) % viewTabs.length;
+      const nextTab = viewTabs[nextIndex];
+      if (nextTab) {
+        selectTab(nextTab);
+        nextTab.focus();
       }
-      applyShowcase(true);
     });
   }
 
@@ -68,7 +128,72 @@
     applyShowcase(false);
   }
 
-  // 2. Download split-button dropdown
+  // 2. macOS-style scroll choreography (staggered reveal, disabled under Reduced Motion)
+  if (!reducedMotion && "IntersectionObserver" in window) {
+    const revealGroups = [
+      ".hero-badge-pill, .hero .display-title, .hero .lead, .hero .hero-actions, .showcase-wrap",
+      ".bento-grid .bento-tile",
+      ".dark-steps .dark-card, .dark-gateway",
+      ".faq-wrap, .closing-cta .container",
+    ];
+
+    const revealNodes = [];
+    for (const selector of revealGroups) {
+      const nodes = [...doc.querySelectorAll(selector)];
+      nodes.forEach((node, idx) => {
+        node.setAttribute("data-reveal", "");
+        node.style.setProperty("--reveal-delay", `${Math.min(idx * 55, 220)}ms`);
+        revealNodes.push(node);
+      });
+    }
+
+    doc.documentElement.classList.add("js-motion");
+
+    const revealObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("is-revealed");
+          revealObserver.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.05 }
+    );
+
+    for (const node of revealNodes) {
+      revealObserver.observe(node);
+    }
+  }
+
+  // 3. Click-to-zoom full-resolution screenshot lightbox (macOS Quick Look spring)
+  const zoomables = [...doc.querySelectorAll("[data-zoomable]")];
+  if (zoomables.length && typeof HTMLDialogElement !== "undefined") {
+    const dialog = doc.createElement("dialog");
+    dialog.className = "lightbox";
+    dialog.setAttribute("aria-label", doc.documentElement.lang === "zh-CN" ? "查看大图" : "Full-size screenshot");
+    dialog.innerHTML =
+      '<div class="lightbox-inner"><button class="lightbox-close" type="button" aria-label="Close">✕</button><img alt="" /></div>';
+    doc.body.appendChild(dialog);
+
+    const lightImg = dialog.querySelector("img");
+    const closeBtn = dialog.querySelector(".lightbox-close");
+    const closeDialog = () => dialog.close();
+
+    closeBtn.addEventListener("click", closeDialog);
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) closeDialog();
+    });
+
+    for (const img of zoomables) {
+      img.addEventListener("click", () => {
+        lightImg.src = img.currentSrc || img.src;
+        lightImg.alt = img.alt || "";
+        dialog.showModal();
+      });
+    }
+  }
+
+  // 4. Download split-button dropdown
   const caret = doc.getElementById("download-caret");
   const menu = doc.getElementById("download-menu");
   if (caret && menu) {
@@ -95,14 +220,16 @@
     });
   }
 
-  // 3. Interactive Kinpin / Gateway preview toggle
+  // 5. Interactive Kinpin / Gateway preview toggle
   const gatewayToggle = doc.getElementById("gateway-toggle");
   const gatewayStatusText = doc.getElementById("gateway-status-text");
   const gatewayNote = doc.getElementById("gateway-note");
+  const statusDot = doc.querySelector(".gateway-status .status-dot");
   if (gatewayToggle && gatewayStatusText && gatewayNote) {
     gatewayToggle.addEventListener("click", () => {
       const next = gatewayToggle.getAttribute("aria-checked") !== "true";
       gatewayToggle.setAttribute("aria-checked", String(next));
+      if (statusDot) statusDot.classList.toggle("is-off", !next);
       gatewayStatusText.textContent = next
         ? gatewayToggle.dataset.onLabel || "Verified · Online"
         : gatewayToggle.dataset.offLabel || "Local Kubo only";
@@ -112,7 +239,7 @@
     });
   }
 
-  // 4. Copy buttons with visual confirmation
+  // 6. Copy buttons with visual confirmation
   for (const btn of doc.querySelectorAll("[data-copy-text]")) {
     btn.addEventListener("click", async () => {
       const value = btn.dataset.copyText || "";
@@ -131,7 +258,7 @@
     });
   }
 
-  // 5. FAQ Accordion
+  // 7. FAQ Accordion
   for (const trigger of doc.querySelectorAll(".faq-trigger")) {
     trigger.addEventListener("click", () => {
       const panelId = trigger.getAttribute("aria-controls");
@@ -143,7 +270,28 @@
     });
   }
 
-  // 6. Gentle language suggestion toast (EN page -> ZH browser)
+  // 8. Header nav scroll-spy via IntersectionObserver
+  const navLinks = [...doc.querySelectorAll('.header-nav a[href^="#"]')];
+  const sections = navLinks
+    .map((link) => ({ link, target: doc.querySelector(link.getAttribute("href")) }))
+    .filter((item) => item.target);
+
+  if (sections.length && "IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          for (const item of sections) {
+            item.link.classList.toggle("is-active", item.target === entry.target);
+          }
+        }
+      },
+      { rootMargin: "-30% 0px -55% 0px", threshold: 0 }
+    );
+    for (const item of sections) observer.observe(item.target);
+  }
+
+  // 9. Gentle language suggestion toast (EN page -> ZH browser)
   const toast = doc.getElementById("lang-toast");
   const toastClose = doc.getElementById("lang-toast-close");
   if (toast && toastClose) {
