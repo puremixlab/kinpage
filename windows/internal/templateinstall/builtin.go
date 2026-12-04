@@ -43,7 +43,7 @@ func ExtractBuiltin(id string) (string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(root) }
 	sources := []string{"builtins/" + id}
 	if source := kinpageSource(id); source != "" {
-		sources = []string{kinpageV1 + "/common", source}
+		sources = []string{kinpageLatest() + "/common", source}
 	}
 	for _, source := range sources {
 		if err = extractBundled(root, source); err != nil {

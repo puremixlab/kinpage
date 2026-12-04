@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	_ "golang.org/x/image/webp"
 	"windows/internal/store"
 )
 
@@ -20,8 +21,12 @@ const gridThumbMaxSize = 512
 // into the rendered site output directory and are never added to attachments.
 func GenerateGridThumbnails(root string, site store.Site, article store.Article, destSiteDir string) error {
 	var src image.Image
-	if article.HeroImage != "" && validName(article.HeroImage) {
-		f, err := OpenRegistered(root, site, article, article.HeroImage)
+	hero := article.HeroImage
+	if hero == "" {
+		hero = store.DeriveHeroImage(article.Content, article.Attachments)
+	}
+	if hero != "" && validName(hero) {
+		f, err := OpenRegistered(root, site, article, hero)
 		if err == nil {
 			img, _, decErr := image.Decode(f)
 			_ = f.Close()

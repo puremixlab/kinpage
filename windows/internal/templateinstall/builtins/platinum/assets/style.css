@@ -262,3 +262,17 @@ html.serif .post-title, html.serif .content { font-family: var(--serif); }
 .article-social .quiet { color: var(--quiet); margin-right: 2px; }
 .article-social a { color: #333399; text-decoration: none; }
 .article-social a:hover { text-decoration: underline; }
+
+/* Kinpage readability & mobile frame polish */
+html { overflow-x: clip; }
+a:focus-visible, button:focus-visible { outline: 2px solid #333399; outline-offset: 2px; }
+.body pre { padding: 8px 10px; background: #f4f4f4; color: #262626; border: 1px solid #262626; box-shadow: inset 1px 1px 0 #999, inset -1px -1px 0 #fff; overflow-x: auto; font-family: "Cascadia Mono", Consolas, monospace; }
+.body pre code { color: inherit; background: transparent; }
+.body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.body th, .body td { padding: 4px 8px; border: 1px solid var(--cell); text-align: left; }
+.body th { background: var(--head); }
+@media (max-width: 520px) {
+  body { padding: 8px; }
+  .window { max-width: 100%; width: 100%; box-sizing: border-box; }
+}
+
