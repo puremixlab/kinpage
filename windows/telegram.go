@@ -247,6 +247,17 @@ func telegramSummary(markdown string) (string, error) {
 		if n.Type == xhtml.ElementNode && (n.Data == "script" || n.Data == "style") {
 			return
 		}
+		if n.Type == xhtml.ElementNode && n.Data == "iframe" {
+			for _, attr := range n.Attr {
+				if attr.Key == "src" {
+					if id, ok := preview.ExtractYouTubeID(attr.Val); ok {
+						out.WriteString(" https://www.youtube.com/watch?v=" + id + " ")
+						return
+					}
+				}
+			}
+			return
+		}
 		if n.Type == xhtml.TextNode {
 			out.WriteString(n.Data)
 		}
@@ -255,7 +266,7 @@ func telegramSummary(markdown string) (string, error) {
 		}
 		if n.Type == xhtml.ElementNode {
 			switch n.Data {
-			case "p", "div", "br", "li", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "th":
+			case "p", "div", "figure", "br", "li", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "th":
 				out.WriteByte(' ')
 			}
 		}
