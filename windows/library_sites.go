@@ -276,7 +276,7 @@ func (l *Library) UpdateSiteWeb3(siteID, web3JSON string) (store.Site, error) {
 	}
 	updated, err := s.UpdateSiteWeb3(siteID, cfg)
 	if err == nil {
-		applog.Global.Append("Kinpage", "已更新站点 Web3 捐赠设置："+updated.Name)
+		applog.Global.Append(applog.CategoryKinpage, "已更新站点 Web3 捐赠设置："+updated.Name)
 	}
 	return updated, err
 }

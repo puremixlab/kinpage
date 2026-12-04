@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"testing"
 
+	"windows/internal/applog"
 	"windows/internal/store"
 )
 
@@ -23,6 +24,8 @@ func freePort(t *testing.T) int {
 }
 
 func TestLocalAPIServerCRUDAndBasicAuth(t *testing.T) {
+	applog.Global.Clear(applog.CategoryAPI)
+	t.Cleanup(func() { applog.Global.Clear(applog.CategoryAPI) })
 	root := t.TempDir()
 	port := freePort(t)
 	if _, err := SaveConfig(root, true, port, true, "Planet", "secret-pass"); err != nil {
@@ -35,6 +38,9 @@ func TestLocalAPIServerCRUDAndBasicAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
+	if logs := applog.Global.List(applog.CategoryAPI); len(logs) != 1 || logs[0].Message != fmt.Sprintf("本地 API 已启动（端口 %d）", port) {
+		t.Fatalf("expected Local API startup in app logs, got %+v", logs)
+	}
 
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
 	// Unauthenticated request returns 401

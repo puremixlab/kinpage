@@ -858,7 +858,7 @@ var i18nZhTW = map[string]string{
 	"tools.keys.empty":                      "暫無 IPNS 金鑰（離線倉庫亦可匯入與管理）",
 	"tools.keys.exportedMsg":                "已匯出至：%s",
 	"tools.logs.clearBtn":                   "清空日誌",
-	"tools.logs.empty":                      "暫無日誌紀錄",
+	"tools.logs.empty":                      "本次執行暫無日誌紀錄",
 	"settings.globalTitle":                  "全域設定",
 	"settings.tabDataRepo":                  "資料倉庫",
 	"settings.prereq.foldersPublishIPFS":    "查看與新增資料夾可離線使用；執行資料夾發布時需先啟動並連線 IPFS 節點。",

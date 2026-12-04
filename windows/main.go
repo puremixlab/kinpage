@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"windows/internal/applog"
 	"windows/internal/desktopshortcut"
 	"windows/internal/nativeui"
 	"windows/internal/services"
@@ -92,6 +93,7 @@ func main() {
 		}
 	}()
 	mygo.App.WhenReady(func() {
+		applog.Global.Append(applog.CategoryKinpage, fmt.Sprintf("邻页已启动（%s）", appVersion))
 		nativeApp := nativeui.New(library)
 		library.publicGateway = nativeApp.PublicGateway
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
