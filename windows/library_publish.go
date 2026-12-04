@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ func (n publicationNode) PublishOnline(key, cid string) (string, error) {
 	return n.PublishOnlineContext(n.ctx, key, cid)
 }
 
-func (l *Library) prepareSitePublication(ctx context.Context, s *store.Store, siteID string) (preparedPublication, error) {
+func (l *Library) prepareSitePublication(ctx context.Context, s *store.Store, siteID string, job *store.PublishJob) (preparedPublication, error) {
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -66,7 +67,20 @@ func (l *Library) prepareSitePublication(ctx context.Context, s *store.Store, si
 	}
 	site, articles, raw, err := s.PublicationSnapshot(siteID)
 	if err != nil {
+		if job != nil && job.Task.Source == store.PublishMobile {
+			return preparedPublication{}, store.ErrPublishSiteUnavailable
+		}
 		return preparedPublication{}, err
+	}
+	if job != nil && job.Task.Source == store.PublishMobile {
+		if site.Archived || !site.ShouldPublishIPNS() || s.IPFSDisabled() {
+			return preparedPublication{}, store.ErrPublishSiteUnavailable
+		}
+		if !slices.ContainsFunc(articles, func(article store.Article) bool {
+			return article.ID == job.Task.ArticleID && job.MatchesArticle(article)
+		}) {
+			return preparedPublication{}, store.ErrPublishConflict
+		}
 	}
 	root, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
@@ -114,6 +128,10 @@ func (l *Library) prepareSitePublication(ctx context.Context, s *store.Store, si
 }
 
 func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publisher.Result, error) {
+	return l.publishSite(ctx, siteID, nil)
+}
+
+func (l *Library) publishSite(ctx context.Context, siteID string, job *store.PublishJob) (publisher.Result, error) {
 	l.activePublishes.Add(1)
 	defer l.activePublishes.Add(-1)
 	l.publishMu.Lock()
@@ -123,7 +141,7 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 		return publisher.Result{}, err
 	}
 	publisher.ReportStage(ctx, publisher.StagePreparing)
-	p, err := l.prepareSitePublication(ctx, s, siteID)
+	p, err := l.prepareSitePublication(ctx, s, siteID, job)
 	if err != nil {
 		return publisher.Result{}, err
 	}
@@ -153,6 +171,14 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 			l.schedulePrewarm(site, result.CID)
 		}
 	}
+	if job != nil && job.Task.ArticleID != "" {
+		for _, article := range p.articles {
+			if article.ID == job.Task.ArticleID {
+				result.ArticlePath = strings.TrimPrefix(publicgateway.ArticleURL("/", article), "/")
+				break
+			}
+		}
+	}
 
 	// Keep the integration records serialized with their configuration and
 	// manual retry operations, including uncertain remote results.
@@ -164,6 +190,7 @@ func (l *Library) PublishSiteContext(ctx context.Context, siteID string) (publis
 	if p.node != nil {
 		publisher.ReportStage(ctx, publisher.StageSyncingServices)
 		kinpinCfg, kinpinCfgErr := services.LoadConfig(root, siteID, "kinpin")
+		result.KinpinConfigured = kinpinCfgErr == nil && kinpinCfg.Token != ""
 		if kinpinCfgErr == nil && kinpinCfg.Token != "" && kinpinCfg.KinpinSwarmPeerID != "" {
 			l.scheduleKinpinConnect(p.node, kinpinCfg.Server, kinpinCfg.KinpinSwarmPeerID)
 		}

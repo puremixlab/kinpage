@@ -43,7 +43,8 @@ func TestArticleReaderRendersFlowchartAndEditorCustomSlug(t *testing.T) {
 	now := time.Now()
 	flowMD := "下面是一张完整的本地写作到发布流程图：\n\n```flowchart\nflowchart LR\n  A([起草文章]) --> B{配置 Slug?}\n  B -->|是| C[自定义路径]\n  B -->|否| D[默认编号]\n  C --> E((发布 IPFS))\n  D --> E\n```\n\n正文依然可以继续写普通段落与列表。\n"
 	backend := &fakeBackend{
-		sites: []store.Site{{ID: "s1", Name: "山野通信", Created: now}},
+		holdPublishes: true,
+		sites:         []store.Site{{ID: "s1", Name: "山野通信", Created: now}},
 		articles: []store.Article{{
 			ID:       "a1",
 			SiteID:   "s1",

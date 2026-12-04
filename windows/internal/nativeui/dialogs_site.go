@@ -75,6 +75,7 @@ type publishModalState struct {
 	siteName string
 	result   publisher.Result
 	err      string
+	task     store.PublishTask
 }
 
 func (a *App) openSiteSettings(site store.Site) {
@@ -770,6 +771,9 @@ func (a *App) viewPublishModal(c *ui.Context) {
 		PrimaryText:  a.t("common.done"),
 		CloseTooltip: a.t("common.close"),
 	}, pal, func() {
+		if pm.task.TaskID != "" {
+			a.viewAddressRow(c, "pm-task-id", a.t("publish.task.id"), pm.task.TaskID, false, pal)
+		}
 		if pm.err != "" {
 			ui.Text(c, a.tf("publishModal.failed", pm.err)).Font(macPlanetFont).FontSize(13).TextColor(pal.danger)
 		} else {

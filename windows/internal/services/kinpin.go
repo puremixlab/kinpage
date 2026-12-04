@@ -2,6 +2,7 @@ package services
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -197,6 +198,10 @@ func parseKinpinAPIError(statusCode int, body []byte) error {
 }
 
 func (c *Client) kinpinDo(method, endpoint, token string, body any, out any, expectedStatuses ...int) (int, error) {
+	return c.kinpinDoContext(context.Background(), method, endpoint, token, body, out, expectedStatuses...)
+}
+
+func (c *Client) kinpinDoContext(ctx context.Context, method, endpoint, token string, body any, out any, expectedStatuses ...int) (int, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		payload, err := json.Marshal(body)
@@ -208,7 +213,7 @@ func (c *Client) kinpinDo(method, endpoint, token string, body any, out any, exp
 		}
 		bodyReader = bytes.NewReader(payload)
 	}
-	req, err := http.NewRequest(method, endpoint, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, bodyReader)
 	if err != nil {
 		return 0, errors.New("Kinpin 服务地址无效")
 	}
@@ -359,6 +364,10 @@ func (c *Client) KinpinRegisterSite(server, token, slug, source string) (KinpinS
 
 // KinpinSiteStatus calls GET /api/v1/sites/{slug}.
 func (c *Client) KinpinSiteStatus(server, token, slug string) (KinpinSite, error) {
+	return c.KinpinSiteStatusContext(context.Background(), server, token, slug)
+}
+
+func (c *Client) KinpinSiteStatusContext(ctx context.Context, server, token, slug string) (KinpinSite, error) {
 	origin, err := KinpinServerOrigin(server)
 	if err != nil {
 		return KinpinSite{}, err
@@ -370,7 +379,7 @@ func (c *Client) KinpinSiteStatus(server, token, slug string) (KinpinSite, error
 		return KinpinSite{}, errors.New("Kinpin 站点标识（slug）无效")
 	}
 	var site KinpinSite
-	_, err = c.kinpinDo(http.MethodGet, origin+"/api/v1/sites/"+url.PathEscape(slug), token, nil, &site, http.StatusOK)
+	_, err = c.kinpinDoContext(ctx, http.MethodGet, origin+"/api/v1/sites/"+url.PathEscape(slug), token, nil, &site, http.StatusOK)
 	return site, err
 }
 

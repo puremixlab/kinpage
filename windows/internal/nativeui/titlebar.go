@@ -178,6 +178,7 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 					a.postsCollapsed = !a.postsCollapsed
 				}
 			}
+			a.viewPublishHistoryButton(c, "tb-publish-tasks")
 			if a.mode == viewSite {
 				if site := a.currentSite(); site != nil {
 					siteID := site.ID

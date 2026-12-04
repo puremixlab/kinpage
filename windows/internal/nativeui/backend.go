@@ -8,7 +8,6 @@ import (
 	"windows/internal/ipfs"
 	"windows/internal/localapi"
 	"windows/internal/offline"
-	"windows/internal/publisher"
 	"windows/internal/services"
 	"windows/internal/siteimage"
 	"windows/internal/store"
@@ -50,7 +49,8 @@ type Backend interface {
 	RemovedSites() ([]store.Site, error)
 	RestoreSite(siteID string) (store.Site, error)
 	PermanentlyDeleteSite(siteID string) error
-	PublishSiteContext(ctx context.Context, siteID string) (publisher.Result, error)
+	EnqueueSitePublication(siteID, articleID string) (store.PublishTask, error)
+	PublicationJobs() ([]store.PublishJob, error)
 	IPFSStatus() (ipfs.KuboStatus, error)
 	SetIPFSEnabled(enabled bool) error
 	IPFSRepoSize() (int64, error)

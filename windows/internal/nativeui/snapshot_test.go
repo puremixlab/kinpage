@@ -223,13 +223,10 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	}
 
 	// Global top-toolbar publish status capsule snapshots (light dashboard & dark site reader).
-	pubTask := &sitePublishTask{
-		sitePublishRequest: sitePublishRequest{siteID: "s1", siteName: "山野通信"},
-		done:               make(chan publishModalState, 1),
+	app.publicationJobs = []store.PublishJob{
+		{Task: store.PublishTask{SiteID: "s1", SiteName: "山野通信", Status: store.PublishPublishing}, Stage: 1},
+		{Task: store.PublishTask{SiteID: "s2", SiteName: "设计观察", Status: store.PublishAccepted}},
 	}
-	pubTask.stage.Store(int32(1)) // StagePublishingIPNS
-	app.publication = pubTask
-	app.publicationQueue = []sitePublishRequest{{siteID: "s2", siteName: "设计观察"}}
 	tt.SetDark(false)
 	tt.Move(0, 0)
 	app.mode = viewOverview
@@ -244,8 +241,7 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
 	savePNG(t, outDir, "19-publishing-site-dark.png", tt)
-	app.publication = nil
-	app.publicationQueue = nil
+	app.publicationJobs = nil
 }
 
 func readmeDemoActivity(now time.Time) []store.DailyActivity {

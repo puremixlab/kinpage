@@ -410,7 +410,9 @@ func (a *App) viewQuickPostModal(c *ui.Context) {
 		a.quickPostAttachmentB64 = ""
 		a.Reload()
 		a.openArticleForRead(a.quickPostSiteID, art.ID)
-		a.setStatus(a.tf("status.quickPostPublished", a.fallbackTitle(art.Title)))
+		if site := a.findSiteByID(art.SiteID); site != nil {
+			a.enqueuePublication(*site, art.ID)
+		}
 	} else if wasOpen && !a.quickPostOpen {
 		hasDraft := strings.TrimSpace(a.quickPostTitle) != "" || strings.TrimSpace(a.quickPostContent) != "" || a.quickPostAttachmentName != ""
 		if hasDraft {

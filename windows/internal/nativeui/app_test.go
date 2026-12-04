@@ -41,6 +41,8 @@ type fakeBackend struct {
 	preventSleep  bool
 	rebuildCalls  []string
 	deployCalls   []string
+	publishJobs   []store.PublishJob
+	holdPublishes bool
 	xConfigured   bool
 	tgConfigured  bool
 	aggSynced     int
@@ -252,6 +254,28 @@ func (f *fakeBackend) PermanentlyDeleteSite(siteID string) error {
 
 func (f *fakeBackend) PublishSiteContext(_ context.Context, siteID string) (publisher.Result, error) {
 	return publisher.Result{CID: "bafy-test-cid", IPNS: "k51-test-ipns", Revision: 3}, nil
+}
+
+func (f *fakeBackend) EnqueueSitePublication(siteID, articleID string) (store.PublishTask, error) {
+	task := store.PublishTask{
+		TaskID: fmt.Sprintf("task-%d", len(f.publishJobs)+1), Source: store.PublishDesktop,
+		SiteID: siteID, SiteName: f.siteName(siteID), ArticleID: articleID, Title: f.siteName(siteID),
+		Status: store.PublishAccepted, Version: 1, UpdatedAt: time.Now().UnixMilli(),
+	}
+	job := store.PublishJob{Task: task}
+	if !f.holdPublishes {
+		result, _ := f.PublishSiteContext(context.Background(), siteID)
+		job.NativeResult, _ = json.Marshal(result)
+		job.Task.Status = store.PublishCompleted
+	} else if len(f.publishJobs) == 0 {
+		job.Task.Status = store.PublishPublishing
+	}
+	f.publishJobs = append(f.publishJobs, job)
+	return job.Task, nil
+}
+
+func (f *fakeBackend) PublicationJobs() ([]store.PublishJob, error) {
+	return slices.Clone(f.publishJobs), nil
 }
 
 func (f *fakeBackend) IPFSStatus() (ipfs.KuboStatus, error) { return f.ipfsStatus, nil }
@@ -1118,6 +1142,13 @@ func TestNativeUIUnsavedGuardAndArticleActions(t *testing.T) {
 	}
 	if len(backend.articles) != 3 {
 		t.Fatalf("expected 3 articles after quick post, got %d", len(backend.articles))
+	}
+	if current := app.currentArticle(); current == nil || len(backend.publishJobs) != 1 ||
+		backend.publishJobs[0].Task.ArticleID != current.ID {
+		t.Fatalf("quick post did not enqueue the article: %+v", backend.publishJobs)
+	}
+	if app.publishModal.open {
+		t.Fatal("quick post completion should leave the article reader accessible")
 	}
 
 	// Pin current article via reader more menu and verify it sorts first.

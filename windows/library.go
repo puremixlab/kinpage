@@ -56,6 +56,8 @@ type Library struct {
 	apiMu               sync.Mutex
 	apiServer           *localapi.Server
 	activePublishes     atomic.Int32
+	publicationWake     chan struct{}
+	publicationChanged  func()
 	defaultDataDir      string
 }
 

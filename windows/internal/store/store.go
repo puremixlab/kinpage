@@ -28,6 +28,8 @@ type data struct {
 	Subscriptions    []Subscription             `json:"subscriptions,omitempty"`
 	PublishedFolders []PublishedFolder          `json:"publishedFolders,omitempty"`
 	BackupMetadata   map[string]json.RawMessage `json:"backupMetadata,omitempty"`
+	DesktopID        string                     `json:"desktopId,omitempty"`
+	PublishJobs      []PublishJob               `json:"publishJobs,omitempty"`
 }
 
 type Store struct {
@@ -151,7 +153,7 @@ func Open(dir string) (*Store, error) {
 	if s.data.Version == 3 {
 		s.data.Version = 4
 	}
-	if s.data.Version != 4 {
+	if s.data.Version != 4 && s.data.Version != publishLibraryVersion {
 		return nil, fmt.Errorf("unsupported library version: %d", s.data.Version)
 	}
 	// Older Windows libraries may already contain imported articles without the
@@ -280,6 +282,18 @@ func newID() (string, error) {
 
 // write commits the supplied snapshot before it becomes visible in memory.
 func (s *Store) write(next data) error {
+	if s.data.Version == 4 && next.Version == publishLibraryVersion {
+		original, err := os.ReadFile(s.path)
+		if err == nil {
+			digest := sha256.Sum256(original)
+			name := filepath.Join(filepath.Dir(s.path), fmt.Sprintf("library-before-v5-%x.json", digest))
+			if err := snapshotLibrary(name, original); err != nil {
+				return fmt.Errorf("snapshot library before publish queue: %w", err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err

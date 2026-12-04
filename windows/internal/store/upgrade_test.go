@@ -43,7 +43,7 @@ func TestUpgradeKeepsOriginalLibrarySnapshotAndBlocksOldReaders(t *testing.T) {
 
 func TestFutureLibraryVersionRefusedWithoutChanges(t *testing.T) {
 	dir := t.TempDir()
-	b := []byte(`{"version":5,"sites":[],"articles":[]}`)
+	b, _ := json.Marshal(data{Version: publishLibraryVersion + 1})
 	path := filepath.Join(dir, "library.json")
 	os.WriteFile(path, b, 0600)
 	if _, e := Open(dir); e == nil {

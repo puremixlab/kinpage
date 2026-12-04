@@ -178,8 +178,10 @@ type App struct {
 
 	subscriptionsDirty atomic.Bool
 	subscriptionTask   *subscriptionTask
-	publicationQueue   []sitePublishRequest
-	publication        *sitePublishTask
+	publicationJobs    []store.PublishJob
+	publicationsLoaded bool
+	publicationsDirty  atomic.Bool
+	publicationHistory publishHistoryState
 	publicationResults map[string]publishModalState
 	updateSettings     updateSettingsState
 
@@ -716,8 +718,8 @@ func (a *App) publishCurrentDraft() {
 	a.editorTagsDirty = false
 	a.editorBuffer.MarkSaved()
 	a.Reload()
-	if site := a.currentSite(); site != nil && !a.publishInProgress(site.ID) {
-		a.triggerPublishSite(*site)
+	if site := a.currentSite(); site != nil {
+		a.enqueuePublication(*site, art.ID)
 		return
 	}
 	a.setStatus(a.tf("status.articleSavedPending", a.fallbackTitle(art.Title)))
@@ -767,7 +769,7 @@ func (a *App) anyModalOpen() bool {
 		a.followModalOpen || a.editSubOpen || a.unfollowOpen ||
 		a.searchModalOpen || a.relatedModalOpen ||
 		a.siteSettings.open || a.siteSettings.removeConfirm ||
-		a.publishModal.open || a.ipfsModal.open || a.offlineModal.open ||
+		a.publishModal.open || a.publicationHistory.open || a.ipfsModal.open || a.offlineModal.open ||
 		a.openIPFSResOpen || a.tipModalOpen || a.foldersModal.open || a.removedSites.open ||
 		a.toolsModal.open || a.templatePreview.open
 }
