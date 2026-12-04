@@ -4,6 +4,17 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-04
+
+### Changed
+
+- Redesigned Writing Desk article cards as gallery covers resting on shelf ledges.
+
+### Fixed
+
+- Kept square site avatars uncropped in Site Settings and synchronized avatar assets across generated static sites.
+- Parsed YouTube embeds and thumbnail links in subscription HTML for native reader rendering.
+
 ## [0.1.9] - 2026-12-04
 
 ### Added
