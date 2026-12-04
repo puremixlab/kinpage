@@ -19,6 +19,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 - Connected the publishing node directly to Kinpin over secure WebSocket during site sync when the hosting server supports it.
 - X and Telegram article links now use the selected public gateway with the site's bound ENS name or IPNS address. Sites with a regular custom domain link directly to it.
 - Redesigned bound social links on built-in article templates (`Plain`, `Grid`, `Platinum`, `Sepia`, and `8-bit`) into styled in-layout colophons/link bars so published articles no longer fall back to unstyled bottom-left `.planet-social-extra` links.
+- Offset the Writing Desk badge showcase close button below the hidden titlebar caption strip so it does not sit adjacent to or overlap the Windows window Close button.
 
 ### Removed
 

@@ -227,3 +227,32 @@ func TestDashboardBadgesWallHideAndPersistence(t *testing.T) {
 		t.Fatalf("expected persisted activityModeMonthly, got %d", app3.activityMode)
 	}
 }
+
+func TestBadgeShowcaseCloseClearsHiddenTitleBar(t *testing.T) {
+	now := time.Now()
+	backend := &fakeBackend{
+		sites: []store.Site{{ID: "s1", Name: "山野通信", Created: now}},
+		activity: []store.DailyActivity{
+			{Date: now.Format("2006-01-02"), Articles: 1, Drafts: 1},
+		},
+	}
+	app := New(backend)
+	tt := ui.NewTester(app.View, 1280, 820)
+	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138})
+	app.badgeWallOpen = true
+	tt.Frame()
+
+	rect, ok := tt.Find("关闭")
+	if !ok {
+		t.Fatal("expected badge showcase close button to render")
+	}
+	if rect.Y < 64 {
+		t.Fatalf("expected badge showcase close button below 44px caption bar with >=20px clearance, got Y=%.1f", rect.Y)
+	}
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click close button: %v", err)
+	}
+	if app.badgeWallOpen {
+		t.Fatal("expected clicking close button to dismiss badge showcase")
+	}
+}
