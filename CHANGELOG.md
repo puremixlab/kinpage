@@ -13,6 +13,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 - Reduced Windows installer and MSIX package sizes by ~22 MB (~33%) by stripping debug symbols (`-s -w`) from the bundled Kubo binary and optimizing embedded preset avatar and scaled achievement PNG assets.
 - Made `ethna.me` the default public IPFS gateway.
 - Added a persistent top-toolbar publish status capsule with live stage reporting, restrained character-wave motion (respecting Reduced Motion), a spinning in-place publish button, and sidebar publishing/queued site badges while async site publication runs.
+- Upgraded Telegram channel/group push summaries to formatted HTML (`parse_mode: "HTML"`), preserving headings, bold/italic/strikethrough/underline, inline code and code blocks, blockquotes, lists, links, and `#YouTube` video previews with tag-safe truncation.
 
 ### Fixed
 

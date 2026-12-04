@@ -460,3 +460,29 @@ func TestTelegramSyncOptInAndBatchLimit(t *testing.T) {
 		t.Fatalf("remaining: %d %v", n, err)
 	}
 }
+
+func TestTelegramClientSendAndEditFormattedSetsHTMLParseMode(t *testing.T) {
+	var sentMode, editedMode any
+	c := telegramTestClient(func(r *http.Request) (*http.Response, error) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(r.URL.Path, "/sendMessage") {
+			sentMode = body["parse_mode"]
+			return telegramResponse(200, `{"ok":true,"result":{"message_id":77}}`), nil
+		}
+		if strings.HasSuffix(r.URL.Path, "/editMessageText") {
+			editedMode = body["parse_mode"]
+			return telegramResponse(200, `{"ok":true,"result":{"message_id":77}}`), nil
+		}
+		return telegramResponse(404, `{"ok":false}`), nil
+	})
+	id, err := c.SendFormatted(testTelegramToken, "-1001234567890", "<b>Title</b>", "HTML")
+	if err != nil || id != 77 || sentMode != "HTML" {
+		t.Fatalf("SendFormatted: id=%d mode=%v err=%v", id, sentMode, err)
+	}
+	if err := c.EditFormatted(testTelegramToken, "-1001234567890", 77, "<b>Updated</b>", "HTML"); err != nil || editedMode != "HTML" {
+		t.Fatalf("EditFormatted: mode=%v err=%v", editedMode, err)
+	}
+}

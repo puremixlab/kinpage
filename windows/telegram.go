@@ -3,8 +3,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/url"
 	"sort"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/egoist/mygo"
 	xhtml "golang.org/x/net/html"
@@ -206,22 +209,57 @@ func telegramPosts(gateway string, site store.Site, articles []store.Article) ([
 		if article.SiteID != site.ID {
 			return nil, errors.New("Telegram 文章与站点不匹配")
 		}
-		summary, err := telegramSummary(article.Content)
-		if err != nil {
-			return nil, err
-		}
 		title := telegramExcerpt(strings.Join(strings.Fields(article.Title), " "), 200)
 		if title == "" {
 			title = "无标题文章"
 		}
-		text := title + "\n\n"
+		articleURL := publicgateway.ArticleURL(base, article)
+		header := "<b>" + escapeTelegramHTML(title) + "</b>"
+		footer := escapeTelegramHTML(articleURL)
+		// Reserve UTF-16 budget for header + separators + footer inside Telegram's 4096-unit cap.
+		overheadUnits := utf16Len(header) + utf16Len(footer) + 4
+		summaryBudget := 4096 - overheadUnits
+		if summaryBudget < 0 {
+			summaryBudget = 0
+		}
+		summary, err := telegramSummaryHTML(article.Content, 800, summaryBudget)
+		if err != nil {
+			return nil, err
+		}
+		text := header + "\n\n"
 		if summary != "" {
 			text += summary + "\n\n"
 		}
-		text += publicgateway.ArticleURL(base, article)
-		posts = append(posts, services.TelegramPost{ID: article.ID, Text: text})
+		text += footer
+		posts = append(posts, services.TelegramPost{ID: article.ID, Text: text, ParseMode: "HTML"})
 	}
 	return posts, nil
+}
+
+func utf16Len(s string) int {
+	return len(utf16.Encode([]rune(s)))
+}
+
+func escapeTelegramHTML(s string) string {
+	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	return r.Replace(s)
+}
+
+func escapeTelegramAttr(s string) string {
+	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+	return r.Replace(s)
+}
+
+func validTelegramHref(raw string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "http" && scheme != "https") || u.Host == "" {
+		return "", false
+	}
+	return u.String(), true
 }
 
 func telegramExcerpt(text string, limit int) string {
@@ -233,6 +271,13 @@ func telegramExcerpt(text string, limit int) string {
 }
 
 func telegramSummary(markdown string) (string, error) {
+	return telegramSummaryHTML(markdown, 800, 3200)
+}
+
+func telegramSummaryHTML(markdown string, maxVisibleRunes, maxTotalUTF16 int) (string, error) {
+	if maxVisibleRunes <= 0 || maxTotalUTF16 <= 0 {
+		return "", nil
+	}
 	rendered, err := preview.Markdown(markdown)
 	if err != nil {
 		return "", errors.New("无法生成 Telegram 文章摘要")
@@ -242,35 +287,346 @@ func telegramSummary(markdown string) (string, error) {
 		return "", errors.New("无法生成 Telegram 文章摘要")
 	}
 	var out strings.Builder
-	var visit func(*xhtml.Node)
-	visit = func(n *xhtml.Node) {
-		if n.Type == xhtml.ElementNode && (n.Data == "script" || n.Data == "style") {
-			return
-		}
-		if n.Type == xhtml.ElementNode && n.Data == "iframe" {
-			for _, attr := range n.Attr {
-				if attr.Key == "src" {
-					if id, ok := preview.ExtractYouTubeID(attr.Val); ok {
-						out.WriteString(" https://www.youtube.com/watch?v=" + id + " ")
-						return
-					}
+	renderTelegramChildren(&out, node, 0, false)
+	formatted := normalizeTelegramNewlines(out.String())
+	return truncateTelegramHTML(formatted, maxVisibleRunes, maxTotalUTF16), nil
+}
+
+func hasAttrClass(n *xhtml.Node, className string) bool {
+	for _, attr := range n.Attr {
+		if attr.Key == "class" {
+			for _, part := range strings.Fields(attr.Val) {
+				if part == className {
+					return true
 				}
-			}
-			return
-		}
-		if n.Type == xhtml.TextNode {
-			out.WriteString(n.Data)
-		}
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			visit(child)
-		}
-		if n.Type == xhtml.ElementNode {
-			switch n.Data {
-			case "p", "div", "figure", "br", "li", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "th":
-				out.WriteByte(' ')
 			}
 		}
 	}
-	visit(node)
-	return telegramExcerpt(strings.Join(strings.Fields(out.String()), " "), 600), nil
+	return false
+}
+
+func findDescendantIframeSrc(n *xhtml.Node) (src, title string) {
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == xhtml.ElementNode && child.Data == "iframe" {
+			for _, attr := range child.Attr {
+				switch attr.Key {
+				case "src":
+					src = attr.Val
+				case "title":
+					title = strings.TrimSpace(attr.Val)
+				}
+			}
+			return src, title
+		}
+		if s, t := findDescendantIframeSrc(child); s != "" {
+			return s, t
+		}
+	}
+	return "", ""
+}
+
+func collectPlainText(n *xhtml.Node) string {
+	var b strings.Builder
+	var walk func(*xhtml.Node)
+	walk = func(cur *xhtml.Node) {
+		if cur.Type == xhtml.TextNode {
+			b.WriteString(cur.Data)
+		} else if cur.Type == xhtml.ElementNode && cur.Data == "br" {
+			b.WriteByte('\n')
+		}
+		for c := cur.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return b.String()
+}
+
+func renderTelegramChildren(out *strings.Builder, parent *xhtml.Node, boldDepth int, inPre bool) {
+	for child := parent.FirstChild; child != nil; child = child.NextSibling {
+		renderTelegramNode(out, child, boldDepth, inPre)
+	}
+}
+
+func renderTelegramNode(out *strings.Builder, n *xhtml.Node, boldDepth int, inPre bool) {
+	switch n.Type {
+	case xhtml.TextNode:
+		text := n.Data
+		if !inPre {
+			// Collapse incidental HTML source newlines into spaces inside inline flow.
+			text = strings.ReplaceAll(text, "\r\n", "\n")
+			text = strings.ReplaceAll(text, "\n", " ")
+		}
+		out.WriteString(escapeTelegramHTML(text))
+		return
+	case xhtml.DocumentNode:
+		renderTelegramChildren(out, n, boldDepth, inPre)
+		return
+	case xhtml.ElementNode:
+	default:
+		return
+	}
+
+	switch n.Data {
+	case "script", "style", "img":
+		return
+	case "figure":
+		if hasAttrClass(n, "planet-youtube-embed") {
+			if src, title := findDescendantIframeSrc(n); src != "" {
+				if id, ok := preview.ExtractYouTubeID(src); ok {
+					out.WriteString("#YouTube ")
+					if title != "" && title != "YouTube video player" {
+						out.WriteString(escapeTelegramHTML(title))
+						out.WriteString(" ")
+					}
+					out.WriteString("https://www.youtube.com/watch?v=" + id + "\n\n")
+					return
+				}
+			}
+		}
+		renderTelegramChildren(out, n, boldDepth, inPre)
+	case "iframe":
+		for _, attr := range n.Attr {
+			if attr.Key == "src" {
+				if id, ok := preview.ExtractYouTubeID(attr.Val); ok {
+					out.WriteString("#YouTube https://www.youtube.com/watch?v=" + id + "\n\n")
+					return
+				}
+			}
+		}
+	case "h1", "h2", "h3", "h4", "h5", "h6":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth+1, false)
+		s := strings.TrimSpace(inner.String())
+		if s != "" {
+			if boldDepth == 0 {
+				out.WriteString("<b>" + s + "</b>\n\n")
+			} else {
+				out.WriteString(s + "\n\n")
+			}
+		}
+	case "p":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth, false)
+		s := strings.TrimSpace(inner.String())
+		if s != "" {
+			out.WriteString(s + "\n\n")
+		}
+	case "br":
+		out.WriteByte('\n')
+	case "hr":
+		out.WriteString("———\n\n")
+	case "blockquote":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth, false)
+		s := strings.TrimSpace(inner.String())
+		if s != "" {
+			out.WriteString("<blockquote>" + s + "</blockquote>\n\n")
+		}
+	case "pre":
+		codeText := strings.TrimRight(collectPlainText(n), "\r\n")
+		if strings.TrimSpace(codeText) != "" {
+			out.WriteString("<pre>" + escapeTelegramHTML(codeText) + "</pre>\n\n")
+		}
+	case "code":
+		if inPre {
+			out.WriteString(escapeTelegramHTML(collectPlainText(n)))
+			return
+		}
+		codeText := collectPlainText(n)
+		if codeText != "" {
+			out.WriteString("<code>" + escapeTelegramHTML(codeText) + "</code>")
+		}
+	case "strong", "b":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth+1, false)
+		s := inner.String()
+		if strings.TrimSpace(s) != "" {
+			if boldDepth == 0 {
+				out.WriteString("<b>" + s + "</b>")
+			} else {
+				out.WriteString(s)
+			}
+		}
+	case "em", "i":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth, false)
+		if strings.TrimSpace(inner.String()) != "" {
+			out.WriteString("<i>" + inner.String() + "</i>")
+		}
+	case "del", "s", "strike":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth, false)
+		if strings.TrimSpace(inner.String()) != "" {
+			out.WriteString("<s>" + inner.String() + "</s>")
+		}
+	case "u", "ins":
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth, false)
+		if strings.TrimSpace(inner.String()) != "" {
+			out.WriteString("<u>" + inner.String() + "</u>")
+		}
+	case "a":
+		var rawHref string
+		for _, attr := range n.Attr {
+			if attr.Key == "href" {
+				rawHref = attr.Val
+				break
+			}
+		}
+		var inner strings.Builder
+		renderTelegramChildren(&inner, n, boldDepth, false)
+		label := strings.TrimSpace(inner.String())
+		if href, ok := validTelegramHref(rawHref); ok {
+			if label == "" {
+				label = escapeTelegramHTML(href)
+			}
+			out.WriteString(`<a href="` + escapeTelegramAttr(href) + `">` + label + `</a>`)
+		} else {
+			out.WriteString(inner.String())
+		}
+	case "ul", "ol":
+		idx := 0
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			if child.Type == xhtml.ElementNode && child.Data == "li" {
+				idx++
+				var item strings.Builder
+				renderTelegramChildren(&item, child, boldDepth, false)
+				line := strings.TrimSpace(item.String())
+				if line != "" {
+					if n.Data == "ol" {
+						out.WriteString(fmt.Sprintf("%d. %s\n", idx, line))
+					} else {
+						out.WriteString("• " + line + "\n")
+					}
+				}
+			}
+		}
+		out.WriteByte('\n')
+	default:
+		renderTelegramChildren(out, n, boldDepth, inPre)
+	}
+}
+
+func normalizeTelegramNewlines(s string) string {
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	var cleaned []string
+	blankCount := 0
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			blankCount++
+			if blankCount <= 1 && len(cleaned) > 0 {
+				cleaned = append(cleaned, "")
+			}
+			continue
+		}
+		blankCount = 0
+		cleaned = append(cleaned, strings.TrimRight(line, " \t"))
+	}
+	return strings.TrimSpace(strings.Join(cleaned, "\n"))
+}
+
+// truncateTelegramHTML trims formatted Telegram HTML to at most maxVisibleRunes
+// visible characters and maxTotalUTF16 raw UTF-16 code units, closing any open
+// tags in reverse order when truncated.
+func truncateTelegramHTML(htmlText string, maxVisibleRunes, maxTotalUTF16 int) string {
+	if htmlText == "" || maxVisibleRunes <= 0 || maxTotalUTF16 <= 0 {
+		return ""
+	}
+	if len([]rune(htmlText)) <= maxVisibleRunes && utf16Len(htmlText) <= maxTotalUTF16 {
+		return htmlText
+	}
+
+	var out strings.Builder
+	var stack []string
+	visible := 0
+	rawUTF16 := 0
+	truncated := false
+
+	closingLen := func() int {
+		n := 0
+		for _, tag := range stack {
+			n += 3 + len(tag) // "</tag>"
+		}
+		return n
+	}
+
+	i := 0
+	for i < len(htmlText) {
+		if htmlText[i] == '<' {
+			end := strings.IndexByte(htmlText[i:], '>')
+			if end < 0 {
+				break
+			}
+			rawTag := htmlText[i : i+end+1]
+			tagUTF16 := utf16Len(rawTag)
+			isClosing := strings.HasPrefix(rawTag, "</")
+			tagName := strings.Trim(strings.Fields(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(rawTag, "</"), "<"), ">"))[0], "/")
+			tagName = strings.ToLower(tagName)
+
+			if isClosing {
+				if rawUTF16+tagUTF16 <= maxTotalUTF16 {
+					out.WriteString(rawTag)
+					rawUTF16 += tagUTF16
+					if len(stack) > 0 && stack[len(stack)-1] == tagName {
+						stack = stack[:len(stack)-1]
+					}
+				}
+				i += end + 1
+				continue
+			}
+
+			// Opening tag: ensure room for both opening and eventual closing tag + ellipsis.
+			extraClosing := 3 + len(tagName)
+			if rawUTF16+tagUTF16+closingLen()+extraClosing+1 > maxTotalUTF16 {
+				truncated = true
+				break
+			}
+			out.WriteString(rawTag)
+			rawUTF16 += tagUTF16
+			stack = append(stack, tagName)
+			i += end + 1
+			continue
+		}
+
+		// Entity or single rune.
+		token := ""
+		if htmlText[i] == '&' {
+			if semi := strings.IndexByte(htmlText[i:], ';'); semi > 1 && semi <= 10 {
+				token = htmlText[i : i+semi+1]
+			}
+		}
+		if token == "" {
+			r, size := decodeFirstRune(htmlText[i:])
+			token = string(r)
+			_ = size
+		}
+		tokenUTF16 := utf16Len(token)
+		if visible+1 > maxVisibleRunes || rawUTF16+tokenUTF16+closingLen()+1 > maxTotalUTF16 {
+			truncated = true
+			break
+		}
+		out.WriteString(token)
+		visible++
+		rawUTF16 += tokenUTF16
+		i += len(token)
+	}
+
+	if truncated {
+		if rawUTF16+1+closingLen() <= maxTotalUTF16 {
+			out.WriteRune('…')
+		}
+	}
+	for j := len(stack) - 1; j >= 0; j-- {
+		out.WriteString("</" + stack[j] + ">")
+	}
+	return strings.TrimSpace(out.String())
+}
+
+func decodeFirstRune(s string) (rune, int) {
+	for _, r := range s {
+		return r, len(string(r))
+	}
+	return 0, 0
 }

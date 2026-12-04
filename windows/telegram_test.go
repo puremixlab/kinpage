@@ -22,6 +22,7 @@ const appTelegramToken = "123456789:" + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi"
 type appTelegramAPI struct {
 	sends, edits, resolves int
 	texts                  []string
+	parseModes             []string
 }
 
 func (a *appTelegramAPI) ResolveChat(token, target string) (services.TelegramChat, error) {
@@ -33,13 +34,21 @@ func (a *appTelegramAPI) ResolveChat(token, target string) (services.TelegramCha
 	return services.TelegramChat{ID: id, Title: "Example", Type: "channel"}, nil
 }
 func (a *appTelegramAPI) Send(token, target, text string) (int64, error) {
+	return a.SendFormatted(token, target, text, "")
+}
+func (a *appTelegramAPI) SendFormatted(token, target, text, parseMode string) (int64, error) {
 	a.sends++
 	a.texts = append(a.texts, text)
+	a.parseModes = append(a.parseModes, parseMode)
 	return int64(a.sends), nil
 }
 func (a *appTelegramAPI) Edit(token, target string, id int64, text string) error {
+	return a.EditFormatted(token, target, id, text, "")
+}
+func (a *appTelegramAPI) EditFormatted(token, target string, id int64, text, parseMode string) error {
 	a.edits++
 	a.texts = append(a.texts, text)
+	a.parseModes = append(a.parseModes, parseMode)
 	return nil
 }
 func telegramLibrary(t *testing.T) (*Library, *appTelegramAPI, string, store.Site) {
@@ -124,7 +133,7 @@ func TestTelegramRetryRequiresPublishedSnapshotAndSkipsDrafts(t *testing.T) {
 	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 1 {
 		t.Fatalf("retry: %d %v", n, err)
 	}
-	if len(api.texts) != 1 || !strings.Contains(api.texts[0], "Public summary.") || !strings.HasSuffix(api.texts[0], "https://ethna.me/ipns/k51-test/"+post.ID+"/") {
+	if len(api.texts) != 1 || !strings.Contains(api.texts[0], "Public <b>summary</b>.") || !strings.HasSuffix(api.texts[0], "https://ethna.me/ipns/k51-test/"+post.ID+"/") {
 		t.Fatalf("message: %q", api.texts)
 	}
 	if n, err := lib.RetryTelegram(site.ID); err != nil || n != 0 {
@@ -153,8 +162,16 @@ func TestTelegramPostsUsePlainSummaryAndGatewayLinks(t *testing.T) {
 	if err != nil || len(posts) != 1 {
 		t.Fatalf("posts: %+v %v", posts, err)
 	}
+	if posts[0].ParseMode != "HTML" {
+		t.Fatalf("expected HTML parse mode, got %q", posts[0].ParseMode)
+	}
 	text := posts[0].Text
-	for _, want := range []string{"A <title>", "Hello world & link.", "Next.", "https://example.ethna.me/hello/"} {
+	for _, want := range []string{
+		"<b>A &lt;title&gt;</b>",
+		"Hello <b>world</b> &amp; <a href=\"https://example.com\">link</a>.",
+		"Next.",
+		"https://example.ethna.me/hello/",
+	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q: %q", want, text)
 		}
@@ -165,6 +182,52 @@ func TestTelegramPostsUsePlainSummaryAndGatewayLinks(t *testing.T) {
 	posts, err = telegramPosts("", store.Site{ID: "site", IPNS: "k51-test"}, []store.Article{{ID: "post", SiteID: "site", Title: strings.Repeat("😀", 5000), Content: strings.Repeat("😀", 5000)}})
 	if err != nil || len(utf16.Encode([]rune(posts[0].Text))) > 4096 || !strings.HasSuffix(posts[0].Text, "/post/") {
 		t.Fatalf("oversized message: %v", err)
+	}
+}
+
+func TestTelegramFormattedMarkdownPreservesStructureAndClosesTruncatedTags(t *testing.T) {
+	md := strings.Join([]string{
+		"## 小节标题",
+		"",
+		"包含 *斜体*、~~删除线~~ 和 `inline_code`。",
+		"",
+		"> 这是一段引用",
+		"",
+		"- 第一条",
+		"- 第二条",
+		"",
+		"```go",
+		"fmt.Println(\"<hi>\")",
+		"```",
+	}, "\n")
+	summary, err := telegramSummary(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"<b>小节标题</b>",
+		"<i>斜体</i>",
+		"<s>删除线</s>",
+		"<code>inline_code</code>",
+		"<blockquote>这是一段引用</blockquote>",
+		"• 第一条\n• 第二条",
+		"<pre>fmt.Println(&quot;&lt;hi&gt;&quot;)</pre>",
+	} {
+		// Note: escapeTelegramHTML escapes <, >, & (not quotes outside attributes).
+		wantNorm := strings.ReplaceAll(want, "&quot;", `"`)
+		if !strings.Contains(summary, wantNorm) {
+			t.Fatalf("missing %q in formatted summary:\n%s", wantNorm, summary)
+		}
+	}
+
+	// Truncation inside an open <b><a href="...">...</a></b> must close tags cleanly.
+	longLink := "**[" + strings.Repeat("长标题", 350) + "](https://example.com/long)**"
+	truncated, err := telegramSummaryHTML(longLink, 40, 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(truncated, "</a></b>") || !strings.Contains(truncated, "…") {
+		t.Fatalf("expected clean closing tags after truncation, got: %q", truncated)
 	}
 }
 
