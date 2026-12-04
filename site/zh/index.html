@@ -3,16 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#FBFAF7" />
-  <title>邻页 · Kinpage：面向 Windows 的去中心化写作与阅读应用</title>
-  <meta name="description" content="邻页（Kinpage）是面向 Windows 的原生桌面应用：本地 Markdown 写作、IPFS / ENS 发布与离线订阅阅读。" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <title>邻页 · Kinpage — Windows 原生去中心化写作与阅读工具</title>
+  <meta name="description" content="邻页（Kinpage）是一款 Windows 原生桌面应用：在本地用 Markdown 写作，直接发布至 IPFS 与 ENS，也支持离线订阅阅读。" />
   <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
   <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="alternate" hreflang="zh-CN" href="./" />
   <link rel="alternate" hreflang="en" href="../" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../styles.css" />
 </head>
 <body>
@@ -32,14 +29,14 @@
       </a>
 
       <nav class="header-nav" aria-label="主导航">
-        <a class="nav-hide-mobile" href="#desk">写作台</a>
-        <a class="nav-hide-mobile" href="#reader">阅读器</a>
-        <a class="nav-hide-mobile" href="#ecosystem">发布生态</a>
+        <a class="nav-hide-mobile" href="#bento">特性</a>
+        <a class="nav-hide-mobile" href="#ecosystem">在线托管</a>
+        <a class="nav-hide-mobile" href="#open">模板与开放</a>
         <a class="nav-hide-mobile" href="#faq">常见问题</a>
         <a class="nav-lang" href="../" lang="en">English</a>
         <a class="nav-download" href="#download">下载</a>
         <a class="nav-github" href="https://github.com/puremixlab/kinpage" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
           </svg>
         </a>
@@ -48,16 +45,23 @@
   </header>
 
   <main id="main">
-    <!-- Hero -->
+    <!-- Centered Apple Editorial Hero -->
     <section class="hero" id="download">
       <div class="container">
-        <p class="eyebrow">WINDOWS 原生去中心化写作与阅读应用</p>
+        <div class="hero-badge-pill">
+          <svg viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <path fill="#333432" d="M56 32H160A24 24 0 0 1 184 56V76H96A16 16 0 0 0 80 92V144H56A24 24 0 0 1 32 120V56A24 24 0 0 1 56 32Z"/>
+            <path fill="#4F6B5B" d="M56 32H160A24 24 0 0 1 184 56V76H96A16 16 0 0 0 80 92V144H56A24 24 0 0 1 32 120V56A24 24 0 0 1 56 32Z" transform="rotate(180 128 128)"/>
+          </svg>
+          <span>Windows x64 原生应用 · v{{VERSION}} · MIT 开源</span>
+        </div>
+
         <h1 class="display-title">
-          安静的本地写作台，<br />
-          <span class="title-accent">属于你的去中心化站点。</span>
+          写下你的站点，<br />
+          <span class="title-muted">也订阅开放网络。</span>
         </h1>
         <p class="lead">
-          用 Markdown 静心写作，一键发布到 IPFS 与 ENS。写完关机，读者依然能打开你的站点。
+          在本地用 Markdown 写作，直接发布至 IPFS 与 ENS，也支持离线订阅阅读。
         </p>
 
         <div class="hero-actions">
@@ -103,28 +107,17 @@
           <a class="btn-secondary" href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?hl=zh-cn&gl=CN&mode=direct" target="_blank" rel="noopener noreferrer">
             Microsoft Store 获取
           </a>
-
-          <span class="hero-meta">Windows x64 · v{{VERSION}} · MIT</span>
         </div>
 
-        <div class="hero-badges">
-          <a class="hero-badge-link" href="https://awesomemygo.dev/apps/planet-windows" target="_blank" rel="noopener noreferrer">
-            <span>Awesome MyGo</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+        <div class="hero-sublinks">
+          <a href="https://awesomemygo.dev/apps/planet-windows" target="_blank" rel="noopener noreferrer">Awesome MyGo</a>
           <span aria-hidden="true">·</span>
-          <a class="hero-badge-link" href="https://ethna.me/" target="_blank" rel="noopener noreferrer">
-            <span>ethna.me 网关</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+          <a href="https://ethna.me/" target="_blank" rel="noopener noreferrer">ethna.me 网关</a>
           <span aria-hidden="true">·</span>
-          <a class="hero-badge-link" href="https://github.com/puremixlab/kinpage/blob/main/windows/README.md" target="_blank" rel="noopener noreferrer">
-            <span>使用指南</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+          <a href="https://github.com/puremixlab/kinpage/blob/main/windows/README.md" target="_blank" rel="noopener noreferrer">使用指南</a>
         </div>
 
-        <!-- Real Native Screenshot Showcase (zero fake OS chrome) -->
+        <!-- Product Stage Showcase -->
         <div class="showcase-wrap">
           <div class="showcase-bar">
             <div class="view-tabs" role="tablist" aria-label="邻页界面视图切换">
@@ -137,7 +130,7 @@
                 data-light-src="../assets/screenshots/zh/workspace-dashboard.png"
                 data-dark-src="../assets/screenshots/zh/workspace-dashboard-dark.png"
                 data-alt="邻页（Kinpage）原生写作台"
-                data-caption="活版印纸写作台 · 日期刊头、14 周热力条与 3D 写作徽章"
+                data-caption="写作台 · 日期刊头、14 周写作热力条与 3D 成就徽章"
               >
                 写作台
               </button>
@@ -150,7 +143,7 @@
                 data-light-src="../assets/screenshots/zh/subscription-reader.png"
                 data-dark-src="../assets/screenshots/zh/subscription-reader-dark.png"
                 data-alt="邻页（Kinpage）三栏订阅阅读"
-                data-caption="三栏阅读器 · RSS / Atom / IPNS / .eth 统一订阅"
+                data-caption="三栏阅读器 · 统一订阅 RSS、Atom、IPNS 与 .eth 站点"
               >
                 订阅阅读
               </button>
@@ -163,7 +156,7 @@
                 data-light-src="../assets/screenshots/zh/writing-editor.png"
                 data-dark-src="../assets/screenshots/zh/writing-editor-dark.png"
                 data-alt="邻页（Kinpage）Markdown 编辑器"
-                data-caption="Markdown 编辑器 · 分栏预览、流程图与拖拽附件"
+                data-caption="Markdown 编辑器 · 分栏预览、流程图渲染与拖拽附件"
               >
                 编辑器
               </button>
@@ -176,7 +169,7 @@
                 data-light-src="../assets/screenshots/zh/writing-achievements.png"
                 data-dark-src="../assets/screenshots/zh/writing-achievements-dark.png"
                 data-alt="邻页（Kinpage）写作荣誉墙"
-                data-caption="写作荣誉墙 · 纯本地统计的 3D 徽章与年度回顾"
+                data-caption="写作荣誉 · 纯本地统计的 3D 徽章与年度回顾"
               >
                 写作荣誉
               </button>
@@ -195,180 +188,161 @@
                   id="showcase-img"
                   src="../assets/screenshots/zh/workspace-dashboard.png"
                   alt="邻页（Kinpage）原生写作台"
+                  data-zoomable
                 />
               </div>
             </div>
 
             <figcaption class="showcase-caption">
-              <span id="showcase-caption">活版印纸写作台 · 日期刊头、14 周热力条与 3D 写作徽章</span>
-              <span>Windows 原生实机截图 · v{{VERSION}}</span>
+              <span id="showcase-caption">写作台 · 日期刊头、14 周写作热力条与 3D 成就徽章</span>
+              <span>点击截图可查看大图 · v{{VERSION}}</span>
             </figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <!-- Native Windows Spec -->
-    <section class="band band-alt" id="desk">
+    <!-- Content-Weighted Apple Bento Grid -->
+    <section class="band band-light" id="bento">
       <div class="container">
-        <div class="two-col-wide">
-          <div>
-            <h2 class="section-title">
-              为 Windows 原生构建。<br />
-              <span class="title-accent">如纸张般安静。</span>
-            </h2>
-            <p class="lead">
-              基于 Go 与 MyGo 原生界面，内置 Kubo 节点。没有浏览器壳，草稿始终留在本地。
-            </p>
-          </div>
-
-          <table class="spec-table" aria-label="邻页技术架构概览">
-            <tbody>
-              <tr>
-                <td class="spec-label">界面</td>
-                <td class="spec-value">Go + MyGo 原生桌面 <span class="spec-mono">Windows x64</span></td>
-              </tr>
-              <tr>
-                <td class="spec-label">节点</td>
-                <td class="spec-value">内置 Kubo · 自动 IPNS 续期</td>
-              </tr>
-              <tr>
-                <td class="spec-label">写作</td>
-                <td class="spec-value">分栏 Markdown · 内联 <span class="spec-mono">mermaid</span> · 浮动大纲</td>
-              </tr>
-              <tr>
-                <td class="spec-label">模板</td>
-                <td class="spec-value">13 套内置版式 · 静态 HTML 导出</td>
-              </tr>
-              <tr>
-                <td class="spec-label">本地 API</td>
-                <td class="spec-value">兼容 Planet <span class="spec-mono">/v0/id</span> 与 <span class="spec-mono">/app/</span></td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="band-header">
+          <h2 class="section-title">
+            一个原生窗口，<br />
+            <span class="title-muted">写作与阅读兼得。</span>
+          </h2>
+          <p class="lead">
+            使用 Go 与 MyGo 原生界面构建，内置 Kubo 节点，没有冗余的浏览器壳层。
+          </p>
         </div>
-      </div>
-    </section>
 
-    <!-- Write & Read -->
-    <section class="band band-paper" id="reader">
-      <div class="container">
-        <h2 class="section-title">
-          一个安静窗口。<br />
-          <span class="title-accent">发布，也订阅。</span>
-        </h2>
-        <p class="lead">
-          在一个本地应用里，写自己的站点，也读想看的订阅。
-        </p>
+        <div class="bento-grid">
+          <!-- Tile 1: Editor visual (span 7) -->
+          <article class="bento-tile span-7">
+            <div>
+              <p class="tile-kicker">写作与发布</p>
+              <h3 class="tile-title">分栏预览、流程图与附件管理。</h3>
+              <p class="tile-desc">
+                草稿默认留在本机，在编辑页原地管理标签、自定义链接与拖拽附件，点击发布即自动构建站点并推送 IPNS。
+              </p>
+            </div>
+            <figure class="tile-shot">
+              <img
+                src="../assets/screenshots/zh/writing-metadata.png"
+                data-light-src="../assets/screenshots/zh/writing-metadata.png"
+                data-dark-src="../assets/screenshots/zh/writing-metadata-dark.png"
+                alt="邻页 Markdown 分栏预览与元数据管理"
+                data-zoomable
+              />
+            </figure>
+          </article>
 
-        <div class="two-col">
-          <div class="card">
-            <h3 class="card-heading">你的独立出版桌。</h3>
-            <p class="card-sub">本地草稿，一键发布，所有文件归你所有。</p>
-            <ul class="feature-rows">
+          <!-- Tile 2: Native architecture spec (span 5) -->
+          <article class="bento-tile span-5">
+            <div>
+              <p class="tile-kicker">Windows 原生架构</p>
+              <h3 class="tile-title">轻快、专注、零遥测。</h3>
+              <p class="tile-desc">
+                保留 macOS 版 Planet 的开放数据格式，针对 Windows 桌面体验独立构建。
+              </p>
+            </div>
+            <ul class="spec-list">
               <li>
-                <span class="feature-icon" aria-hidden="true">✦</span>
-                <span>活版印纸写作台、14 周热力条与 3D 徽章</span>
+                <span class="spec-k">界面引擎</span>
+                <span class="spec-v">Go + MyGo 原生 UI</span>
               </li>
               <li>
-                <span class="feature-icon" aria-hidden="true">✦</span>
-                <span>拖拽批量附件、原生流程图与 <code class="inline-code">podcast.xml</code></span>
+                <span class="spec-k">内置节点</span>
+                <span class="spec-v">Kubo · 自动 IPNS 续期</span>
               </li>
               <li>
-                <span class="feature-icon" aria-hidden="true">✦</span>
-                <span>发布文章后自动后台重建并推送 IPNS</span>
+                <span class="spec-k">排版增强</span>
+                <span class="spec-v"><code class="inline-code">mermaid</code> 流程图 · 浮动目录</span>
               </li>
               <li>
-                <span class="feature-icon" aria-hidden="true">✦</span>
-                <span>可选 Amo 桌面小宠、4 款图标与三语切换</span>
+                <span class="spec-k">本地接口</span>
+                <span class="spec-v">兼容 Planet <code class="inline-code">/v0/id</code> · <code class="inline-code">/app/</code></span>
+              </li>
+              <li>
+                <span class="spec-k">个性细节</span>
+                <span class="spec-v">Amo 桌面小宠 · 4 款图标</span>
               </li>
             </ul>
-          </div>
+          </article>
 
-          <div class="card card-tint">
-            <h3 class="card-heading">安静的多协议阅读器。</h3>
-            <p class="card-sub">无需账号，统一阅读传统订阅与去中心化站点。</p>
-            <div class="bubble-stack">
-              <div class="bubble-pill">RSS、Atom、JSON Feed 自动发现</div>
-              <div class="bubble-pill is-right"><code class="inline-code">.eth</code> 站点与原生 IPNS</div>
-              <div class="bubble-pill">今天 / 未读 / 收藏与 6 类星标</div>
-              <div class="bubble-pill is-right">BM25 + 语义本地混合检索</div>
-              <div class="bubble-pill">离线固定、语音朗读与浮动大纲</div>
+          <!-- Tile 3: Reader protocols (span 5, tinted) -->
+          <article class="bento-tile bento-tile-tint span-5">
+            <div>
+              <p class="tile-kicker">订阅与阅读</p>
+              <h3 class="tile-title">无需账号的多协议阅读器。</h3>
+              <p class="tile-desc">
+                传统博客与去中心化站点统一在一个本地收件箱里阅读与整理。
+              </p>
             </div>
-          </div>
-        </div>
+            <div class="chip-cloud">
+              <span class="chip">RSS / Atom / JSON Feed</span>
+              <span class="chip"><code class="inline-code">.eth</code> 域名站点</span>
+              <span class="chip">原生 IPNS</span>
+              <span class="chip">今天 / 未读 / 收藏</span>
+              <span class="chip">6 类星标</span>
+              <span class="chip">BM25 + 语义混合检索</span>
+              <span class="chip">离线媒体固定</span>
+              <span class="chip">语音朗读</span>
+            </div>
+          </article>
 
-        <div class="two-col">
-          <figure class="shot-card">
-            <img
-              src="../assets/screenshots/zh/writing-metadata.png"
-              data-light-src="../assets/screenshots/zh/writing-metadata.png"
-              data-dark-src="../assets/screenshots/zh/writing-metadata-dark.png"
-              alt="邻页 Markdown 分栏预览与附件管理"
-            />
-            <figcaption class="shot-card-body">
-              <p class="shot-card-title">分栏预览与自定义 Slug</p>
-              <p class="shot-card-desc">原地管理标签、附件与链接路径。</p>
-            </figcaption>
-          </figure>
-
-          <figure class="shot-card">
-            <img
-              src="../assets/screenshots/zh/settings.png"
-              data-light-src="../assets/screenshots/zh/settings.png"
-              data-dark-src="../assets/screenshots/zh/settings-dark.png"
-              alt="邻页全局设置窗口"
-            />
-            <figcaption class="shot-card-body">
-              <p class="shot-card-title">分层设置与公共网关</p>
-              <p class="shot-card-desc">自由切换语言、IPFS 网关、图标与桌面小宠。</p>
-            </figcaption>
-          </figure>
+          <!-- Tile 4: Settings visual (span 7) -->
+          <article class="bento-tile span-7">
+            <div>
+              <p class="tile-kicker">全局设置</p>
+              <h3 class="tile-title">多语言、公共网关与外观随心切换。</h3>
+              <p class="tile-desc">
+                即时切换简体中文、繁體中文与 English，自由配置 <code class="inline-code">ethna.me</code>、<code class="inline-code">eth.limo</code> 等公共 IPFS 网关。
+              </p>
+            </div>
+            <figure class="tile-shot">
+              <img
+                src="../assets/screenshots/zh/settings.png"
+                data-light-src="../assets/screenshots/zh/settings.png"
+                data-dark-src="../assets/screenshots/zh/settings-dark.png"
+                alt="邻页全局设置窗口"
+                data-zoomable
+              />
+            </figure>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- Always Online Ecosystem -->
-    <section class="band band-alt" id="ecosystem">
+    <!-- Intentional Dark Editorial Stage: Always-Online Ecosystem -->
+    <section class="band band-dark" id="ecosystem">
       <div class="container">
-        <div class="two-col-wide">
-          <div>
-            <h2 class="section-title">
-              从桌面发布。<br />
-              <span class="title-accent">全网持久在线。</span>
-            </h2>
-            <p class="lead">
-              打通入口、解析与核验托管，关掉电脑后读者依然能直接打开你的站点。
-            </p>
-          </div>
-
-          <ol class="step-list">
-            <li>
-              <span class="step-num">01</span>
-              <div>
-                <div class="step-title">公共网关：<a class="text-link" href="https://ethna.me/" target="_blank" rel="noopener noreferrer">ethna.me</a></div>
-                <p class="step-desc">普通浏览器零插件直达 <code class="inline-code">.eth</code> 与 IPNS 站点。</p>
-              </div>
-            </li>
-            <li>
-              <span class="step-num">02</span>
-              <div>
-                <div class="step-title">DNSLink 解析：<code class="inline-code">dns.ethna.me</code></div>
-                <p class="step-desc">读取以太坊 ENS Content Hash，Redis 缓存加速。</p>
-              </div>
-            </li>
-            <li>
-              <span class="step-num">03</span>
-              <div>
-                <div class="step-title">核验托管：<a class="text-link" href="https://pin.ethna.me/activate" target="_blank" rel="noopener noreferrer">Kinpin</a></div>
-                <p class="step-desc">全站抓取核验后原子上线，保留每个历史快照。</p>
-              </div>
-            </li>
-          </ol>
+        <div class="band-header band-header-center">
+          <h2 class="section-title">桌面端发布，全天候在线访问。</h2>
+          <p class="lead">
+            配套公共网关、DNSLink 解析与 Kinpin 核验托管，即使关闭电脑，访客依然能用普通浏览器打开你的站点。
+          </p>
         </div>
 
-        <div class="gateway-card">
-          <div class="gateway-panel">
+        <div class="dark-steps">
+          <div class="dark-card">
+            <span class="dark-step-num">01</span>
+            <h3><a href="https://ethna.me/" target="_blank" rel="noopener noreferrer">ethna.me 公共网关</a></h3>
+            <p>访客无需安装任何浏览器插件，通过子域名或 <code class="inline-code">/ipns/</code> 路径即可直接浏览。</p>
+          </div>
+          <div class="dark-card">
+            <span class="dark-step-num">02</span>
+            <h3><code class="inline-code">dns.ethna.me</code> 解析</h3>
+            <p>按需读取以太坊 ENS Content Hash 并转译为 DNSLink 记录，配合 Redis 缓存加速访问。</p>
+          </div>
+          <div class="dark-card">
+            <span class="dark-step-num">03</span>
+            <h3><a href="https://pin.ethna.me/activate" target="_blank" rel="noopener noreferrer">Kinpin 核验托管</a></h3>
+            <p>抓取并核验全站内容后原子切换上线，同时保留每个历史版本的快照链接。</p>
+          </div>
+        </div>
+
+        <div class="dark-gateway">
+          <div>
             <div class="gateway-header">
               <div>
                 <div class="gateway-title">通过公共网关提供已核验版本</div>
@@ -385,9 +359,9 @@
                 aria-checked="true"
                 aria-label="切换公共网关核验托管状态预览"
                 data-on-label="已核验 · 关机后仍由 ethna.me 在线提供"
-                data-off-label="仅本地 Kubo 节点 · 运行时在线"
-                data-on-note="完成 Kinpin 核验后即可关闭电脑，访客继续从在线服务器打开站点。"
-                data-off-note="站点仅通过本机 Kubo 节点在 IPFS 网络中点对点提供访问。"
+                data-off-label="仅本机节点 · 应用运行时在线"
+                data-on-note="完成 Kinpin 核验后即可关闭电脑，访客通过 puremix.ethna.me 照常访问。"
+                data-off-note="未启用托管时，站点仅通过本机 Kubo 节点对外提供访问。"
               ></button>
             </div>
 
@@ -400,135 +374,121 @@
               <button class="copy-btn" type="button" data-copy-text="https://ethna.me/ipns/puremix.eth/" data-copied-label="已复制">复制</button>
             </div>
             <p id="gateway-note" class="snapshot-note">
-              完成 Kinpin 核验后即可关闭电脑，访客继续从在线服务器打开站点。
+              完成 Kinpin 核验后即可关闭电脑，访客通过 puremix.ethna.me 照常访问。
             </p>
           </div>
 
-          <div class="gateway-panel gateway-panel-stack">
+          <div class="dark-cta-col">
+            <h3>发布完成，即可安心关机。</h3>
+            <p>
+              点击发布后自动更新 IPNS 并触发 Kinpin 核验同步，最新内容随即通过 <code class="inline-code">ethna.me</code> 面向全球提供访问。
+            </p>
+            <div class="panel-actions">
+              <a class="btn-dark-ghost" href="https://ethna.me/" target="_blank" rel="noopener noreferrer">访问 ethna.me</a>
+              <a class="btn-dark-ghost" href="https://pin.ethna.me/activate" target="_blank" rel="noopener noreferrer">开通 Kinpin</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Templates, Hosting & Open Ownership Bento Row -->
+    <section class="band band-light" id="open">
+      <div class="container">
+        <div class="band-header">
+          <h2 class="section-title">
+            你的内容，<span class="title-muted">始终由你掌控。</span>
+          </h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-tile span-4">
             <div>
-              <h3 class="card-heading">写完发布，安心关机。</h3>
-              <p class="card-sub">
-                点击发布后自动更新 IPNS 并通知 Kinpin 同步核验，新版本随即全球可访问。
+              <p class="tile-kicker">13 套内置模板</p>
+              <h3 class="tile-title">多样的站点版式</h3>
+              <p class="tile-desc">
+                包含 Plain、Grid、Platinum、Sepia、8-bit 等主题，支持应用内沙箱预览与静态 HTML 导出。
               </p>
             </div>
-            <div class="panel-actions">
-              <a class="btn-secondary" href="https://ethna.me/" target="_blank" rel="noopener noreferrer">ethna.me ↗</a>
-              <a class="btn-secondary" href="https://pin.ethna.me/activate" target="_blank" rel="noopener noreferrer">开通 Kinpin ↗</a>
+          </article>
+
+          <article class="bento-tile span-4">
+            <div>
+              <p class="tile-kicker">托管与 Web3</p>
+              <h3 class="tile-title">灵活的部署方式</h3>
+              <p class="tile-desc">
+                支持 Kinpin、Cloudflare Pages、SSH/rsync、Pinnable、Filebase，以及 ENS <code class="inline-code">.eth</code>、Farcaster 与 Telegram / X 同步。
+              </p>
             </div>
-          </div>
+          </article>
+
+          <article class="bento-tile span-4">
+            <div>
+              <p class="tile-kicker">无锁定 · MIT</p>
+              <h3 class="tile-title">数据与密钥全在本地</h3>
+              <p class="tile-desc">
+                支持 <code class="inline-code">.planet</code> 整站备份、<code class="inline-code">.article.zip</code> 单篇导出与仓库目录迁移，零遥测上传。
+              </p>
+            </div>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- Templates & Integrations (open editorial columns) -->
-    <section class="band band-paper" id="integrations">
+    <!-- Centered FAQ -->
+    <section class="band band-surface" id="faq">
       <div class="container">
-        <h2 class="section-title">
-          你的站点，你的版式。<br />
-          <span class="title-accent">融入你的工作流。</span>
-        </h2>
-
-        <div class="three-col">
-          <div class="editorial-col">
-            <span class="mini-tag">13 套模板</span>
-            <h3>Planet 与邻页版式</h3>
-            <p>Plain、Grid、Platinum、Sepia、8-bit 等，均支持沙箱预览与浮动大纲。</p>
-          </div>
-          <div class="editorial-col">
-            <span class="mini-tag">托管部署</span>
-            <h3>多目标发布</h3>
-            <p>支持 Kinpin、Cloudflare Pages、SSH/rsync、Pinnable 与 Filebase。</p>
-          </div>
-          <div class="editorial-col">
-            <span class="mini-tag">Web3 与社交</span>
-            <h3>开放协议</h3>
-            <p>支持 ENS <code class="inline-code">.eth</code>、Farcaster、ETH 打赏、Plausible、Telegram 与 X。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Portable & Open -->
-    <section class="band band-alt" id="open">
-      <div class="container">
-        <h2 class="section-title">
-          文章归你所有。<br />
-          密钥也在你手中。
-        </h2>
-        <ul class="arrow-list">
-          <li>
-            <span class="arrow-mark" aria-hidden="true">→</span>
-            <span><code class="inline-code">.planet</code> 完整站点备份与仓库目录迁移。</span>
-          </li>
-          <li>
-            <span class="arrow-mark" aria-hidden="true">→</span>
-            <span><code class="inline-code">.article.zip</code> 单篇导入导出、标准 RSS 与静态 HTML 输出。</span>
-          </li>
-          <li>
-            <span class="arrow-mark" aria-hidden="true">→</span>
-            <span>私钥、草稿与写作统计仅存本机，零遥测。</span>
-          </li>
-          <li>
-            <span class="arrow-mark" aria-hidden="true">→</span>
-            <span>MIT 开源，源自 <a class="text-link" href="https://github.com/Planetable/Planet" target="_blank" rel="noopener noreferrer">Planetable/Planet</a> 理念。</span>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- FAQ -->
-    <section class="band band-paper" id="faq">
-      <div class="container">
-        <h2 class="section-title">常见问题。</h2>
-
-        <div class="faq-list">
-          <div class="faq-item">
-            <button class="faq-trigger" type="button" aria-expanded="true" aria-controls="faq-1">
-              <span>邻页和 macOS 版 Planet 是什么关系？</span>
-              <span class="faq-plus" aria-hidden="true">+</span>
-            </button>
-            <div class="faq-panel" id="faq-1">
-              基于 Planetable/Planet 独立开发的 Windows 原生应用，兼容 <code class="inline-code">.planet</code> 备份、模板与 Local API。
+        <div class="faq-wrap">
+          <h2 class="section-title">常见问题</h2>
+          <div class="faq-list">
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="true" aria-controls="faq-1">
+                <span>邻页与 macOS 版 Planet 是什么关系？</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel" id="faq-1">
+                邻页是受 Planetable/Planet 启发、面向 Windows 独立开发的原生桌面应用，兼容 <code class="inline-code">.planet</code> 备份、主题模板与本地 API。
+              </div>
             </div>
-          </div>
 
-          <div class="faq-item">
-            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-2">
-              <span>读者打开站点需要装插件吗？</span>
-              <span class="faq-plus" aria-hidden="true">+</span>
-            </button>
-            <div class="faq-panel" id="faq-2" hidden>
-              不需要。通过 <code class="inline-code">ethna.me</code>、<code class="inline-code">eth.limo</code> 或常规域名，任何浏览器均可直接打开。
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-2">
+                <span>读者打开我的站点需要安装插件吗？</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel" id="faq-2" hidden>
+                不需要。通过 <code class="inline-code">ethna.me</code>、<code class="inline-code">eth.limo</code> 或常规自定义域名，任何现代浏览器均可直接访问。
+              </div>
             </div>
-          </div>
 
-          <div class="faq-item">
-            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-3">
-              <span>关掉电脑后，站点还能打开吗？</span>
-              <span class="faq-plus" aria-hidden="true">+</span>
-            </button>
-            <div class="faq-panel" id="faq-3" hidden>
-              接入 Kinpin 核验托管或 Cloudflare Pages / SSH 后，关机依然持续在线。
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-3">
+                <span>关闭电脑后，站点还能正常访问吗？</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel" id="faq-3" hidden>
+                启用 Kinpin 核验托管，或同步部署至 Cloudflare Pages / 自有服务器后，关机期间站点依然持续在线。
+              </div>
             </div>
-          </div>
 
-          <div class="faq-item">
-            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-4">
-              <span>可以只当作 RSS / ENS 阅读器吗？</span>
-              <span class="faq-plus" aria-hidden="true">+</span>
-            </button>
-            <div class="faq-panel" id="faq-4" hidden>
-              可以。无需建站即可直接订阅 RSS、Atom、IPNS 与 <code class="inline-code">.eth</code> 站点。
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-4">
+                <span>可以仅作为本地 RSS / ENS 阅读器使用吗？</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel" id="faq-4" hidden>
+                可以。无需创建站点即可订阅 RSS、Atom、JSON Feed、IPNS 与 <code class="inline-code">.eth</code> 内容，离线缓存与语音朗读均可在本地使用。
+              </div>
             </div>
-          </div>
 
-          <div class="faq-item">
-            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-5">
-              <span>如何安装？免费开源吗？</span>
-              <span class="faq-plus" aria-hidden="true">+</span>
-            </button>
-            <div class="faq-panel" id="faq-5" hidden>
-              MIT 协议免费开源，支持从 <a class="text-link" href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?hl=zh-cn&gl=CN&mode=direct" target="_blank" rel="noopener noreferrer">Microsoft Store</a> 或 <a class="text-link" href="https://github.com/puremixlab/kinpage/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 安装。
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-5">
+                <span>如何安装？是否免费开源？</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel" id="faq-5" hidden>
+                邻页遵循 MIT 协议免费开源，支持通过 <a class="text-link" href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?hl=zh-cn&gl=CN&mode=direct" target="_blank" rel="noopener noreferrer">Microsoft Store</a> 或 <a class="text-link" href="https://github.com/puremixlab/kinpage/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 安装。
+              </div>
             </div>
           </div>
         </div>
@@ -536,7 +496,7 @@
     </section>
 
     <!-- Closing CTA -->
-    <section class="closing-cta band-alt">
+    <section class="closing-cta">
       <div class="container">
         <div class="closing-mark" aria-hidden="true">
           <svg viewBox="0 0 256 256" fill="none">
@@ -544,18 +504,14 @@
             <path fill="#4F6B5B" d="M56 32H160A24 24 0 0 1 184 56V76H96A16 16 0 0 0 80 92V144H56A24 24 0 0 1 32 120V56A24 24 0 0 1 56 32Z" transform="rotate(180 128 128)"/>
           </svg>
         </div>
-        <h2 class="section-title">
-          回到本地，<span class="title-accent">静心写作。</span>
-        </h2>
-        <p class="lead">
-          Windows x64 原生应用 · v{{VERSION}} · MIT 开源
-        </p>
+        <h2 class="section-title">专注写作，回归内容本身。</h2>
+        <p class="lead">Windows x64 · v{{VERSION}} · MIT 开源免费</p>
         <div class="hero-actions">
           <a class="btn-primary-pill" href="https://github.com/puremixlab/kinpage/releases/latest" target="_blank" rel="noopener noreferrer">
-            下载 Windows 版
+            下载 Windows 安装包
           </a>
           <a class="btn-secondary" href="https://apps.microsoft.com/detail/9NJ4SKP15ZSD?hl=zh-cn&gl=CN&mode=direct" target="_blank" rel="noopener noreferrer">
-            Microsoft Store ↗
+            Microsoft Store
           </a>
         </div>
       </div>
@@ -575,17 +531,15 @@
             </span>
             <span>邻页 · Kinpage</span>
           </a>
-          <p class="footer-tagline">
-            Windows 原生去中心化写作与阅读应用。
-          </p>
+          <p class="footer-tagline">Windows 原生去中心化写作与阅读工具。</p>
         </div>
 
         <div class="footer-col">
           <h4>产品</h4>
           <ul class="footer-links">
-            <li><a href="#desk">写作台</a></li>
-            <li><a href="#reader">阅读器</a></li>
-            <li><a href="#ecosystem">发布生态</a></li>
+            <li><a href="#bento">特性</a></li>
+            <li><a href="#ecosystem">在线托管</a></li>
+            <li><a href="#open">模板与开放</a></li>
             <li><a href="#faq">常见问题</a></li>
           </ul>
         </div>
@@ -619,7 +573,7 @@
 
       <div class="footer-bottom">
         <span>© 2026 邻页 · Kinpage (puremixlab)</span>
-        <span>源自 <a class="text-link" href="https://github.com/Planetable/Planet" target="_blank" rel="noopener noreferrer">Planetable/Planet</a> 的 Windows 原生独立实现。</span>
+        <span>受 <a class="text-link" href="https://github.com/Planetable/Planet" target="_blank" rel="noopener noreferrer">Planetable/Planet</a> 启发，针对 Windows 独立开发。</span>
       </div>
     </div>
   </footer>
