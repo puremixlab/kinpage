@@ -249,14 +249,13 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		navigation = append(navigation, map[string]any{"id": n.ID, "title": title, "slug": n.Slug, "externalLink": n.ExternalLink, "weight": n.Weight})
 	}
 	_, podcastErr := os.Stat(filepath.Join(dir, "podcast.xml"))
-	context := map[string]any{"planet": planet, "articles": rows, "assets_prefix": "./", "page_title": site.Name, "page_description": site.About, "page_description_html": aboutHTML, "article_summary": "", "current_item_type": "index", "site_navigation": navigation, "template_settings": map[string]any{}, "user_settings": userSettings, "og_image_url": ogImage, "style_css_sha256": cssHash, "custom_code_head": string(customCodeHead(site)), "custom_code_body_start": string(customCodeBodyStart(site)), "custom_code_body_end": string(customCodeBodyEnd(site)), "total_pages": 1, "current_page": 1, "has_avatar": hasAvatar, "has_podcast": podcastErr == nil}
+	context := map[string]any{"planet": planet, "articles": rows, "assets_prefix": "./", "page_title": site.Name, "page_description": site.About, "page_description_html": aboutHTML, "article_summary": "", "current_item_type": "index", "site_navigation": navigation, "social_links": socialLinks(site), "template_settings": map[string]any{}, "user_settings": userSettings, "og_image_url": ogImage, "style_css_sha256": cssHash, "custom_code_head": string(customCodeHead(site)), "custom_code_body_start": string(customCodeBodyStart(site)), "custom_code_body_end": string(customCodeBodyEnd(site)), "total_pages": 1, "current_page": 1, "has_avatar": hasAvatar, "has_podcast": podcastErr == nil}
 	if isKinpage {
 		activeTags := make(map[string]string, len(tagArticles))
 		for key := range tagArticles {
 			activeTags[key] = planetTags[key]
 		}
 		context["active_tags"] = activeTags
-		context["social_links"] = socialLinks(site)
 	}
 	if buildTimestamp != "" {
 		context["build_timestamp"] = buildTimestamp

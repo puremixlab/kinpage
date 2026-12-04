@@ -81,7 +81,14 @@ func (a *App) viewSidebar(c *ui.Context) {
 					idx, s := entry.idx, entry.site
 					siteID, siteName := s.ID, a.fallbackTitle(s.Name)
 					selected := a.mode == viewSite && a.selectedSiteID == siteID
-					row := sidebarNavRowElem(c, "site-"+siteID, siteName, selected, 0, func() {
+					pubActive, pubQueued, _ := a.sitePublishStatus(siteID)
+					statusLabel := ""
+					if pubActive {
+						statusLabel = a.t("publish.badge.publishing")
+					} else if pubQueued {
+						statusLabel = a.t("publish.badge.queued")
+					}
+					row := sidebarNavRowWithStatusElem(c, "site-"+siteID, siteName, selected, 0, statusLabel, pubActive, func() {
 						a.siteAvatar(c, s, idx, 24)
 					}, pal).ContextMenu(a.sidebarSiteContextMenu(c, s))
 					if row.Clicked() {
@@ -113,7 +120,14 @@ func (a *App) viewSidebar(c *ui.Context) {
 							idx, s := entry.idx, entry.site
 							siteID, siteName := s.ID, a.fallbackTitle(s.Name)
 							selected := a.mode == viewSite && a.selectedSiteID == siteID
-							row := sidebarNavRowElem(c, "site-"+siteID, siteName, selected, 0, func() {
+							pubActive, pubQueued, _ := a.sitePublishStatus(siteID)
+							statusLabel := ""
+							if pubActive {
+								statusLabel = a.t("publish.badge.publishing")
+							} else if pubQueued {
+								statusLabel = a.t("publish.badge.queued")
+							}
+							row := sidebarNavRowWithStatusElem(c, "site-"+siteID, siteName, selected, 0, statusLabel, pubActive, func() {
 								a.siteAvatar(c, s, idx, 24)
 							}, pal).ContextMenu(a.sidebarSiteContextMenu(c, s))
 							if row.Clicked() {

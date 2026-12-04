@@ -243,6 +243,57 @@ a.item-link:hover {
   filter: var(--icon-hover-filter);
 }
 
+.article-social {
+  margin: 24px 0 8px 7px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.article-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  color: var(--secondary-color);
+  font-size: 13px;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.article-social-link:hover,
+.article-social-link:focus-visible {
+  color: var(--link-hover-color);
+  border-color: var(--link-hover-color);
+  text-decoration: none;
+}
+
+.article-social-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+  filter: var(--icon-secondary-filter);
+  transition: filter 150ms ease;
+}
+
+.article-social-link:hover .article-social-icon,
+.article-social-link:focus-visible .article-social-icon {
+  filter: var(--icon-hover-filter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-social-link,
+  .article-social-icon {
+    transition: none;
+  }
+}
+
 #breadcrumb {
   padding: 10px 0px 10px 0px;
   margin-bottom: 20px;

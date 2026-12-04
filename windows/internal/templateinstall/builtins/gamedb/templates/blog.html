@@ -54,6 +54,13 @@
     {{ content_html }}
   </div>
 </color-box>
+{% if social_links %}
+<nav class="article-social" aria-label="Social links">
+  {% for link in social_links %}
+  <a href="{{ link.Href|escape }}" class="article-social-link" target="_blank" rel="noopener noreferrer">{% if link.ID != "discord" %}<img src="{{ assets_prefix }}assets/{{ link.ID }}.png" width="20" height="20" alt="" aria-hidden="true" class="article-social-icon" />{% endif %}<span>{{ link.Title|escape }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
 <div class="bottom">This site is built with <a href="https://planetable.xyz/?from=app" target="_blank">Planetable</a></div>
 {% if article.hasAudio %}
 <template id="audio-template">

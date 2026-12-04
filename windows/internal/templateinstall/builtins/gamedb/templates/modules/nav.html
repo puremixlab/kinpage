@@ -14,6 +14,11 @@
     {% if planet.telegramUsername.count > 0 %}
     <a href="https://t.me/{{ planet.telegramUsername|escapejs }}" target="_blank"><img src="{{ assets_prefix }}assets/telegram.png" width="24" alt="Telegram" class="social-icon" /></a>
     {% endif %}
+    {% for link in social_links %}{% if link.ID == "mastodon" %}
+    <a href="{{ link.Href|escape }}" target="_blank" rel="noopener noreferrer"><img src="{{ assets_prefix }}assets/mastodon.png" width="24" alt="{{ link.Title|escape }}" class="social-icon" /></a>
+    {% endif %}{% if link.ID == "discord" %}
+    <a href="{{ link.Href|escape }}" target="_blank" rel="noopener noreferrer" class="nav-item">{{ link.Title|escape }}</a>
+    {% endif %}{% endfor %}
     {% if site_navigation.count > 0 %}
     <span class="dot">·</span>
     {% endif %}

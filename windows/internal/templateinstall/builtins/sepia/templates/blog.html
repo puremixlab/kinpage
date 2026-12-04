@@ -41,6 +41,16 @@ if (item) {
     <div class="breadcrumb-title"><a href="{{ assets_prefix }}" class="site-title">{{ planet.name|escape }}</a></div>
 </div>
 {% include "modules/item.html" %}
+{% if social_links %}
+<nav class="article-social" aria-label="Social links">
+  {% for link in social_links %}
+  <a href="{{ link.Href|escape }}" class="article-social-link" target="_blank" rel="noopener noreferrer">
+    <img src="{{ assets_prefix }}assets/{{ link.ID }}.svg" alt="" aria-hidden="true" class="article-social-icon">
+    <span>{{ link.Title|escape }}</span>
+  </a>
+  {% endfor %}
+</nav>
+{% endif %}
 <style type="text/css">
 .item {
   margin-left: 7px;

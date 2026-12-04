@@ -2,7 +2,9 @@ package nativeui
 
 import (
 	"slices"
+	"sync/atomic"
 
+	"windows/internal/publisher"
 	"windows/internal/store"
 )
 
@@ -12,12 +14,47 @@ type sitePublishRequest struct {
 
 type sitePublishTask struct {
 	sitePublishRequest
-	done chan publishModalState
+	stage atomic.Int32
+	done  chan publishModalState
 }
 
 func (a *App) publishInProgress(siteID string) bool {
 	return (a.publication != nil && a.publication.siteID == siteID) ||
 		slices.ContainsFunc(a.publicationQueue, func(p sitePublishRequest) bool { return p.siteID == siteID })
+}
+
+func (a *App) publishStageLabel(stage publisher.PublishStage) string {
+	switch stage {
+	case publisher.StagePublishingIPNS:
+		return a.t("publish.stage.ipns")
+	case publisher.StageSyncingServices:
+		return a.t("publish.stage.syncing")
+	case publisher.StageDeploying:
+		return a.t("publish.stage.deploying")
+	default:
+		return a.t("publish.stage.preparing")
+	}
+}
+
+func (a *App) sitePublishStatus(siteID string) (active, queued bool, stageLabel string) {
+	if a.publication != nil && a.publication.siteID == siteID {
+		return true, false, a.publishStageLabel(publisher.PublishStage(a.publication.stage.Load()))
+	}
+	if slices.ContainsFunc(a.publicationQueue, func(p sitePublishRequest) bool { return p.siteID == siteID }) {
+		return false, true, a.t("publish.stage.queued")
+	}
+	return false, false, ""
+}
+
+func (a *App) activePublishSummary() (siteID, siteName, stageLabel string, queued int, active bool) {
+	if a.publication == nil {
+		return "", "", "", 0, false
+	}
+	return a.publication.siteID,
+		a.publication.siteName,
+		a.publishStageLabel(publisher.PublishStage(a.publication.stage.Load())),
+		len(a.publicationQueue),
+		true
 }
 
 // HasPendingPublications is used by the window's exit action on the UI thread.
@@ -47,8 +84,14 @@ func (a *App) startNextPublication() {
 	a.publication = task
 	a.setInfoStatus(a.tf("status.sitePublishing", task.siteName))
 	backend, ctx, invalidate := a.backend, a.taskContext(), a.invalidateWindow
+	reportCtx := publisher.WithStageReporter(ctx, func(st publisher.PublishStage) {
+		task.stage.Store(int32(st))
+		if invalidate != nil && ctx.Err() == nil {
+			invalidate()
+		}
+	})
 	go func() {
-		result, err := backend.PublishSiteContext(ctx, task.siteID)
+		result, err := backend.PublishSiteContext(reportCtx, task.siteID)
 		outcome := publishModalState{siteName: task.siteName, result: result}
 		if err != nil {
 			outcome.err = err.Error()

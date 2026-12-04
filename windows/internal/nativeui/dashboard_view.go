@@ -138,6 +138,9 @@ func (a *App) viewDashboardToolbar(c *ui.Context) {
 					}
 				}
 			})
+			ui.Row(c).Grow(1).MinWidth(12).Height(h).AlignItems(ui.Center).Justify(ui.Center).PaddingX(8).DragWindow().Children(func() {
+				a.viewPublishStatusPill(c)
+			})
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 				if toolbarIconBtn(c, "dash-tb-search", lucide.Search(), a.t("toolbar.searchPosts")).Clicked() {
 					a.openGlobalSearch()
