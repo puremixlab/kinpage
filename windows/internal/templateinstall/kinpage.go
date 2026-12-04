@@ -10,13 +10,18 @@ import (
 	"windows/internal/templatecatalog"
 )
 
-// Keep shipped versions embedded so sites using earlier installs can still rebuild.
-const kinpageV1 = "builtins/kinpage/v1"
+// Newest first. Keep shipped versions embedded so sites using earlier installs can still rebuild.
+var kinpageVersions = []string{
+	"builtins/kinpage/v2",
+	"builtins/kinpage/v1",
+}
+
+func kinpageLatest() string { return kinpageVersions[0] }
 
 func kinpageSource(id string) string {
 	for _, item := range templatecatalog.Kinpage() {
 		if item.ID == id {
-			return kinpageV1 + "/" + id
+			return kinpageLatest() + "/" + id
 		}
 	}
 	return ""
@@ -24,23 +29,25 @@ func kinpageSource(id string) string {
 
 func verifyKinpage(root string, metadata []byte) error {
 	metadata = normalizeTemplateText(metadata)
-	for _, item := range templatecatalog.Kinpage() {
-		source := kinpageV1 + "/" + item.ID
-		expected, err := bundled.ReadFile(source + "/template.json")
-		if err != nil {
-			return err
-		}
-		if bytes.Equal(metadata, normalizeTemplateText(expected)) {
-			return verifyKinpageFiles(root, source)
+	for _, version := range kinpageVersions {
+		for _, item := range templatecatalog.Kinpage() {
+			source := version + "/" + item.ID
+			expected, err := bundled.ReadFile(source + "/template.json")
+			if err != nil {
+				return err
+			}
+			if bytes.Equal(metadata, normalizeTemplateText(expected)) {
+				return verifyKinpageFiles(root, version, source)
+			}
 		}
 	}
 	return errors.New("模板信息与已验证版本不同")
 }
 
-func verifyKinpageFiles(root, source string) error {
+func verifyKinpageFiles(root, version, source string) error {
 	for _, name := range []string{"templates", "assets"} {
 		files := map[string]string{}
-		for _, dir := range []string{kinpageV1 + "/common/" + name, source + "/" + name} {
+		for _, dir := range []string{version + "/common/" + name, source + "/" + name} {
 			err := fs.WalkDir(bundled, dir, func(file string, entry fs.DirEntry, err error) error {
 				if err != nil || entry.IsDir() {
 					return err

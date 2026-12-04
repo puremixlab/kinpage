@@ -953,3 +953,85 @@ footer {
         line-break: anywhere;
     }
 }
+
+/* Kinpage readability & responsive polish */
+:root {
+    --background-color: #fbfbfa;
+    --foreground-color: #1c1d1f;
+    --foreground-secondary-color: #595d62;
+    --border-color: rgba(28, 29, 31, 0.13);
+}
+
+html {
+    overflow-x: clip;
+}
+
+a:focus-visible,
+button:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 3px;
+}
+
+.nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.content {
+    line-height: 1.72;
+}
+
+.content pre {
+    padding: 14px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    overflow-x: auto;
+    line-height: 1.55;
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+
+.content :not(pre) > code {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.9em;
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+
+.content blockquote {
+    margin-left: 0;
+    padding: 4px 0 4px 16px;
+    border-left: 3px solid var(--link-color);
+    color: var(--foreground-secondary-color);
+}
+
+.content table {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.content th,
+.content td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --background-color: #17181b;
+        --foreground-color: #eceef2;
+        --link-color: #7ab3ff;
+        --foreground-secondary-color: #a6adb8;
+        --nav-current-background-color: #eceef2;
+        --nav-current-foreground-color: #17181b;
+        --nav-item-background-color: #24262b;
+        --nav-item-foreground-color: #eceef2;
+        --nav-item-hover-background-color: #30333a;
+        --border-color: rgba(236, 238, 242, 0.14);
+        --breadcrumb-background-color: rgba(23, 24, 27, 0.85);
+        --breadcrumb-border-color: rgba(236, 238, 242, 0.14);
+    }
+}
+

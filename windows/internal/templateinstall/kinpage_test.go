@@ -178,3 +178,95 @@ func TestKinpageTemplateVerificationChecksBothLayers(t *testing.T) {
 		})
 	}
 }
+
+func TestKinpageV1InstallsStillVerify(t *testing.T) {
+	for _, item := range templatecatalog.Kinpage() {
+		t.Run(item.ID, func(t *testing.T) {
+			root := t.TempDir()
+			for _, source := range []string{"builtins/kinpage/v1/common", "builtins/kinpage/v1/" + item.ID} {
+				if err := extractBundled(root, source); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := Verify(root); err != nil {
+				t.Fatalf("v1 template %s failed verification: %v", item.ID, err)
+			}
+		})
+	}
+}
+
+func TestKinpageMixedVersionsRejected(t *testing.T) {
+	root, cleanup, err := ExtractBuiltin("gazette")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	v1CSS, err := bundled.ReadFile("builtins/kinpage/v1/gazette/assets/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Modify v1CSS check only works once v2 differs from v1; also test v1 template.json + v2 style.css after redesign.
+	// For now, verify swapping template.json with mismatched file is rejected when bytes differ.
+	v1Meta, err := bundled.ReadFile("builtins/kinpage/v1/gazette/template.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2CSS, err := os.ReadFile(filepath.Join(root, "assets", "style.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(normalizeTemplateText(v1CSS), normalizeTemplateText(v2CSS)) {
+		if err := os.WriteFile(filepath.Join(root, "assets", "style.css"), v1CSS, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Verify(root); err == nil {
+			t.Fatal("accepted v2 template.json with v1 style.css")
+		}
+		_ = os.WriteFile(filepath.Join(root, "assets", "style.css"), v2CSS, 0600)
+	}
+	if err := os.WriteFile(filepath.Join(root, "template.json"), v1Meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(normalizeTemplateText(v1CSS), normalizeTemplateText(v2CSS)) {
+		if err := Verify(root); err == nil {
+			t.Fatal("accepted v1 template.json with v2 style.css")
+		}
+	}
+}
+
+func TestGridStagePublicSiteGeneratesThumbnails(t *testing.T) {
+	source, cleanup, err := ExtractBuiltin("grid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	now := time.Date(2026, time.January, 10, 12, 0, 0, 0, time.UTC)
+	site := store.Site{ID: "grid-site", Name: "Harbor Grid", Created: now}
+	articles := []store.Article{{
+		ID: "photo-1", SiteID: site.ID, Title: "Dawn Pier",
+		Content:     "![Harbor](harbor.webp)",
+		Created:     now,
+		Attachments: []string{"harbor.webp"},
+	}}
+	root := t.TempDir()
+	dir := filepath.Join(root, "attachments", site.ID, "photo-1")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := previewMedia.ReadFile("previewmedia/harbor.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "harbor.webp"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	public := t.TempDir()
+	if err := publisher.StagePublicSite(public, site, articles, source, root); err != nil {
+		t.Fatal(err)
+	}
+	thumb := filepath.Join(public, "photo-1", "_grid.jpg")
+	info, err := os.Stat(thumb)
+	if err != nil || info.Size() == 0 {
+		t.Fatalf("expected non-empty _grid.jpg at %s, err=%v", thumb, err)
+	}
+}

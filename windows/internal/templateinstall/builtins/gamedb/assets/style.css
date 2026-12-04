@@ -499,3 +499,44 @@ span.prev {
     column-gap: 24px;
   }
 }
+
+/* Kinpage readability & pixel-border polish */
+html {
+  overflow-x: clip;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid #6ec6ff;
+  outline-offset: 3px;
+}
+
+.content pre {
+  padding: 12px 14px;
+  border: 2px solid #5a78ff;
+  background: #0b0e18;
+  overflow-x: auto;
+  line-height: 1.55;
+}
+
+.content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.content th,
+.content td {
+  padding: 6px 10px;
+  border: 1px solid #5a78ff;
+}
+
+@media (max-width: 600px) {
+  body,
+  .content {
+    font-size: 16px;
+    line-height: 1.65;
+  }
+}
