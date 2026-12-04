@@ -9,8 +9,19 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"windows/internal/feeds"
+	"windows/internal/ipfs"
+	"windows/internal/siteimage"
 	"windows/internal/store"
 )
+
+func mustPresetAvatar(t *testing.T, key string) string {
+	t.Helper()
+	pngB64, err := siteimage.PresetAvatarPNG(key)
+	if err != nil {
+		t.Fatalf("load preset avatar %q: %v", key, err)
+	}
+	return pngB64
+}
 
 func savePNG(t *testing.T, dir, name string, tt *ui.Tester) {
 	t.Helper()
@@ -40,9 +51,9 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	now := time.Now()
 	backend := &fakeBackend{
 		sites: []store.Site{
-			{ID: "s1", Name: "山野通信", Created: now.AddDate(0, -1, 0), LastPublished: &now},
-			{ID: "s2", Name: "设计观察", Created: now.AddDate(0, -2, 0)},
-			{ID: "s3", Name: "生活里的小记录", Created: now.AddDate(0, -3, 0)},
+			{ID: "s1", Name: "山野通信", AvatarPNG: mustPresetAvatar(t, "fern"), Created: now.AddDate(0, -1, 0), LastPublished: &now},
+			{ID: "s2", Name: "设计观察", AvatarPNG: mustPresetAvatar(t, "fox"), Created: now.AddDate(0, -2, 0)},
+			{ID: "s3", Name: "生活里的小记录", AvatarPNG: mustPresetAvatar(t, "tea"), Created: now.AddDate(0, -3, 0)},
 		},
 		articles: []store.Article{
 			{
@@ -67,7 +78,8 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 			{
 				URL: "https://river.example/rss",
 				Feed: feeds.Feed{
-					Title: "沿途手记",
+					Title:   "沿途手记",
+					IconPNG: mustPresetAvatar(t, "boat"),
 					Items: []feeds.Item{
 						{
 							Key:       "sub-1",
@@ -234,4 +246,223 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	savePNG(t, outDir, "19-publishing-site-dark.png", tt)
 	app.publication = nil
 	app.publicationQueue = nil
+}
+
+func readmeDemoActivity(now time.Time) []store.DailyActivity {
+	var out []store.DailyActivity
+	for d := 0; d < 98; d++ {
+		if (d*7+3)%5 == 0 || (d%4 == 0 && d < 60) {
+			articles := 1
+			drafts := 0
+			if d%3 == 0 {
+				articles = 2
+			}
+			if d%6 == 0 {
+				drafts = 1
+			}
+			out = append(out, store.DailyActivity{
+				Date:     now.AddDate(0, 0, -d).Format("2006-01-02"),
+				Articles: articles,
+				Drafts:   drafts,
+			})
+		}
+	}
+	return out
+}
+
+func TestGenerateReadmeScreenshots(t *testing.T) {
+	rootDir := os.Getenv("PLANET_README_SCREENSHOTS_DIR")
+	if rootDir == "" {
+		t.Skip("set PLANET_README_SCREENSHOTS_DIR to regenerate README screenshots")
+	}
+	enDir := filepath.Join(rootDir, "en")
+	if err := os.MkdirAll(enDir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", enDir, err)
+	}
+
+	now := time.Now()
+	avFern := mustPresetAvatar(t, "fern")
+	avFox := mustPresetAvatar(t, "fox")
+	avTea := mustPresetAvatar(t, "tea")
+	avBoat := mustPresetAvatar(t, "boat")
+	activity := readmeDemoActivity(now)
+
+	type localeCase struct {
+		outDir  string
+		locale  Locale
+		backend *fakeBackend
+	}
+	cases := []localeCase{
+		{
+			outDir: rootDir,
+			locale: LocaleZhCN,
+			backend: &fakeBackend{
+				ipfsStatus: ipfs.KuboStatus{Running: true, Online: true, Peers: 18},
+				sites: []store.Site{
+					{ID: "s1", Name: "山野通信", AvatarPNG: avFern, Created: now.AddDate(0, -2, 0), LastPublished: &now},
+					{ID: "s2", Name: "设计观察", AvatarPNG: avFox, Created: now.AddDate(0, -3, 0)},
+					{ID: "s3", Name: "生活里的小记录", AvatarPNG: avTea, Created: now.AddDate(0, -4, 0)},
+				},
+				articles: []store.Article{
+					{
+						ID: "a1", SiteID: "s1", Title: "一封写给秋天的信",
+						Content: "傍晚沿河走了半小时。风从芦苇间穿过去，水面把天色留得比岸边久一点。记下来的几句话。",
+						Created: now.AddDate(0, 0, -1), Modified: now.AddDate(0, 0, -1),
+					},
+					{
+						ID: "a2", SiteID: "s2", Title: "少一点装饰，多一点内容",
+						Content: "界面里的安静感，来自克制的层级、清晰的留白与可预期的交互反馈。",
+						Created: now.AddDate(0, 0, -3), Modified: now.AddDate(0, 0, -3),
+					},
+					{
+						ID: "a3", SiteID: "s3", Title: "把本地写作重新交给自己",
+						Content: "所有草稿与附件都留在本地磁盘里，发布到 IPFS 只在点击发布的那一刻发生。",
+						Created: now.AddDate(0, 0, -6), Modified: now.AddDate(0, 0, -6),
+					},
+				},
+				drafts: []store.Draft{
+					{
+						ID: "d1", SiteID: "s1", Title: "把散落的想法，慢慢写成一篇文章",
+						Content: "傍晚收工后翻了翻这周记下的几条短句。\n\n- 先把草稿留在本地，不必急着公开\n- 配上一两张随手拍的照片或插图\n- 确认排版无误后，再一键发布到 IPFS\n\n写作工具最好的状态，就是打开就能直接开始写。",
+						Tags:    map[string]string{"writing": "写作", "local-first": "本地优先"},
+						Created: now, Modified: now,
+					},
+				},
+				subscriptions: []store.Subscription{
+					{
+						URL: "https://river.example/rss",
+						Feed: feeds.Feed{
+							Title:   "沿途手记",
+							IconPNG: avBoat,
+							Items: []feeds.Item{
+								{
+									Key:       "sub-1",
+									Title:     "在河边留一页空白",
+									Published: now.AddDate(0, 0, -1).Format("2006/01/02"),
+									Content:   "<p>傍晚沿河走了半小时。风从芦苇间穿过去，水面把天色留得比岸边久一点。回家先记下这段光线，剩下的想法等明天再写。</p><p>散步时不用急着找一个题目。把记得的声音和颜色写下来，就已经足够了。</p>",
+								},
+								{
+									Key:       "sub-2",
+									Title:     "窗边的第一杯茶",
+									Published: now.AddDate(0, 0, -3).Format("2006/01/02"),
+									Content:   "<p>雨还没停，先给自己泡一杯茶。</p>",
+								},
+							},
+						},
+					},
+				},
+				activity: activity,
+			},
+		},
+		{
+			outDir: enDir,
+			locale: LocaleEn,
+			backend: &fakeBackend{
+				ipfsStatus: ipfs.KuboStatus{Running: true, Online: true, Peers: 18},
+				sites: []store.Site{
+					{ID: "s1", Name: "Field Notes", AvatarPNG: avFern, Created: now.AddDate(0, -2, 0), LastPublished: &now},
+					{ID: "s2", Name: "Design Craft", AvatarPNG: avFox, Created: now.AddDate(0, -3, 0)},
+					{ID: "s3", Name: "Small Moments", AvatarPNG: avTea, Created: now.AddDate(0, -4, 0)},
+				},
+				articles: []store.Article{
+					{
+						ID: "a1", SiteID: "s1", Title: "A Letter Written for Autumn",
+						Content: "Walked along the river for half an hour at dusk. Wind moved through the reeds while the water held the evening light a little longer than the shore.",
+						Created: now.AddDate(0, 0, -1), Modified: now.AddDate(0, 0, -1),
+					},
+					{
+						ID: "a2", SiteID: "s2", Title: "Less Chrome, More Content",
+						Content: "Calmness in an interface comes from restrained hierarchy, generous breathing room, and predictable interaction.",
+						Created: now.AddDate(0, 0, -3), Modified: now.AddDate(0, 0, -3),
+					},
+					{
+						ID: "a3", SiteID: "s3", Title: "Owning Your Local Writing Desk",
+						Content: "Every draft and attachment stays on your local disk until you explicitly choose to publish to IPFS.",
+						Created: now.AddDate(0, 0, -6), Modified: now.AddDate(0, 0, -6),
+					},
+				},
+				drafts: []store.Draft{
+					{
+						ID: "d1", SiteID: "s1", Title: "Turning Scattered Notes into an Essay",
+						Content: "Reviewed a few lines jotted down over the week after wrapping up work.\n\n- Keep drafts private on disk until ready\n- Pair the post with a photo or diagram\n- Publish to IPFS in one click when ready\n\nThe best writing desk gets out of your way the moment you open it.",
+						Tags:    map[string]string{"writing": "Writing", "local-first": "Local-First"},
+						Created: now, Modified: now,
+					},
+				},
+				subscriptions: []store.Subscription{
+					{
+						URL: "https://river.example/rss",
+						Feed: feeds.Feed{
+							Title:   "Riverside Dispatch",
+							IconPNG: avBoat,
+							Items: []feeds.Item{
+								{
+									Key:       "sub-1",
+									Title:     "Leaving a Blank Page by the River",
+									Published: now.AddDate(0, 0, -1).Format("2006/01/02"),
+									Content:   "<p>Walked along the river for half an hour at dusk. Wind moved through the reeds while the water held the evening light a little longer than the shore.</p><p>No need to rush a headline on a walk. Writing down the light and sound is already enough.</p>",
+								},
+								{
+									Key:       "sub-2",
+									Title:     "First Cup of Tea by the Window",
+									Published: now.AddDate(0, 0, -3).Format("2006/01/02"),
+									Content:   "<p>Rain still falling outside; brewed a warm cup first.</p>",
+								},
+							},
+						},
+					},
+				},
+				activity: activity,
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		app := New(tc.backend)
+		app.locale = tc.locale
+		tt := ui.NewTester(app.View, 1360, 860)
+		tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138})
+
+		renderPair := func(base string) {
+			tt.SetDark(false)
+			tt.Frame()
+			tt.Advance(260 * time.Millisecond)
+			tt.Frame()
+			savePNG(t, tc.outDir, base+".png", tt)
+
+			tt.SetDark(true)
+			tt.Frame()
+			tt.Advance(260 * time.Millisecond)
+			tt.Frame()
+			savePNG(t, tc.outDir, base+"-dark.png", tt)
+		}
+
+		// 1. Dashboard (Writing Desk)
+		app.mode = viewOverview
+		renderPair("workspace-dashboard")
+
+		// 2. Writing Achievements showcase
+		app.badgeWallOpen = true
+		renderPair("writing-achievements")
+		app.badgeWallOpen = false
+
+		// 3. Global Settings
+		app.openToolsModal(toolsTabGeneral)
+		renderPair("settings")
+		app.toolsModal.open = false
+
+		// 4. Subscription Reader
+		app.openSubscriptionView(viewSubscription, "https://river.example/rss")
+		renderPair("subscription-reader")
+
+		// 5. Markdown Editor (Write mode)
+		app.selectSite("s1")
+		app.openDraft(tc.backend.drafts[0])
+		app.editorPaneMode = 0
+		renderPair("writing-editor")
+
+		// 6. Markdown Editor (Split mode with metadata bar)
+		app.editorPaneMode = editorPaneSplit
+		renderPair("writing-metadata")
+	}
 }
