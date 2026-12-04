@@ -10,17 +10,26 @@ import (
 )
 
 // viewMarkdownWithFlowcharts renders Markdown content with native flowchart
-// diagrams for ```flowchart and ```mermaid (flowchart/graph) fenced blocks.
+// diagrams (for ```flowchart / ```mermaid blocks) and native YouTube video cards.
 func (a *App) viewMarkdownWithFlowcharts(c *ui.Context, keyPrefix, md string, props lobemd.MarkdownProps, pal macPalette) {
 	segs := preview.SplitMarkdownFlowcharts(md)
-	hasFlow := false
+	hasRich := false
 	for _, s := range segs {
 		if s.IsFlowchart {
-			hasFlow = true
+			hasRich = true
+			break
+		}
+		for _, yt := range preview.SplitMarkdownYouTube(s.Content) {
+			if yt.IsYouTube {
+				hasRich = true
+				break
+			}
+		}
+		if hasRich {
 			break
 		}
 	}
-	if !hasFlow {
+	if !hasRich {
 		lobemd.Markdown(c.Key(keyPrefix), promoteMarkdownImages(md), props)
 		return
 	}
@@ -28,16 +37,24 @@ func (a *App) viewMarkdownWithFlowcharts(c *ui.Context, keyPrefix, md string, pr
 	ui.Column(c).AlignSelf(ui.Stretch).Gap(12).Children(func() {
 		for i, seg := range segs {
 			segKey := fmt.Sprintf("%s-seg-%d", keyPrefix, i)
-			if !seg.IsFlowchart {
-				lobemd.Markdown(c.Key(segKey), promoteMarkdownImages(seg.Content), props)
+			if seg.IsFlowchart {
+				diagram := preview.ParseFlowchart(seg.Content)
+				if diagram == nil {
+					lobemd.Markdown(c.Key(segKey), seg.RawBlock, props)
+					continue
+				}
+				a.viewFlowchartCard(c, segKey, diagram, pal)
 				continue
 			}
-			diagram := preview.ParseFlowchart(seg.Content)
-			if diagram == nil {
-				lobemd.Markdown(c.Key(segKey), seg.RawBlock, props)
-				continue
+			ytSegs := preview.SplitMarkdownYouTube(seg.Content)
+			for j, yt := range ytSegs {
+				subKey := fmt.Sprintf("%s-yt-%d", segKey, j)
+				if yt.IsYouTube {
+					a.viewYouTubeCard(c, subKey, yt, pal)
+				} else {
+					lobemd.Markdown(c.Key(subKey), promoteMarkdownImages(yt.Content), props)
+				}
 			}
-			a.viewFlowchartCard(c, segKey, diagram, pal)
 		}
 	})
 }

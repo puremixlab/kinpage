@@ -294,3 +294,21 @@ func TestTelegramCorruptConfigurationCanBeDisabled(t *testing.T) {
 		t.Fatalf("recovery failed: %+v %v", info, err)
 	}
 }
+
+func TestTelegramSummaryPreservesYouTubeWatchURL(t *testing.T) {
+	summary, err := telegramSummary("看看这个视频：\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n结尾段落")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(summary, "#YouTube") || !strings.Contains(summary, "https://www.youtube.com/watch?v=dQw4w9WgXcQ") {
+		t.Fatalf("expected #YouTube and watch URL in Telegram summary, got: %q", summary)
+	}
+
+	iframeSummary, err := telegramSummary(`<iframe src="https://www.youtube.com/embed/M7lc1UVf-VE" title="API Demo"></iframe>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(iframeSummary, "https://www.youtube.com/watch?v=M7lc1UVf-VE") || !strings.Contains(iframeSummary, "API Demo") {
+		t.Fatalf("expected watch URL and title for iframe embed in Telegram summary, got: %q", iframeSummary)
+	}
+}

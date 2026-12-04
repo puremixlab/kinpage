@@ -44,8 +44,9 @@ type imageLoader struct {
 	client          *http.Client
 	readIdleTimeout time.Duration
 
-	mu    sync.Mutex
-	cache map[string]cachedImage
+	mu       sync.Mutex
+	cache    map[string]cachedImage
+	inflight map[string]bool
 }
 
 func newImageHTTPTransport() *http.Transport {
@@ -72,7 +73,49 @@ func newImageLoader() *imageLoader {
 		client:          &http.Client{Transport: newImageHTTPTransport()},
 		readIdleTimeout: 15 * time.Second,
 		cache:           map[string]cachedImage{},
+		inflight:        map[string]bool{},
 	}
+}
+
+// PeekAsync returns a cached image immediately if available, or triggers a single
+// background fetch (calling onReady when finished) without blocking the UI thread.
+func (l *imageLoader) PeekAsync(rawURL string, onReady func()) ui.ImageSource {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil
+	}
+	l.mu.Lock()
+	if entry, ok := l.cache[rawURL]; ok {
+		if entry.err == nil && entry.src != nil {
+			l.mu.Unlock()
+			return entry.src
+		}
+		if entry.err != nil && time.Since(entry.at) < imageErrorCacheTTL {
+			l.mu.Unlock()
+			return nil
+		}
+	}
+	if onReady == nil || l.inflight[rawURL] {
+		l.mu.Unlock()
+		return nil
+	}
+	if l.inflight == nil {
+		l.inflight = map[string]bool{}
+	}
+	l.inflight[rawURL] = true
+	l.mu.Unlock()
+
+	go func() {
+		defer func() {
+			l.mu.Lock()
+			delete(l.inflight, rawURL)
+			l.mu.Unlock()
+		}()
+		if src, err := l.Load(rawURL); err == nil && src != nil {
+			onReady()
+		}
+	}()
+	return nil
 }
 
 func (l *imageLoader) Load(rawURL string) (ui.ImageSource, error) {

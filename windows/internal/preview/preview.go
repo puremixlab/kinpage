@@ -16,11 +16,25 @@ import (
 )
 
 func Markdown(source string) (string, error) {
-	var out bytes.Buffer
-	if err := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote), goldmark.WithRendererOptions(html.WithHardWraps())).Convert([]byte(source), &out); err != nil {
-		return "", err
+	md := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote), goldmark.WithRendererOptions(html.WithHardWraps()))
+	segs := SplitMarkdownYouTube(source)
+	if len(segs) == 0 {
+		return "", nil
 	}
-	return RenderFlowchartsHTML(EmbedYouTubeLinks(out.String())), nil
+	var combined strings.Builder
+	for _, seg := range segs {
+		if seg.IsYouTube {
+			combined.WriteString(RenderYouTubeEmbedHTML(seg.VideoID, seg.Title))
+			combined.WriteByte('\n')
+			continue
+		}
+		var out bytes.Buffer
+		if err := md.Convert([]byte(seg.Content), &out); err != nil {
+			return "", err
+		}
+		combined.WriteString(RenderFlowchartsHTML(EmbedYouTubeLinks(out.String())))
+	}
+	return combined.String(), nil
 }
 
 // MarkdownWithImages replaces registered relative images with isolated data URLs.
