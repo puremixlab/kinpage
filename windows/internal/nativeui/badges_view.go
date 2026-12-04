@@ -647,11 +647,16 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 		}
 
 		panel.Fill().Center().Children(func() {
-			// Top-right standalone close button.
+			// Top-right standalone close button, offset below the hidden
+			// titlebar caption strip so it cannot be misclicked as window Close.
+			closeTop := float32(22)
+			if bar := c.TitleBar(); bar.Height > 0 || bar.Right > 0 {
+				closeTop = a.topBarHeight(c) + 20
+			}
 			closeBg := pal.prefsCard.Alpha(0.85)
 			closeBtn := ui.ButtonBase(c.Key("badge-showcase-close")).
 				Label(a.t("common.close")).
-				Absolute().Top(22).Right(22).Size(34, 34).Radius(8).Center().
+				Absolute().Top(closeTop).Right(24).Size(34, 34).Radius(8).Center().
 				Border(0.5, pal.prefsCardBorder).Cursor(ui.CursorPointer).
 				Tooltip(a.t("common.close")).Transition(motionMicroTransition)
 			switch {
