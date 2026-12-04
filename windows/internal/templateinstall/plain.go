@@ -217,27 +217,32 @@ func Verify(root string) error {
 	switch templateTextDigest(b) {
 	case "b103b8288e67811257d00dfccafeb0a0ee5d463345244e5a373191a8cfc68ca5":
 		revisions = []verifiedTemplateRevision{
+			{files: plainFiles, assetsHash: "f888e8c3a4b9f65f70189b8f94f6bce0b3d10eb1b6e90af707b2cec3515f7281"},
 			{files: plainFiles, assetsHash: "2ab9a8fa3c5f3a4af5a3ba85047af44ae25b9480e9039f4b7e5163d79854c788"},
 			{files: plainFilesLegacy, assetsHash: "f9ba47c3bdbb7f119cb74d6ccc914bacf515d7f283c6c15821b26cd0b03d412b"},
 		}
 	case "053e214456c43dd5ed5aaa54ab2e9cd08bca722c0073d5fa0d16a7f541296e71":
 		revisions = []verifiedTemplateRevision{
+			{files: eightBitFiles, assetsHash: "f9a01f0f09a6448d2a289b34b0c8467f7028abd633bf305dd2ba3317b64bca64"},
 			{files: eightBitFiles, assetsHash: "68c571a57e6b75d956c63fde0ea9c40c13588b2df2eb573d6971b9b1b592e530"},
 			{files: eightBitFilesLegacy, assetsHash: "02ad2edb71ffd95172cdbf6620b403910e2bcdf23b2b27e6affa54331a7c7fc7"},
 		}
 	case "37f7b376ef903d66599e9bc8702baaa53d48e8a6e5b75932e324b4ae56221985":
 		revisions = []verifiedTemplateRevision{
+			{files: gridFiles, assetsHash: "d98e989b283941220011caaafb36f81998e80d7f1cd795a938d0030bd05cab80"},
 			{files: gridFiles, assetsHash: "b6de83617c5a4d1a4ad44d57e0ec299ef6bec40bad57116bddc76561e65110a8"},
 			{files: gridFilesLegacy, assetsHash: "2a252f1b8643c076b43c38b108bdae2ed95bb4d5ef19719b7fdf4bfda40c34f5"},
 		}
 	case "9e2e3c5221eb22b0af3a8ec32da25c9e74f5a904883b0732e80b3c0a8ff53bbe":
 		// Normalize the pinned RSS stylesheet just like the other text assets.
 		revisions = []verifiedTemplateRevision{
+			{files: platinumFiles, assetsHash: "a0b2744f6480928edb141d537f69ea91db94b9728d534e34f1f335b997a152a3"},
 			{files: platinumFiles, assetsHash: "71f82eb4e4c5fea4c14f55e9db0fb846b5cb0efa201dc195a2cad6b71ab51b71"},
 			{files: platinumFilesLegacy, assetsHash: "f6a58e4b6de14450e0e811c4f43712579d817b00bef5cb4cf4be41cbf8c04770"},
 		}
 	case "c86d5d5047c56326478143d5ef4ce6bd9c6de79b9643b72cb394ea4accb75454":
 		revisions = []verifiedTemplateRevision{
+			{files: sepiaFiles, assetsHash: "79dfbb374035e26c8e06af825da904f42eb01cd9f1a8125769c66665ca8b95db"},
 			{files: sepiaFiles, assetsHash: "22d00588597ed74dc74339f0e68cd37a762f4fbf968e9f51fbd0660a7adf0624"},
 			{files: sepiaFilesLegacy, assetsHash: "146e7dffea1e9fcca7b3470cbd5d1d9bc710520a4d8de16bb7cccb6544540bd1"},
 		}

@@ -1079,3 +1079,41 @@ li:has(input[type="checkbox"]:checked:disabled)::before {
     margin-bottom: 20px;
   }
 }
+
+/* Kinpage readability & contrast polish */
+:root {
+  --foreground-color: #1f1d1a;
+  --link-color: #3d5a73;
+  --link-hover-color: #253c50;
+}
+
+html {
+  overflow-x: clip;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--highlight-color);
+  outline-offset: 3px;
+}
+
+.item-content a:link,
+.item-content a:visited,
+.content a:link,
+.content a:visited {
+  line-break: normal;
+  overflow-wrap: break-word;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+code,
+pre {
+  font-family: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+}
+
+.item-content table,
+.content table {
+  font-variant-numeric: tabular-nums;
+}
+

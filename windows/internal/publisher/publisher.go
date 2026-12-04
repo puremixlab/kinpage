@@ -2,8 +2,10 @@
 package publisher
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"windows/internal/attachments"
@@ -82,9 +84,15 @@ func StagePublicSite(dir string, site store.Site, articles []store.Article, temp
 		if err := attachments.CopyToSite(attachmentRoot, dir, articles); err != nil {
 			return fmt.Errorf("复制附件失败：%w", err)
 		}
+		needGrid := needsGridThumbnails(site.TemplateName, templateDir)
 		for _, article := range articles {
 			if err := attachments.GenerateVideoThumbnail(attachmentRoot, site, article, dir); err != nil {
 				return fmt.Errorf("生成视频缩略图失败：%w", err)
+			}
+			if needGrid {
+				if err := attachments.GenerateGridThumbnails(attachmentRoot, site, article, dir); err != nil {
+					return fmt.Errorf("生成网格缩略图失败：%w", err)
+				}
 			}
 		}
 	} else {
@@ -127,4 +135,18 @@ func PublishDirectory(node Node, dir string, site store.Site) (Result, error) {
 		return Result{}, fmt.Errorf("发布的 IPNS 名称与站点密钥不匹配")
 	}
 	return Result{CID: cid, IPNS: name}, nil
+}
+
+func needsGridThumbnails(templateName, templateDir string) bool {
+	if templateDir != "" {
+		if b, err := os.ReadFile(filepath.Join(templateDir, "template.json")); err == nil {
+			var meta struct {
+				Name string `json:"name"`
+			}
+			if json.Unmarshal(b, &meta) == nil && meta.Name != "" {
+				templateName = meta.Name
+			}
+		}
+	}
+	return templateName == "Grid" || templateName == "Sepia"
 }
