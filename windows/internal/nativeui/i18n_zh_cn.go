@@ -275,6 +275,8 @@ var i18nZhCN = map[string]string{
 	"reader.outline.minRead":  "%d 分钟阅读",
 	"reader.outline.jumpTo":   "跳转到 %s",
 	"reader.todosHeading":     "待办事项 (%d/%d)",
+	"reader.youtubeVideo":     "YouTube 视频",
+	"reader.openVideo":        "打开播放",
 	"reader.subEmptyTitle":    "选择一篇订阅文章",
 	"reader.subEmptyDesc":     "从左侧列表点击任意条目即可开始阅读",
 	"reader.webPreviewPrefix": "原网页预览：%s",

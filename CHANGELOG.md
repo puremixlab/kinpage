@@ -21,6 +21,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 - X and Telegram article links now use the selected public gateway with the site's bound ENS name or IPNS address. Sites with a regular custom domain link directly to it.
 - Redesigned bound social links on built-in article templates (`Plain`, `Grid`, `Platinum`, `Sepia`, and `8-bit`) into styled in-layout colophons/link bars so published articles no longer fall back to unstyled bottom-left `.planet-social-extra` links.
 - Offset the Writing Desk badge showcase close button below the hidden titlebar caption strip so it does not sit adjacent to or overlap the Windows window Close button.
+- Fixed embedded YouTube video links and official YouTube `<iframe>` snippets across both generated static HTML pages and the local Native UI reader/editor preview, adding a `#YouTube` video badge header and 16:9 native video cards with async thumbnail loading.
 
 ### Removed
 

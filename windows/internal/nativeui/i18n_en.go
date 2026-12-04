@@ -275,6 +275,8 @@ var i18nEn = map[string]string{
 	"reader.outline.minRead":  "%d MIN READ",
 	"reader.outline.jumpTo":   "Jump to %s",
 	"reader.todosHeading":     "Tasks (%d/%d)",
+	"reader.youtubeVideo":     "YouTube Video",
+	"reader.openVideo":        "Watch",
 	"reader.subEmptyTitle":    "Select a feed item",
 	"reader.subEmptyDesc":     "Choose an item from the list to start reading",
 	"reader.webPreviewPrefix": "Web Preview: %s",
