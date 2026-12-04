@@ -39,8 +39,9 @@ type TelegramMessage struct {
 }
 
 type TelegramPost struct {
-	ID   string
-	Text string
+	ID        string
+	Text      string
+	ParseMode string
 }
 
 type TelegramChat struct {
@@ -53,6 +54,13 @@ type TelegramAPI interface {
 	ResolveChat(token, chatID string) (TelegramChat, error)
 	Send(token, chatID, text string) (int64, error)
 	Edit(token, chatID string, messageID int64, text string) error
+}
+
+// TelegramFormattedAPI is an optional extension of TelegramAPI that sends and
+// edits messages with an explicit Telegram parse_mode (such as "HTML").
+type TelegramFormattedAPI interface {
+	SendFormatted(token, chatID, text, parseMode string) (int64, error)
+	EditFormatted(token, chatID string, messageID int64, text, parseMode string) error
 }
 
 // TelegramAPIError denotes an explicit Telegram API rejection. Description is
@@ -179,13 +187,21 @@ func (c *TelegramClient) ResolveChat(token, chatID string) (TelegramChat, error)
 }
 
 func (c *TelegramClient) Send(token, chatID, text string) (int64, error) {
+	return c.SendFormatted(token, chatID, text, "")
+}
+
+func (c *TelegramClient) SendFormatted(token, chatID, text, parseMode string) (int64, error) {
 	if !telegramNumericChatID(chatID) || !validTelegramText(text) {
 		return 0, errors.New("Telegram 目标或消息无效（消息上限为 4096 字符）")
 	}
 	var result struct {
 		MessageID int64 `json:"message_id"`
 	}
-	if err := c.request(token, "sendMessage", map[string]any{"chat_id": chatID, "text": text}, &result); err != nil {
+	payload := map[string]any{"chat_id": chatID, "text": text}
+	if parseMode != "" {
+		payload["parse_mode"] = parseMode
+	}
+	if err := c.request(token, "sendMessage", payload, &result); err != nil {
 		return 0, err
 	}
 	if result.MessageID <= 0 {
@@ -195,13 +211,21 @@ func (c *TelegramClient) Send(token, chatID, text string) (int64, error) {
 }
 
 func (c *TelegramClient) Edit(token, chatID string, messageID int64, text string) error {
+	return c.EditFormatted(token, chatID, messageID, text, "")
+}
+
+func (c *TelegramClient) EditFormatted(token, chatID string, messageID int64, text, parseMode string) error {
 	if !telegramNumericChatID(chatID) || messageID <= 0 || !validTelegramText(text) {
 		return errors.New("Telegram 目标或消息无效（消息上限为 4096 字符）")
 	}
 	var result struct {
 		MessageID int64 `json:"message_id"`
 	}
-	err := c.request(token, "editMessageText", map[string]any{"chat_id": chatID, "message_id": messageID, "text": text}, &result)
+	payload := map[string]any{"chat_id": chatID, "message_id": messageID, "text": text}
+	if parseMode != "" {
+		payload["parse_mode"] = parseMode
+	}
+	err := c.request(token, "editMessageText", payload, &result)
 	var rejected *TelegramAPIError
 	if errors.As(err, &rejected) && rejected.Code == 400 && strings.HasPrefix(strings.ToLower(rejected.Description), "bad request: message is not modified") {
 		return nil
@@ -358,12 +382,17 @@ func SyncTelegram(root, siteID string, posts []TelegramPost, retry bool, api Tel
 	if cfg.Messages == nil {
 		cfg.Messages = make(map[string]TelegramMessage)
 	}
+	formattedAPI, hasFormattedAPI := api.(TelegramFormattedAPI)
 	completed := 0
 	for _, post := range posts {
 		if !safeID.MatchString(post.ID) || !validTelegramText(post.Text) {
 			return completed, errors.New("Telegram 文章标识或消息无效（消息上限为 4096 字符）")
 		}
-		digest := sha256.Sum256([]byte(post.Text))
+		hashInput := post.Text
+		if post.ParseMode != "" {
+			hashInput = post.ParseMode + "\x00" + post.Text
+		}
+		digest := sha256.Sum256([]byte(hashInput))
 		hash := hex.EncodeToString(digest[:])
 		previous, exists := cfg.Messages[post.ID]
 		if previous.MessageID > 0 && previous.Hash == hash && !previous.Pending {
@@ -377,15 +406,25 @@ func SyncTelegram(root, siteID string, posts []TelegramPost, retry bool, api Tel
 		}
 		messageID := previous.MessageID
 		if messageID > 0 {
-			if err := api.Edit(cfg.Token, cfg.ChatID, messageID, post.Text); err != nil {
-				return completed, telegramSyncError(err, false)
+			var editErr error
+			if hasFormattedAPI && post.ParseMode != "" {
+				editErr = formattedAPI.EditFormatted(cfg.Token, cfg.ChatID, messageID, post.Text, post.ParseMode)
+			} else {
+				editErr = api.Edit(cfg.Token, cfg.ChatID, messageID, post.Text)
+			}
+			if editErr != nil {
+				return completed, telegramSyncError(editErr, false)
 			}
 		} else {
 			cfg.Messages[post.ID] = TelegramMessage{Hash: hash, Pending: true}
 			if err := SaveTelegramConfig(root, siteID, cfg); err != nil {
 				return completed, errors.New("无法保存 Telegram 待发送状态，已停止同步")
 			}
-			messageID, err = api.Send(cfg.Token, cfg.ChatID, post.Text)
+			if hasFormattedAPI && post.ParseMode != "" {
+				messageID, err = formattedAPI.SendFormatted(cfg.Token, cfg.ChatID, post.Text, post.ParseMode)
+			} else {
+				messageID, err = api.Send(cfg.Token, cfg.ChatID, post.Text)
+			}
 			if err != nil {
 				var rejected *TelegramAPIError
 				if errors.As(err, &rejected) && rejected.Code >= 400 && rejected.Code < 500 {
