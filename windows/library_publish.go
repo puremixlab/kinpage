@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"windows/internal/attachments"
 	"windows/internal/ipfs"
 	"windows/internal/migration"
 	"windows/internal/pinnable"
@@ -148,6 +149,9 @@ func (l *Library) publishSite(ctx context.Context, siteID string, job *store.Pub
 	defer os.RemoveAll(p.dir)
 	if err := ctx.Err(); err != nil {
 		return publisher.Result{}, err
+	}
+	if job != nil && job.MobileImage != "" && !attachments.MatchesMobileImage(filepath.Join(p.dir, job.Task.ArticleID, job.MobileImage), job.MobileImage) {
+		return publisher.Result{}, store.ErrPublishConflict
 	}
 
 	site, root := p.site, p.root

@@ -40,6 +40,8 @@ type Store struct {
 	lastSize    int64
 }
 
+func (s *Store) Directory() string { return filepath.Dir(s.path) }
+
 func (s *Store) IPFSDisabled() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -153,7 +155,7 @@ func Open(dir string) (*Store, error) {
 	if s.data.Version == 3 {
 		s.data.Version = 4
 	}
-	if s.data.Version != 4 && s.data.Version != publishLibraryVersion {
+	if s.data.Version < 4 || s.data.Version > imagePublishLibraryVersion {
 		return nil, fmt.Errorf("unsupported library version: %d", s.data.Version)
 	}
 	// Older Windows libraries may already contain imported articles without the
@@ -282,13 +284,13 @@ func newID() (string, error) {
 
 // write commits the supplied snapshot before it becomes visible in memory.
 func (s *Store) write(next data) error {
-	if s.data.Version == 4 && next.Version == publishLibraryVersion {
+	if s.data.Version >= 4 && s.data.Version < next.Version {
 		original, err := os.ReadFile(s.path)
 		if err == nil {
 			digest := sha256.Sum256(original)
-			name := filepath.Join(filepath.Dir(s.path), fmt.Sprintf("library-before-v5-%x.json", digest))
+			name := filepath.Join(s.Directory(), fmt.Sprintf("library-before-v%d-%x.json", next.Version, digest))
 			if err := snapshotLibrary(name, original); err != nil {
-				return fmt.Errorf("snapshot library before publish queue: %w", err)
+				return fmt.Errorf("snapshot library before format upgrade: %w", err)
 			}
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err

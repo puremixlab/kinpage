@@ -203,7 +203,7 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 		return Article{}, errors.New("草稿附件需要先复制到文章")
 	}
 	stage := func(article Article) (Article, func(), error) {
-		if len(draftFiles) == 0 {
+		if prepare == nil || (draftID != "" && len(draftFiles) == 0) {
 			return article, func() {}, nil
 		}
 		return prepare(article, draftFiles)
@@ -347,6 +347,9 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 	}
 	next.Articles = append(next.Articles, article)
 	if job != nil {
+		if job.MobileImage != "" {
+			next.Version = max(next.Version, imagePublishLibraryVersion)
+		}
 		appendPublishJob(&next, *job)
 	}
 	markContentChange(&next, siteID, true)

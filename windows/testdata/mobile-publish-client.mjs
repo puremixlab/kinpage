@@ -9,17 +9,19 @@ const [phase, mobileRoot, origin, filename, siteId, taskId, desktopTaskId, pairi
 const moduleURL = (file) => pathToFileURL(join(mobileRoot, 'src', file)).href;
 const { connectionIdentity, normalizeConnection } = await import(moduleURL('desktop.ts'));
 const { getPublishTask, getPublishWorkspace, listPublishTasks } = await import(moduleURL('publish-tasks.ts'));
-const { confirmSharedPublication, getLocalPublication, migratePublicationQueue, resumeSharedPublication } =
+const { confirmSharedPublication, getLocalPublication, migrateDraftImages, migratePublicationQueue, resumeSharedPublication } =
   await import(moduleURL('publication-queue.ts'));
 
 const draftId = 'ef62d160-8da1-41fb-b397-8b19c246086d';
 const operationId = 'f6e595ad-286c-48f6-a1d9-1e8ec0d3c9d3';
 let connection;
+let confirmedJPEG;
 if (pairingFile) {
   const { pairDesktop, parsePairedConnection, parsePairingLink } = await import(moduleURL('remote-pairing.ts'));
   const pairedFile = pairingFile + '.receipt';
   if (phase === 'drop') {
-    const { link, token } = JSON.parse(await readFile(pairingFile, 'utf8'));
+    const { link, token, jpeg } = JSON.parse(await readFile(pairingFile, 'utf8'));
+    confirmedJPEG = jpeg;
     const offer = parsePairingLink(link);
     await assert.rejects(pairDesktop(offer, token, 'Test Android'), { message: 'network' });
     connection = await pairDesktop(offer, token, 'Test Android');
@@ -68,6 +70,11 @@ try {
       draftId, 'Field notes', 'Original confirmed body.\n', 1,
     );
     migratePublicationQueue(db);
+    migrateDraftImages?.(db);
+    if (confirmedJPEG) {
+      assert.equal(workspace.supportsImages, true);
+      sqlite.prepare('UPDATE drafts SET imageBase64 = ? WHERE id = ?').run(confirmedJPEG, draftId);
+    }
     assert.equal(confirmSharedPublication(db, draftId, {
       desktopOrigin: connectionIdentity(connection), desktopId: workspace.desktopId, siteId, siteName: site.name,
     }, operationId), true);
@@ -77,6 +84,7 @@ try {
     const local = getLocalPublication(db, draftId);
     assert.equal(local.operationId, operationId);
     assert.equal(local.content, 'Original confirmed body.\n');
+    if (pairingFile) assert.equal(local.imageBase64, JSON.parse(await readFile(pairingFile, 'utf8')).jpeg);
     assert.equal((await resumeSharedPublication(db, connection, draftId)).task.taskId, taskId);
     const detail = (await resumeSharedPublication(db, connection, draftId)).task;
     assert.equal(detail.taskId, taskId);

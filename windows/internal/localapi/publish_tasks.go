@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"windows/internal/attachments"
 	"windows/internal/store"
 )
 
@@ -93,7 +94,7 @@ func writeMobileWorkspace(w http.ResponseWriter, lib *store.Store, legacy bool) 
 		writeJSON(w, http.StatusOK, publishable)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"desktopId": id, "publishTasksVersion": 1, "sites": sites})
+	writeJSON(w, http.StatusOK, map[string]any{"desktopId": id, "publishTasksVersion": 1, "publishImagesVersion": 1, "sites": sites})
 }
 
 func writeMobileTaskList(w http.ResponseWriter, r *http.Request, lib *store.Store) {
@@ -119,12 +120,30 @@ func writeMobileTaskList(w http.ResponseWriter, r *http.Request, lib *store.Stor
 }
 
 func readMobilePublication(w http.ResponseWriter, r *http.Request) (store.MobilePublishRequest, error) {
-	var input store.MobilePublishRequest
+	var envelope struct {
+		store.MobilePublishRequest
+		Content json.RawMessage `json:"content"`
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil || json.Unmarshal(body, &input) != nil || len(strings.TrimSpace(input.Title)) > 1024 {
+	if err != nil || json.Unmarshal(body, &envelope) != nil || len(strings.TrimSpace(envelope.Title)) > 1024 || len(envelope.Content) == 0 {
 		return store.MobilePublishRequest{}, store.ErrInvalidPublication
 	}
-	return input, nil
+	if envelope.Content[0] == '"' {
+		if json.Unmarshal(envelope.Content, &envelope.MobilePublishRequest.Content) == nil {
+			return envelope.MobilePublishRequest, nil
+		}
+	} else if envelope.Content[0] == '{' {
+		var content struct {
+			Markdown string `json:"markdown"`
+			JPEG     []byte `json:"jpeg"`
+		}
+		if json.Unmarshal(envelope.Content, &content) == nil && len(content.JPEG) > 0 {
+			envelope.MobilePublishRequest.Content = content.Markdown
+			envelope.Image = content.JPEG
+			return envelope.MobilePublishRequest, nil
+		}
+	}
+	return store.MobilePublishRequest{}, store.ErrInvalidPublication
 }
 
 func (srv *Server) acceptMobilePublication(w http.ResponseWriter, r *http.Request, lib *store.Store) {
@@ -133,7 +152,10 @@ func (srv *Server) acceptMobilePublication(w http.ResponseWriter, r *http.Reques
 		writeAdmissionError(w, err, false)
 		return
 	}
-	task, created, err := lib.AcceptMobilePublication(r.Header.Get(desktopIDHeader), r.Header.Get("Idempotency-Key"), input)
+	task, created, err := lib.AcceptMobilePublicationWithImage(r.Header.Get(desktopIDHeader), r.Header.Get("Idempotency-Key"), input,
+		func(article store.Article, name string, data []byte) (func(), error) {
+			return attachments.StageMobileImage(lib.Directory(), article, name, data)
+		})
 	if err != nil {
 		writeAdmissionError(w, err, false)
 		return

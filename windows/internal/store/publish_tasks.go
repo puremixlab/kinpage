@@ -12,6 +12,8 @@ import (
 )
 
 const publishLibraryVersion = 5
+const imagePublishLibraryVersion = 6
+const MaxMobileImageBytes = 512 << 10
 
 var (
 	ErrPublishConflict        = errors.New("文章内容或发布操作与已保存的记录冲突")
@@ -72,6 +74,7 @@ type PublishJob struct {
 	Task          PublishTask     `json:"task"`
 	OperationID   string          `json:"operationId,omitempty"`
 	RequestDigest string          `json:"requestDigest,omitempty"`
+	MobileImage   string          `json:"mobileImage,omitempty"`
 	Stage         int32           `json:"stage,omitempty"`
 	NativeResult  json.RawMessage `json:"nativeResult,omitempty"`
 	ArticlePath   string          `json:"articlePath,omitempty"`
@@ -89,7 +92,10 @@ type MobilePublishRequest struct {
 	ArticleID string `json:"articleId"`
 	Title     string `json:"title"`
 	Content   string `json:"content"`
+	Image     []byte `json:"-"`
 }
+
+type MobileImagePreparation func(article Article, name string, image []byte) (rollback func(), err error)
 
 func (s *Store) PublishWorkspace() (string, []PublishSite, error) {
 	s.mu.Lock()
@@ -126,7 +132,7 @@ func ensurePublishIdentity(next *data) error {
 		}
 		next.DesktopID = id
 	}
-	next.Version = publishLibraryVersion
+	next.Version = max(next.Version, publishLibraryVersion)
 	return nil
 }
 
@@ -189,23 +195,47 @@ func (s *Store) publicationSiteLocked(siteID string) (Site, bool) {
 	return Site{}, false
 }
 
-func (r MobilePublishRequest) digest() string {
+func (r MobilePublishRequest) digest(image string) string {
 	r.SiteID, r.ArticleID = strings.ToUpper(r.SiteID), strings.ToUpper(r.ArticleID)
 	r.Title = strings.TrimSpace(r.Title)
 	body, _ := json.Marshal(r)
+	if image != "" {
+		body = append(append(body, 0), image...)
+	}
 	digest := sha256.Sum256(body)
 	return hex.EncodeToString(digest[:])
 }
 
+func MobileImageName(image []byte) string {
+	digest := sha256.Sum256(image)
+	return "image-" + hex.EncodeToString(digest[:]) + ".jpg"
+}
+
+func mobileImageMarkdown(name string) string { return "\n\n![](" + name + ")\n" }
+
 func (j PublishJob) MatchesArticle(article Article) bool {
+	content := article.Content
+	if j.MobileImage != "" {
+		if len(article.Attachments) != 1 || article.Attachments[0] != j.MobileImage {
+			return false
+		}
+		var ok bool
+		if content, ok = strings.CutSuffix(content, mobileImageMarkdown(j.MobileImage)); !ok {
+			return false
+		}
+	}
 	return j.RequestDigest == (MobilePublishRequest{
-		SiteID: article.SiteID, ArticleID: article.ID, Title: article.Title, Content: article.Content,
-	}).digest()
+		SiteID: article.SiteID, ArticleID: article.ID, Title: article.Title, Content: content,
+	}).digest(j.MobileImage)
 }
 
 // AcceptMobilePublication commits the receipt together with the article. A
 // replay reads the receipt before inspecting the target's current state.
 func (s *Store) AcceptMobilePublication(desktopID, operationID string, request MobilePublishRequest) (PublishTask, bool, error) {
+	return s.AcceptMobilePublicationWithImage(desktopID, operationID, request, nil)
+}
+
+func (s *Store) AcceptMobilePublicationWithImage(desktopID, operationID string, request MobilePublishRequest, prepare MobileImagePreparation) (PublishTask, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.data.DesktopID == "" || !strings.EqualFold(desktopID, s.data.DesktopID) {
@@ -217,7 +247,14 @@ func (s *Store) AcceptMobilePublication(desktopID, operationID string, request M
 	operationID = strings.ToUpper(operationID)
 	request.ArticleID = strings.ToUpper(request.ArticleID)
 	request.Title = strings.TrimSpace(request.Title)
-	digest := request.digest()
+	var image string
+	if len(request.Image) != 0 {
+		if len(request.Image) > MaxMobileImageBytes || prepare == nil {
+			return PublishTask{}, false, ErrInvalidPublication
+		}
+		image = MobileImageName(request.Image)
+	}
+	digest := request.digest(image)
 	for _, job := range s.data.PublishJobs {
 		if job.OperationID == operationID {
 			if job.RequestDigest != digest {
@@ -237,12 +274,12 @@ func (s *Store) AcceptMobilePublication(desktopID, operationID string, request M
 	if err != nil {
 		return PublishTask{}, false, err
 	}
-	job := PublishJob{Task: task, OperationID: operationID, RequestDigest: digest}
+	job := PublishJob{Task: task, OperationID: operationID, RequestDigest: digest, MobileImage: image}
 	for _, article := range s.data.Articles {
 		if !strings.EqualFold(article.ID, request.ArticleID) {
 			continue
 		}
-		if !job.MatchesArticle(article) || slices.ContainsFunc(s.data.PublishJobs, func(previous PublishJob) bool {
+		if image != "" || !job.MatchesArticle(article) || slices.ContainsFunc(s.data.PublishJobs, func(previous PublishJob) bool {
 			return previous.OperationID != "" && strings.EqualFold(previous.Task.ArticleID, article.ID)
 		}) {
 			return PublishTask{}, false, ErrPublishConflict
@@ -256,7 +293,19 @@ func (s *Store) AcceptMobilePublication(desktopID, operationID string, request M
 		}
 		return job.Task, true, nil
 	}
-	if _, err := s.saveArticleLocked(site.ID, "", request.Title, request.Content, "", nil, nil, &job); err != nil {
+	var stage DraftPreparation
+	content := request.Content
+	if image != "" {
+		content += mobileImageMarkdown(image)
+		stage = func(article Article, _ []string) (Article, func(), error) {
+			rollback, err := prepare(article, image, request.Image)
+			if err == nil {
+				article.Attachments = []string{image}
+			}
+			return article, rollback, err
+		}
+	}
+	if _, err := s.saveArticleLocked(site.ID, "", request.Title, content, "", stage, nil, &job); err != nil {
 		return PublishTask{}, false, err
 	}
 	return job.Task, true, nil

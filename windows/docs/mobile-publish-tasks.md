@@ -36,6 +36,8 @@ go build -o kinpage-relay ./cmd/kinpage-relay
 
 任务记录了此次发布的站点 CID。配置 Kinpin 的站点在桌面读取远端快照时比对该 CID，匹配后提供核验时间和 HTTPS 文章链接。核验超时会在原任务中显示失败原因。
 
+工作区返回 `publishImagesVersion: 1` 时支持随稿提交一张 JPEG。带图请求以 `{"markdown":"正文","jpeg":"Base64 图片"}` 作为 `content`，图片上限为 512 KiB。桌面把图片与文章放进同一个站点快照，并在发布前核对图片摘要。首次持久化带图任务时资料库升级到第 6 版，原始数据保留在 `library-before-v6-*.json`。
+
 ## 联调
 
 从 `windows/` 运行下面的命令，将路径改为包含配对和共享任务客户端的移动仓库。

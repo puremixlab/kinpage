@@ -6,6 +6,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Added
 
+- Attach one photo to a mobile draft and publish it with the article. The desktop includes the confirmed image in the site's verified snapshot.
 - Added Mobile Remote in desktop Settings. Phones can scan a one-time pairing code, access the shared queue over an outbound relay connection, and have their access revoked from the desktop.
 - Added a protected mobile workspace and a shared publish queue in the desktop library. Desktop and mobile can follow the same task, recover it after a disconnect, and share the article after publishing. A retried mobile operation reuses its original article and task.
 

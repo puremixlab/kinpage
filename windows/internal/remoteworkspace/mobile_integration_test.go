@@ -1,9 +1,14 @@
 package remoteworkspace
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"windows/internal/attachments"
 	"windows/internal/localapi"
+	"windows/internal/publisher"
 	"windows/internal/store"
 )
 
@@ -67,7 +74,15 @@ func TestPairedMobileClientRecoversSharedPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pairing, _ := json.Marshal(map[string]string{"link": link.String(), "token": token})
+	photo := image.NewRGBA(image.Rect(0, 0, 24, 16))
+	photo.Set(8, 8, color.RGBA{R: 104, G: 192, B: 216, A: 255})
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, photo, nil); err != nil {
+		t.Fatal(err)
+	}
+	pairing, _ := json.Marshal(map[string]string{
+		"link": link.String(), "token": token, "jpeg": base64.StdEncoding.EncodeToString(jpegBytes.Bytes()),
+	})
 	pairingFile := filepath.Join(dir, "pairing.json")
 	cert := filepath.Join(dir, "relay-ca.pem")
 	if err := os.WriteFile(pairingFile, pairing, 0600); err != nil {
@@ -122,6 +137,21 @@ func TestPairedMobileClientRecoversSharedPublication(t *testing.T) {
 	articles, err := library.ListArticles(site.ID)
 	if err != nil || len(articles) != 1 || len(library.PublishJobs()) != 1 {
 		t.Fatalf("after relay receipt loss and restart: %d articles, %d tasks, %v", len(articles), len(library.PublishJobs()), err)
+	}
+	imageName := store.MobileImageName(jpegBytes.Bytes())
+	if len(articles[0].Attachments) != 1 || articles[0].Attachments[0] != imageName {
+		t.Fatal("confirmed image missing from the saved article")
+	}
+	stage := filepath.Join(dir, "site")
+	if err := publisher.StagePublicSite(stage, site, articles, "", root); err != nil {
+		t.Fatal(err)
+	}
+	if !attachments.MatchesMobileImage(filepath.Join(stage, articles[0].ID, imageName), imageName) {
+		t.Fatal("confirmed JPEG missing from the site snapshot")
+	}
+	page, err := os.ReadFile(filepath.Join(stage, articles[0].ID, "index.html"))
+	if err != nil || !bytes.Contains(page, []byte(`src="`+imageName+`"`)) {
+		t.Fatal("published HTML does not use the staged attachment", err)
 	}
 	t.Logf("After lost receipts and reopening both stores: 1 article, 1 task (%s)", taskID)
 	desktopTask, err := library.AcceptDesktopPublication(site.ID, "")
