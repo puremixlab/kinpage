@@ -17,17 +17,19 @@ import (
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8781", "address to listen on")
+	behindProxy := flag.Bool("behind-proxy", false, "allow HTTP on a private network behind an HTTPS reverse proxy")
 	certificate := flag.String("tls-cert", "", "PEM certificate chain (optional behind an HTTPS reverse proxy)")
 	key := flag.String("tls-key", "", "PEM private key")
 	flag.Parse()
 	if (*certificate == "") != (*key == "") {
 		log.Fatal("provide both -tls-cert and -tls-key")
 	}
-	if *certificate == "" {
-		host, _, err := net.SplitHostPort(*listen)
-		if err != nil || !net.ParseIP(host).IsLoopback() {
-			log.Fatal("TLS is required for a non-loopback listen address")
-		}
+	host, _, err := net.SplitHostPort(*listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *certificate == "" && !net.ParseIP(host).IsLoopback() && !*behindProxy {
+		log.Fatal("a non-loopback listen address requires TLS or -behind-proxy on a private network")
 	}
 
 	relay := remoteworkspace.NewRelay()
@@ -45,7 +47,6 @@ func main() {
 		_ = server.Close()
 	}()
 	log.Printf("Kinpage relay listening on %s", *listen)
-	var err error
 	if *certificate == "" {
 		err = server.ListenAndServe()
 	} else {

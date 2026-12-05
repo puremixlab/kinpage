@@ -17,6 +17,8 @@ go build -o kinpage-relay ./cmd/kinpage-relay
 
 将公网 HTTPS 转发到环回端口 `8781`。反向代理应保留请求路径、Authorization、桌面 ID、幂等键及 WebSocket Upgrade。对公网入口设置连接数与请求速率限制。`GET /healthz` 返回 `204`。也可以使用 `-tls-cert` 和 `-tls-key` 直接提供 TLS。中继进程维护内存中的连接表，部署时由一个实例接收桌面和手机流量。重启中继后，桌面会重新连接，手机可继续按原任务 ID 查询。
 
+容器中的 HTTPS 反向代理可以通过私有 Docker 网络访问中继。此时中继使用 `-listen 0.0.0.0:8781 -behind-proxy`，由代理终止 TLS，容器无需发布宿主端口。
+
 自托管用户在桌面设置中填写该 HTTPS 地址。发布方可在构建桌面程序时通过 Go 链接参数 `-X=main.remoteRelayOrigin=https://relay.example.org` 预置统一地址。这样的桌面版本中，用户在设置里启用连接后即可扫码。Windows 主动建立 WSS 连接，家庭路由器无需开放入站端口。手机从扫码得到同一个 HTTPS 地址，发布后的公开文章由站点的托管服务提供。
 
 配对码在桌面生成，五分钟内使用一次。手机在收到回执前保留为这次配对生成的凭据，因此回执丢失后可以安全重试。桌面保存在本机验证设备用的摘要，并使用 Windows DPAPI 保护桌面连接中继的安装密钥。中继终止 TLS 并转发数据，运营者及 HTTPS 入口必须可信。中继不保存授权、文章或任务。手机使用 `POST /remote/v1/desktops/{hostId}/pair` 配对，后续访问 `/remote/v1/desktops/{hostId}/mobile/` 下面的工作区与发布任务。桌面离线时中继返回 `503`。
