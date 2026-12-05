@@ -76,9 +76,9 @@ func main() {
 	var maintenance sync.WaitGroup
 	defer func() {
 		_ = services.SetPreventSleep(false)
+		cancelMaintenance()
 		library.closeAPIServer()
 		library.closeUpdates()
-		cancelMaintenance()
 		library.closeNode()
 		library.closeAudio()
 		library.StopEditorMedia()
@@ -128,6 +128,10 @@ func main() {
 		go func() { defer maintenance.Done(); library.runPublicationQueue(maintenanceCtx) }()
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			_ = library.ensureAPIServer().Sync(root)
+		}
+		if library.openRemoteWorkspace(win.Invalidate) {
+			maintenance.Add(1)
+			go func() { defer maintenance.Done(); library.runRemoteWorkspace(maintenanceCtx) }()
 		}
 		nativeApp.CheckUpdatesOnStartup()
 		maintenance.Add(1)

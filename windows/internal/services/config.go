@@ -32,7 +32,7 @@ type Config struct {
 var safeID = regexp.MustCompile(`^[A-Za-z0-9-]{1,100}$`)
 
 func configPath(root, id, kind string, create bool) (string, error) {
-	if !safeID.MatchString(id) || (kind != "filebase" && kind != "kinpin" && kind != "plausible" && kind != "cloudflare" && kind != "ssh" && kind != "x" && kind != "x-post" && kind != "telegram") {
+	if !safeID.MatchString(id) || (kind != "filebase" && kind != "kinpin" && kind != "plausible" && kind != "cloudflare" && kind != "ssh" && kind != "x" && kind != "x-post" && kind != "telegram" && kind != "remote") {
 		return "", errors.New("服务配置标识无效")
 	}
 	// Check ancestors directly: EvalSymlinks also expands Windows short names,

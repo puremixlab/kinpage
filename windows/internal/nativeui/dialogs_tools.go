@@ -29,6 +29,7 @@ const (
 	toolsTabTrash    = 7
 	toolsTabTip      = 8
 	toolsTabDataRepo = 9
+	toolsTabRemote   = 10
 )
 
 type toolsModalState struct {
@@ -65,6 +66,7 @@ type toolsModalState struct {
 	apiAuthOn   bool
 	apiUsername string
 	apiPasscode string
+	remote      remoteWorkspaceState
 
 	// IPNS keys.
 	keys          []ipfs.KeyInfo
@@ -90,6 +92,7 @@ func (a *App) openToolsModal(tab int) {
 	a.toolsModal.apiModalOpen = false
 	a.toolsModal.keyModalOpen = false
 	a.toolsModal.folderModalOpen = false
+	a.toolsModal.remote.confirmRevoke = false
 	a.refreshToolsTab(tab)
 }
 
@@ -113,6 +116,12 @@ func (a *App) refreshToolsTab(tab int) {
 			m.apiPort = strconv.Itoa(st.Port)
 			m.apiAuthOn = st.AuthEnabled
 			m.apiUsername = st.Username
+		}
+	case toolsTabRemote:
+		if backend, ok := a.backend.(remoteWorkspaceBackend); ok {
+			if status, err := backend.RemoteWorkspaceStatus(); err == nil {
+				m.remote.relay = status.Relay
+			}
 		}
 	case toolsTabKeys:
 		if keys, err := a.backend.ListIPNSKeys(); err != nil {
@@ -198,6 +207,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					{
 						heading: a.t("settings.groupTools"),
 						items: []navSpec{
+							{toolsTabRemote, a.t("settings.remote.title"), lucide.Smartphone()},
 							{toolsTabAPI, a.t("menu.localAPI"), lucide.Terminal()},
 							{toolsTabKeys, a.t("menu.keyManager"), lucide.KeyRound()},
 							{toolsTabLogs, a.t("menu.appLogs"), lucide.FileText()},
@@ -268,6 +278,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					toolsTabTrash:    a.t("menu.trash"),
 					toolsTabAI:       a.t("nav.aiAssistant"),
 					toolsTabAPI:      a.t("menu.localAPI"),
+					toolsTabRemote:   a.t("settings.remote.title"),
 					toolsTabKeys:     a.t("menu.keyManager"),
 					toolsTabLogs:     a.t("menu.appLogs"),
 					toolsTabTip:      a.t("settings.tabTip"),
@@ -327,6 +338,8 @@ func (a *App) viewToolsModal(c *ui.Context) {
 							a.viewToolsAI(c)
 						case toolsTabAPI:
 							a.viewToolsLocalAPI(c)
+						case toolsTabRemote:
+							a.viewRemoteWorkspace(c)
 						case toolsTabKeys:
 							a.viewToolsKeys(c)
 						case toolsTabLogs:
@@ -357,6 +370,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 	a.viewToolsAPIConfigSheet(c)
 	a.viewToolsKeyImportSheet(c)
 	a.viewToolsFolderAddSheet(c)
+	a.viewRevokeRemoteDevice(c)
 	a.viewUpdateConfigSheet(c)
 }
 

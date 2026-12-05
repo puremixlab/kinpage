@@ -1,19 +1,39 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-const [phase, mobileRoot, origin, filename, siteId, taskId, desktopTaskId] = process.argv.slice(2);
+const [phase, mobileRoot, origin, filename, siteId, taskId, desktopTaskId, pairingFile] = process.argv.slice(2);
 const moduleURL = (file) => pathToFileURL(join(mobileRoot, 'src', file)).href;
-const { normalizeConnection } = await import(moduleURL('desktop.ts'));
+const { connectionIdentity, normalizeConnection } = await import(moduleURL('desktop.ts'));
 const { getPublishTask, getPublishWorkspace, listPublishTasks } = await import(moduleURL('publish-tasks.ts'));
 const { confirmSharedPublication, getLocalPublication, migratePublicationQueue, resumeSharedPublication } =
   await import(moduleURL('publication-queue.ts'));
 
 const draftId = 'ef62d160-8da1-41fb-b397-8b19c246086d';
 const operationId = 'f6e595ad-286c-48f6-a1d9-1e8ec0d3c9d3';
-const connection = normalizeConnection(origin, 'Planet', 'test-passcode');
+let connection;
+if (pairingFile) {
+  const { pairDesktop, parsePairedConnection, parsePairingLink } = await import(moduleURL('remote-pairing.ts'));
+  const pairedFile = pairingFile + '.receipt';
+  if (phase === 'drop') {
+    const { link, token } = JSON.parse(await readFile(pairingFile, 'utf8'));
+    const offer = parsePairingLink(link);
+    await assert.rejects(pairDesktop(offer, token, 'Test Android'), { message: 'network' });
+    connection = await pairDesktop(offer, token, 'Test Android');
+    await writeFile(pairedFile, JSON.stringify(connection), { mode: 0o600 });
+  } else {
+    connection = parsePairedConnection(JSON.parse(await readFile(pairedFile, 'utf8')));
+  }
+} else {
+  connection = normalizeConnection(origin, 'Planet', 'test-passcode');
+}
+if (phase === 'offline' || phase === 'revoked') {
+  await assert.rejects(getPublishWorkspace(connection), { message: phase === 'offline' ? 'network' : 'pairing_revoked' });
+  process.exit(0);
+}
 const workspace = await getPublishWorkspace(connection);
 assert.ok(workspace);
 const site = workspace.sites.find((candidate) => candidate.id === siteId);
@@ -49,7 +69,7 @@ try {
     );
     migratePublicationQueue(db);
     assert.equal(confirmSharedPublication(db, draftId, {
-      desktopOrigin: origin, desktopId: workspace.desktopId, siteId, siteName: site.name,
+      desktopOrigin: connectionIdentity(connection), desktopId: workspace.desktopId, siteId, siteName: site.name,
     }, operationId), true);
     await assert.rejects(resumeSharedPublication(db, connection, draftId), { message: 'network' });
     assert.equal(getLocalPublication(db, draftId).task, null);

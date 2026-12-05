@@ -20,6 +20,17 @@ const (
 	maxTaskPage     = 50
 )
 
+// ServePairedMobile serves the workspace and queue for a device already authenticated by the relay host.
+func (srv *Server) ServePairedMobile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	path, ok := strings.CutPrefix(r.URL.Path, mobilePrefix)
+	if !ok || strings.HasPrefix(path, "sites/") {
+		writeMobileError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	srv.dispatchMobile(w, r)
+}
+
 func (srv *Server) dispatchMobile(w http.ResponseWriter, r *http.Request) {
 	if srv.backend.OpenStore == nil || srv.backend.WakePublications == nil {
 		writeMobileError(w, http.StatusServiceUnavailable, "publishing_unavailable")
