@@ -8,7 +8,7 @@
 
 ## 运行中继
 
-公网中继使用 `https://connect.ethna.me` 和 `/remote/v1` 接口。独立项目 [Kinpage Relay](https://github.com/puremixlab/kinpage-relay) 提供中继源码、Docker Compose 和 Nginx 站点配置。重启中继后，桌面会重新连接，手机可继续按原任务 ID 查询。
+公网中继使用 `https://connect.ethna.me` 和 `/remote/v1` 接口。独立项目 [kin-remote](https://github.com/puremixlab/kin-remote) 提供中继源码、Docker Compose 和 Nginx 站点配置。重启中继后，桌面会重新连接，手机可继续按原任务 ID 查询。
 
 自托管用户在桌面设置中填写该 HTTPS 地址。发布方可在构建桌面程序时通过 Go 链接参数 `-X=main.remoteRelayOrigin=https://relay.example.org` 预置统一地址。这样的桌面版本中，用户在设置里启用连接后即可扫码。Windows 主动建立 WSS 连接，家庭路由器无需开放入站端口。手机从扫码得到同一个 HTTPS 地址，发布后的公开文章由站点的托管服务提供。
 
@@ -31,12 +31,12 @@
 
 ## 联调
 
-联调使用带配对和共享任务功能的 TypeScript 移动客户端检出目录。中继用例还需要从独立中继仓库构建的 Windows 可执行文件。在中继工程中运行 `go build -o kinpage-relay.exe ./cmd/kinpage-relay`，然后从 Windows 工程的 `windows/` 目录运行下面的命令。
+联调使用带配对和共享任务功能的 TypeScript 移动客户端检出目录。中继用例还需要从独立中继仓库构建的 Windows 可执行文件。在中继工程中运行 `go build -o kin-remote.exe ./cmd/kin-remote`，然后从 Windows 工程的 `windows/` 目录运行下面的命令。
 
 ```powershell
 $env:KINPAGE_MOBILE_CLIENT_DIR = 'D:\src\kinpage-mobile-typescript'
 go test . -run '^TestMobileClientSharedPublishIntegration$' -count=1 -v
-$env:KINPAGE_RELAY_BINARY = 'D:\src\kinpage-relay\kinpage-relay.exe'
+$env:KINPAGE_RELAY_BINARY = 'D:\src\kin-remote\kin-remote.exe'
 go test ./internal/remoteworkspace -run '^TestPairedMobileClientRecoversSharedPublication$' -count=1 -v
 ```
 

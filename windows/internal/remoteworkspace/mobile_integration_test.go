@@ -80,7 +80,7 @@ func TestPairedMobileClientRecoversSharedPublication(t *testing.T) {
 	defer cancel()
 	binary := os.Getenv("KINPAGE_RELAY_BINARY")
 	if binary == "" {
-		t.Fatal("set KINPAGE_RELAY_BINARY to the compiled standalone kinpage-relay executable")
+		t.Fatal("set KINPAGE_RELAY_BINARY to the compiled standalone kin-remote executable")
 	}
 	dir := t.TempDir()
 	root := filepath.Join(dir, "desktop")
