@@ -12,9 +12,13 @@ import (
 	"windows/internal/store"
 )
 
-const queueTestCID = "bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+const (
+	queueTestCID  = "bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+	queueTestIPNS = "k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8"
+)
 
 func TestPublicationWorkerResumesHostingWithoutRepublishing(t *testing.T) {
+	const articleURL = "https://ethna.me/ipns/" + queueTestIPNS + "/Field-Notes/"
 	dir := t.TempDir()
 	lib, site, task := queueTestPublication(t, dir)
 	queue := publicationQueue{
@@ -23,7 +27,9 @@ func TestPublicationWorkerResumesHostingWithoutRepublishing(t *testing.T) {
 			if job.Task.TaskID != task.TaskID {
 				t.Fatalf("started task %q, want %q", job.Task.TaskID, task.TaskID)
 			}
-			return publisher.Result{CID: queueTestCID, KinpinConfigured: true, ArticlePath: "Field-Notes/"}, nil
+			return publisher.Result{
+				CID: queueTestCID, IPNS: queueTestIPNS, KinpinConfigured: true, ArticlePath: "Field-Notes/",
+			}, nil
 		},
 		gateway: func() string { return publicgateway.Default },
 	}
@@ -34,8 +40,14 @@ func TestPublicationWorkerResumesHostingWithoutRepublishing(t *testing.T) {
 	if err := queue.advance(t.Context(), &job); err != nil {
 		t.Fatal(err)
 	}
-	if got := job.Task; got.Status != store.PublishVerifying || got.Result.CID != queueTestCID || got.Result.Hosted != nil {
+	if got := job.Task; got.Status != store.PublishVerifying || got.Result == nil || got.Result.CID != queueTestCID ||
+		got.Result.Hosted != nil || got.Result.ArticleURL != articleURL {
 		t.Fatalf("hosting checkpoint: %+v", got)
+	}
+	// Older versions persisted a CID URL while the task was waiting for verification.
+	job.Task.Result.ArticleURL = "https://ethna.me/ipfs/" + queueTestCID + "/Field-Notes/"
+	if err := lib.UpdatePublishJob(&job); err != nil {
+		t.Fatal(err)
 	}
 	reopened, err := store.Open(dir)
 	if err != nil {
@@ -61,7 +73,7 @@ func TestPublicationWorkerResumesHostingWithoutRepublishing(t *testing.T) {
 		if snapshots == 1 {
 			cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
 		}
-		return services.KinpinSite{Current: &services.KinpinSnapshot{
+		return services.KinpinSite{URL: "https://site.example.org/", Current: &services.KinpinSnapshot{
 			Path: "/ipfs/" + cid, VerifiedAt: "2026-12-02T02:00:01Z", URL: "https://snapshot.example.org/",
 		}}, nil
 	}
@@ -73,7 +85,7 @@ func TestPublicationWorkerResumesHostingWithoutRepublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := job.Task; snapshots != 2 || got.TaskID != task.TaskID || got.Status != store.PublishCompleted ||
-		got.Result.Hosted == nil || got.Result.Hosted.CID != queueTestCID || got.Result.ArticleURL != "https://snapshot.example.org/Field-Notes/" {
+		got.Result == nil || got.Result.Hosted == nil || got.Result.Hosted.CID != queueTestCID || got.Result.ArticleURL != articleURL {
 		t.Fatalf("completed task: %+v, result %+v, snapshots=%d", got, got.Result, snapshots)
 	}
 }

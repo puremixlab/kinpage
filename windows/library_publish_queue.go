@@ -214,15 +214,7 @@ func (q publicationQueue) advance(ctx context.Context, job *store.PublishJob) er
 }
 
 func (q publicationQueue) output(result publisher.Result) *store.PublishOutput {
-	link := ""
-	if result.CID != "" && result.ArticlePath != "" {
-		gateway := publicgateway.Default
-		if q.gateway != nil {
-			gateway = q.gateway()
-		}
-		base := publicgateway.SiteURL(gateway, store.Site{LastPublishedCID: result.CID})
-		link = httpsArticleURL(base, result.ArticlePath)
-	}
+	link := q.publicArticleURL(store.Site{IPNS: result.IPNS, LastPublishedCID: result.CID}, result.ArticlePath)
 	for _, target := range result.Deployments {
 		if link == "" && target.Error == "" {
 			link = httpsArticleURL(target.URL, result.ArticlePath)
@@ -232,6 +224,14 @@ func (q publicationQueue) output(result publisher.Result) *store.PublishOutput {
 		return nil
 	}
 	return &store.PublishOutput{CID: result.CID, ArticleURL: link}
+}
+
+func (q publicationQueue) publicArticleURL(site store.Site, path string) string {
+	gateway := publicgateway.Default
+	if q.gateway != nil {
+		gateway = q.gateway()
+	}
+	return httpsArticleURL(publicgateway.SiteURL(gateway, site), path)
 }
 
 func httpsArticleURL(base, path string) string {
@@ -294,17 +294,20 @@ func (q publicationQueue) verifyHosting(ctx context.Context, job *store.PublishJ
 }
 
 func (q publicationQueue) confirmHosting(job *store.PublishJob, site services.KinpinSite, verifiedAt time.Time) error {
-	job.Task.Result.Hosted = &store.HostedPublication{CID: job.Task.Result.CID, VerifiedAt: verifiedAt.UnixMilli()}
-	link := httpsArticleURL(site.Current.URL, job.ArticlePath)
-	if link == "" {
-		link = httpsArticleURL(site.URL, job.ArticlePath)
-	}
-	if link != "" {
-		job.Task.Result.ArticleURL = link
-	}
 	var result publisher.Result
 	if err := json.Unmarshal(job.NativeResult, &result); err != nil {
 		return err
+	}
+	job.Task.Result.Hosted = &store.HostedPublication{CID: job.Task.Result.CID, VerifiedAt: verifiedAt.UnixMilli()}
+	link := q.publicArticleURL(store.Site{IPNS: result.IPNS}, job.ArticlePath)
+	if link == "" {
+		link = httpsArticleURL(site.URL, job.ArticlePath)
+	}
+	if link == "" {
+		link = httpsArticleURL(site.Current.URL, job.ArticlePath)
+	}
+	if link != "" {
+		job.Task.Result.ArticleURL = link
 	}
 	result.KinpinHasCurrent = true
 	result.KinpinStatus = site.Status
