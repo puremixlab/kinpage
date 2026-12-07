@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"strings"
@@ -492,6 +493,10 @@ func (l *Library) RequestKinpinSync(siteID string) (services.KinpinSite, error) 
 }
 
 func (l *Library) KinpinStatus(siteID string) (services.KinpinSite, error) {
+	return l.kinpinStatus(context.Background(), siteID)
+}
+
+func (l *Library) kinpinStatus(ctx context.Context, siteID string) (services.KinpinSite, error) {
 	l.publicMu.Lock()
 	defer l.publicMu.Unlock()
 	s, err := l.open()
@@ -512,7 +517,7 @@ func (l *Library) KinpinStatus(siteID string) (services.KinpinSite, error) {
 	if cfg.Token == "" {
 		return services.KinpinSite{}, errors.New("请先配置 Kinpin")
 	}
-	status, err := services.NewClient().KinpinSiteStatus(cfg.Server, cfg.Token, cfg.Name)
+	status, err := services.NewClient().KinpinSiteStatusContext(ctx, cfg.Server, cfg.Token, cfg.Name)
 	if err != nil {
 		return services.KinpinSite{}, err
 	}

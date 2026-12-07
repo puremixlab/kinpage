@@ -21,11 +21,9 @@ func (l *Library) ensureAPIServer() *localapi.Server {
 	defer l.apiMu.Unlock()
 	if l.apiServer == nil {
 		l.apiServer = localapi.NewServer(localapi.Backend{
-			OpenStore: l.open,
-			PublishSite: func(siteID string) error {
-				_, err := l.PublishSite(siteID)
-				return err
-			},
+			OpenStore:        l.open,
+			PublishSite:      l.publishSiteAndWait,
+			WakePublications: l.wakePublications,
 		})
 	}
 	return l.apiServer

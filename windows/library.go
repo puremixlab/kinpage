@@ -12,6 +12,7 @@ import (
 	"windows/internal/ipfs"
 	"windows/internal/localapi"
 	"windows/internal/publicgateway"
+	"windows/internal/remoteworkspace"
 	"windows/internal/services"
 	"windows/internal/store"
 	"windows/internal/updates"
@@ -55,7 +56,11 @@ type Library struct {
 	telegramAPI         services.TelegramAPI
 	apiMu               sync.Mutex
 	apiServer           *localapi.Server
+	remoteWorkspace     *remoteworkspace.Host
+	remoteWorkspaceErr  error
 	activePublishes     atomic.Int32
+	publicationWake     chan struct{}
+	publicationChanged  func()
 	defaultDataDir      string
 }
 

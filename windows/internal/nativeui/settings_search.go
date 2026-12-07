@@ -75,6 +75,12 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			keywords: []string{"trash", "removed", "restore", "delete", "回收站", "已删除", "恢复"},
 		},
 		{
+			tab: toolsTabRemote, targetID: "global-remote-workspace",
+			groupKey: "settings.groupTools", tabKey: "settings.remote.title",
+			titleKey: "settings.remote.title", summaryKey: "settings.remote.summary",
+			keywords: []string{"phone", "relay", "pairing", "qr", "远程", "遠端", "配对", "配對", "中继", "中繼"},
+		},
+		{
 			tab: toolsTabAPI, targetID: "global-api-port",
 			groupKey: "settings.groupTools", tabKey: "menu.localAPI",
 			titleKey: "settings.search.apiPortTitle", summaryKey: "settings.api.emptyDesc",

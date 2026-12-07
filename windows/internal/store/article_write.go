@@ -157,14 +157,14 @@ func isReservedTagKey(key string) bool {
 func (s *Store) SaveArticle(siteID, articleID, title, content string) (Article, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveArticleLocked(siteID, articleID, title, content, "", nil, nil)
+	return s.saveArticleLocked(siteID, articleID, title, content, "", nil, nil, nil)
 }
 
 // DraftPreparation stages files before the atomic store write and returns a
 // rollback function to remove any files created if that write fails.
 type DraftPreparation func(Article, []string) (Article, func(), error)
 
-func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID string, prepare DraftPreparation, tags map[string]string) (Article, error) {
+func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID string, prepare DraftPreparation, tags map[string]string, job *PublishJob) (Article, error) {
 	if strings.TrimSpace(title) == "" {
 		return Article{}, errors.New("请输入文章标题")
 	}
@@ -203,7 +203,7 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 		return Article{}, errors.New("草稿附件需要先复制到文章")
 	}
 	stage := func(article Article) (Article, func(), error) {
-		if len(draftFiles) == 0 {
+		if prepare == nil || (draftID != "" && len(draftFiles) == 0) {
 			return article, func() {}, nil
 		}
 		return prepare(article, draftFiles)
@@ -272,9 +272,15 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 		}
 		return Article{}, errors.New("文章不存在")
 	}
-	id, err := newID()
-	if err != nil {
-		return Article{}, err
+	var id string
+	if job != nil {
+		id = job.Task.ArticleID
+	} else {
+		var err error
+		id, err = newID()
+		if err != nil {
+			return Article{}, err
+		}
 	}
 	var original struct {
 		Next     int    `json:"nextArticleNumber"`
@@ -340,6 +346,12 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 		article.HeroImage, article.HeroImageManual = DeriveHeroImage(article.Content, article.Attachments), false
 	}
 	next.Articles = append(next.Articles, article)
+	if job != nil {
+		if job.MobileImage != "" {
+			next.Version = max(next.Version, imagePublishLibraryVersion)
+		}
+		appendPublishJob(&next, *job)
+	}
 	markContentChange(&next, siteID, true)
 	for i := range next.Sites {
 		if next.Sites[i].ID == siteID {
@@ -558,7 +570,7 @@ func (s *Store) publishDraftPrepared(siteID, draftID, title, content string, pre
 			if site.ID == siteID && site.TagsUnsupported && tags == nil {
 				// Preserve the published article's existing tags; unsupported raw
 				// metadata and any private draft tags must not be promoted.
-				return s.saveArticleLocked(siteID, draft.ArticleID, title, content, draft.ID, prepare, nil)
+				return s.saveArticleLocked(siteID, draft.ArticleID, title, content, draft.ID, prepare, nil, nil)
 			}
 		}
 		if tags == nil {
@@ -567,7 +579,7 @@ func (s *Store) publishDraftPrepared(siteID, draftID, title, content string, pre
 		if err := s.validateTagsLocked(siteID, draft.ArticleID, tags); err != nil {
 			return Article{}, err
 		}
-		return s.saveArticleLocked(siteID, draft.ArticleID, title, content, draft.ID, prepare, tags)
+		return s.saveArticleLocked(siteID, draft.ArticleID, title, content, draft.ID, prepare, tags, nil)
 	}
 	return Article{}, errors.New("草稿不存在")
 }

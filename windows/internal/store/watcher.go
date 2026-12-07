@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -52,6 +53,9 @@ func (s *Store) ReloadIfExternallyModified() (bool, error) {
 	}
 	if parsed.Version == 0 {
 		parsed.Version = 1
+	}
+	if s.data.DesktopID != "" && !strings.EqualFold(parsed.DesktopID, s.data.DesktopID) {
+		return false, ErrPublishDesktopMismatch
 	}
 	s.data = parsed
 	s.lastModTime = info.ModTime()

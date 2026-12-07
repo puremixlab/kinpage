@@ -71,14 +71,14 @@ func main() {
 			mygo.App.SetPath(mygo.PathUserData, resolved)
 		}
 	}
-	library := &Library{defaultDataDir: defaultUserDataDir}
+	library := &Library{defaultDataDir: defaultUserDataDir, publicationWake: make(chan struct{}, 1)}
 	maintenanceCtx, cancelMaintenance := context.WithCancel(context.Background())
 	var maintenance sync.WaitGroup
 	defer func() {
 		_ = services.SetPreventSleep(false)
+		cancelMaintenance()
 		library.closeAPIServer()
 		library.closeUpdates()
-		cancelMaintenance()
 		library.closeNode()
 		library.closeAudio()
 		library.StopEditorMedia()
@@ -98,7 +98,6 @@ func main() {
 		library.publicGateway = nativeApp.PublicGateway
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			nativeApp.EnablePrefsPersistence(filepath.Join(root, "nativeui-layout.json"))
-			_ = library.ensureAPIServer().Sync(root)
 		}
 		if library.PreventSleep() {
 			_ = services.SetPreventSleep(true)
@@ -121,6 +120,19 @@ func main() {
 		}
 		win := mygo.NewWindow(opts)
 		nativeApp.SetBackgroundContext(maintenanceCtx, win.Invalidate)
+		library.publicationChanged = func() {
+			nativeApp.MarkPublicationJobsDirty()
+			win.Invalidate()
+		}
+		maintenance.Add(1)
+		go func() { defer maintenance.Done(); library.runPublicationQueue(maintenanceCtx) }()
+		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
+			_ = library.ensureAPIServer().Sync(root)
+		}
+		if library.openRemoteWorkspace(win.Invalidate) {
+			maintenance.Add(1)
+			go func() { defer maintenance.Done(); library.runRemoteWorkspace(maintenanceCtx) }()
+		}
 		nativeApp.CheckUpdatesOnStartup()
 		maintenance.Add(1)
 		go func() {
@@ -325,11 +337,11 @@ func trayMenuStrings(loc nativeui.Locale) (showLabel, quitLabel string) {
 func trayQuitConfirmStrings(loc nativeui.Locale) (title, msg, detail, cancelBtn, quitBtn string) {
 	switch loc {
 	case nativeui.LocaleZhCN:
-		return "退出邻页", "确定退出邻页？", "当前正在进行 IPNS 发布，强制退出可能导致发布中断或站点无法解析。", "取消", "退出"
+		return "退出邻页", "确定退出邻页？", "当前有发布任务。重新打开邻页后，未完成的任务会继续处理。", "取消", "退出"
 	case nativeui.LocaleZhTW:
-		return "結束鄰頁", "確定要結束鄰頁？", "目前正在進行 IPNS 發布，強制結束可能導致發布中斷或站點無法解析。", "取消", "結束"
+		return "結束鄰頁", "確定要結束鄰頁？", "目前有發布任務。重新開啟鄰頁後，未完成的任務會繼續處理。", "取消", "結束"
 	default:
-		return "Quit Kinpage", "Quit Kinpage?", "An IPNS publish is currently in progress. Quitting now may interrupt publishing.", "Cancel", "Quit"
+		return "Quit Kinpage", "Quit Kinpage?", "Unfinished publish tasks will resume when Kinpage reopens.", "Cancel", "Quit"
 	}
 }
 

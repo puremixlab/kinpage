@@ -142,6 +142,7 @@ func (a *App) viewDashboardToolbar(c *ui.Context) {
 				a.viewPublishStatusPill(c)
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
+				a.viewPublishHistoryButton(c, "dash-tb-publish-tasks")
 				if toolbarIconBtn(c, "dash-tb-search", lucide.Search(), a.t("toolbar.searchPosts")).Clicked() {
 					a.openGlobalSearch()
 				}

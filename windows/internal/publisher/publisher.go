@@ -37,6 +37,8 @@ type Result struct {
 	KinpinStatus     string             `json:"kinpinStatus,omitempty"`
 	KinpinHasCurrent bool               `json:"kinpinHasCurrent,omitempty"`
 	Deployments      []DeploymentResult `json:"deployments,omitempty"`
+	ArticlePath      string             `json:"-"`
+	KinpinConfigured bool               `json:"-"`
 }
 
 func (r Result) HasWarnings() bool {

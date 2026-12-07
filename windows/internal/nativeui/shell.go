@@ -19,7 +19,7 @@ func (a *App) View(c *ui.Context) {
 		a.reloadSubscriptions()
 	}
 	a.finishSubscriptionTask()
-	a.finishSitePublication()
+	a.refreshPublicationJobs()
 	a.finishUpdateOperation()
 	if a.editorInspiration.phase != inspirationClosed &&
 		(!a.editing || a.mode != viewSite || a.editorBuffer.Version() != a.editorInspiration.bufferVersion) {
@@ -110,6 +110,7 @@ func (a *App) View(c *ui.Context) {
 	a.viewRelatedArticlesModal(c)
 	a.viewSiteSettingsModal(c)
 	a.viewPublishModal(c)
+	a.viewPublishHistory(c)
 	a.viewOfflineModal(c)
 	a.viewOpenIPFSResourceSheet(c)
 	a.viewTipCreatorSheet(c)
