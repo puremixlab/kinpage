@@ -17,7 +17,7 @@ import (
 
 const testDesktopID = "52461525-6e36-4a93-9f30-9c0ea1bedd20"
 
-func runTestHost(t *testing.T, server *httptest.Server, broker *Relay, root, name string, identify func() (string, error), mobile http.Handler) (*Host, string, func()) {
+func openTestHost(t *testing.T, origin, root, name string, identify func() (string, error), mobile http.Handler) (*Host, string) {
 	t.Helper()
 	if runtime.GOOS != "windows" {
 		t.Skip("host credentials use Windows DPAPI")
@@ -26,17 +26,19 @@ func runTestHost(t *testing.T, server *httptest.Server, broker *Relay, root, nam
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := host.Configure(origin); err != nil {
+		t.Fatal(err)
+	}
+	return host, keyID(relayKey(host.config.Token, origin))
+}
+
+func runTestHost(t *testing.T, server *httptest.Server, root, name string, identify func() (string, error), mobile http.Handler) (*Host, string, func()) {
+	t.Helper()
+	host, id := openTestHost(t, server.URL, root, name, identify, mobile)
 	host.dialer = &websocket.Dialer{
 		HandshakeTimeout: writeLimit,
 		TLSClientConfig:  server.Client().Transport.(*http.Transport).TLSClientConfig,
 	}
-	if err := host.Configure(server.URL); err != nil {
-		t.Fatal(err)
-	}
-	id := keyID(relayKey(host.config.Token, server.URL))
-	broker.mu.Lock()
-	previous := broker.desktops[id]
-	broker.mu.Unlock()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -49,12 +51,25 @@ func runTestHost(t *testing.T, server *httptest.Server, broker *Relay, root, nam
 	}
 	t.Cleanup(stop)
 	waitUntil(t, func() bool {
-		broker.mu.Lock()
-		current := broker.desktops[id]
-		broker.mu.Unlock()
-		return current != nil && current != previous && host.Status().Connected
+		return host.Status().Connected && relayDesktopStatus(t.Context(), server, id) == http.StatusUnauthorized
 	})
 	return host, id, stop
+}
+
+func relayDesktopStatus(ctx context.Context, server *httptest.Server, id string) int {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+desktopPath+id+"/mobile/workspace", nil)
+	if err != nil {
+		return 0
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.Repeat("f", 64))
+	res, err := server.Client().Do(req)
+	if err != nil {
+		return 0
+	}
+	_ = res.Body.Close()
+	return res.StatusCode
 }
 
 func waitUntil(t *testing.T, ready func() bool) {
@@ -82,10 +97,7 @@ func newTestPairing(t *testing.T, host *Host) (*url.URL, string) {
 }
 
 func TestHostPersistsDeviceGrantsAndIsolatesDesktops(t *testing.T) {
-	broker := NewRelay()
-	server := httptest.NewTLSServer(broker)
-	t.Cleanup(server.Close)
-	t.Cleanup(broker.Close)
+	const origin = "https://relay.example.test"
 	root := t.TempDir()
 	identify := func() (string, error) { return testDesktopID, nil }
 	mobile := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,35 +106,33 @@ func TestHostPersistsDeviceGrantsAndIsolatesDesktops(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"workspace":"test"}`)
 	})
-	host, hostID, stop := runTestHost(t, server, broker, root, "Desktop A", identify, mobile)
-	_, otherHost, _ := runTestHost(t, server, broker, t.TempDir(), "Desktop B", identify, mobile)
-	send := func(target, method, path, token string, body io.Reader, want int) []byte {
+	open := func(root, name string) (*Host, string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), method, server.URL+desktopPath+target+"/"+path, body)
-		if err != nil {
-			t.Fatal(err)
+		host, id := openTestHost(t, origin, root, name, identify, mobile)
+		host.setOnline(t.Context(), true)
+		return host, id
+	}
+	host, hostID := open(root, "Desktop A")
+	otherHost, otherID := open(t.TempDir(), "Desktop B")
+	send := func(target *Host, id, method, path, token, body string, want int) []byte {
+		t.Helper()
+		res := target.handle(t.Context(), origin, id, request{
+			ID: 1, Method: method, Path: path, Credential: token, Body: []byte(body),
+		})
+		if res.ID != 1 || res.Status != want {
+			t.Fatalf("%s returned %d, want %d: %s", path, res.Status, want, res.Body)
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		res, err := server.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		data, err := io.ReadAll(res.Body)
-		if err != nil || res.StatusCode != want {
-			t.Fatalf("%s returned %d, want %d: %s (%v)", path, res.StatusCode, want, data, err)
-		}
-		return data
+		return res.Body
 	}
 	pair := func(code, token string, want int) []byte {
 		t.Helper()
-		return send(hostID, http.MethodPost, "pair", token, strings.NewReader(`{"name":"Android","code":"`+code+`"}`), want)
+		return send(host, hostID, http.MethodPost, "pair", token, `{"name":"Android","code":"`+code+`"}`, want)
 	}
 	token := strings.Repeat("b", 64)
 	secondToken := strings.Repeat("c", 64)
 	_, cancelled := newTestPairing(t, host)
 	link, code := newTestPairing(t, host)
-	if link.Query().Get("host") != hostID || link.Query().Get("relay") != server.URL {
+	if link.Query().Get("host") != hostID || link.Query().Get("relay") != origin {
 		t.Fatal("pairing offer has incorrect routing")
 	}
 	pair(cancelled, token, http.StatusForbidden)
@@ -132,34 +142,27 @@ func TestHostPersistsDeviceGrantsAndIsolatesDesktops(t *testing.T) {
 		t.Fatal("incorrect pairing receipt", err)
 	}
 	pair(code, secondToken, http.StatusForbidden)
-	send(otherHost, http.MethodGet, "mobile/workspace", token, nil, http.StatusUnauthorized)
-	stop()
-	waitUntil(t, func() bool {
-		broker.mu.Lock()
-		defer broker.mu.Unlock()
-		return broker.desktops[hostID] == nil
-	})
-	send(hostID, http.MethodGet, "mobile/workspace", token, nil, http.StatusServiceUnavailable)
-	resumed, restartedID, stop := runTestHost(t, server, broker, root, "Desktop A", identify, mobile)
-	if restartedID != hostID || len(resumed.Status().Devices) != 1 {
+	send(otherHost, otherID, http.MethodGet, "mobile/workspace", token, "", http.StatusUnauthorized)
+	var restartedID string
+	host, restartedID = open(root, "Desktop A")
+	if restartedID != hostID || len(host.Status().Devices) != 1 {
 		t.Fatal("host identity or device grant was lost across restart")
 	}
 	if replay := pair(code, token, http.StatusOK); string(replay) != string(initial) {
 		t.Fatal("recovered pairing receipt differs")
 	}
-	send(hostID, http.MethodGet, "mobile/workspace", token, nil, http.StatusOK)
-	_, secondCode := newTestPairing(t, resumed)
+	send(host, hostID, http.MethodGet, "mobile/workspace", token, "", http.StatusOK)
+	_, secondCode := newTestPairing(t, host)
 	pair(secondCode, secondToken, http.StatusCreated)
-	if err := resumed.Revoke(deviceID(server.URL, token)); err != nil {
+	if err := host.Revoke(deviceID(origin, token)); err != nil {
 		t.Fatal(err)
 	}
-	send(hostID, http.MethodGet, "mobile/workspace", token, nil, http.StatusUnauthorized)
-	send(hostID, http.MethodGet, "mobile/workspace", secondToken, nil, http.StatusOK)
-	stop()
-	_, restartedID, _ = runTestHost(t, server, broker, root, "Desktop A", identify, mobile)
+	send(host, hostID, http.MethodGet, "mobile/workspace", token, "", http.StatusUnauthorized)
+	send(host, hostID, http.MethodGet, "mobile/workspace", secondToken, "", http.StatusOK)
+	host, restartedID = open(root, "Desktop A")
 	if restartedID != hostID {
 		t.Fatal("host identity changed")
 	}
-	send(hostID, http.MethodGet, "mobile/workspace", token, nil, http.StatusUnauthorized)
-	send(hostID, http.MethodGet, "mobile/workspace", secondToken, nil, http.StatusOK)
+	send(host, hostID, http.MethodGet, "mobile/workspace", token, "", http.StatusUnauthorized)
+	send(host, hostID, http.MethodGet, "mobile/workspace", secondToken, "", http.StatusOK)
 }

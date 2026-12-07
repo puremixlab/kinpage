@@ -9,8 +9,11 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,13 +28,60 @@ import (
 	"windows/internal/store"
 )
 
+func startTestRelay(t *testing.T, ctx context.Context, binary string) *url.URL {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := &url.URL{Scheme: "http", Host: listener.Addr().String()}
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	cmd := exec.CommandContext(ctx, binary, "-listen", target.Host)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() {
+		exited <- cmd.Wait()
+		close(exited)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-exited
+	})
+	probe := &http.Client{Timeout: time.Second}
+	waitUntil(t, func() bool {
+		select {
+		case err := <-exited:
+			t.Fatalf("standalone relay exited before becoming ready: %v", err)
+		default:
+		}
+		res, err := probe.Get(target.String() + "/healthz")
+		if err != nil {
+			return false
+		}
+		_ = res.Body.Close()
+		return res.StatusCode == http.StatusNoContent
+	})
+	return target
+}
+
 func TestPairedMobileClientRecoversSharedPublication(t *testing.T) {
 	mobileDir := os.Getenv("KINPAGE_MOBILE_CLIENT_DIR")
 	if mobileDir == "" {
-		t.Skip("set KINPAGE_MOBILE_CLIENT_DIR to the companion mobile checkout")
+		t.Skip("set KINPAGE_MOBILE_CLIENT_DIR to the TypeScript companion client checkout")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
+	binary := os.Getenv("KINPAGE_RELAY_BINARY")
+	if binary == "" {
+		t.Fatal("set KINPAGE_RELAY_BINARY to the compiled standalone kinpage-relay executable")
+	}
 	dir := t.TempDir()
 	root := filepath.Join(dir, "desktop")
 	library, err := store.Open(root)
@@ -42,28 +92,27 @@ func TestPairedMobileClientRecoversSharedPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	broker := NewRelay()
+	proxy := httputil.NewSingleHostReverseProxy(startTestRelay(t, ctx, binary))
 	var droppedPair, droppedTask atomic.Bool
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dropPair := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/pair") && droppedPair.CompareAndSwap(false, true)
 		dropTask := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/mobile/publish-tasks") && droppedTask.CompareAndSwap(false, true)
 		if dropPair || dropTask {
 			committed := httptest.NewRecorder()
-			broker.ServeHTTP(committed, r)
+			proxy.ServeHTTP(committed, r)
 			if (dropPair && committed.Code != http.StatusCreated) || (dropTask && committed.Code != http.StatusAccepted) {
 				t.Errorf("expected a committed operation before dropping its receipt, got %d", committed.Code)
 			}
 			panic(http.ErrAbortHandler)
 		}
-		broker.ServeHTTP(w, r)
+		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
-	t.Cleanup(broker.Close)
 	openDesktop := func(lib *store.Store) (*Host, string, func()) {
 		t.Helper()
 		open := func() (*store.Store, error) { return lib, nil }
 		api := localapi.NewServer(localapi.Backend{OpenStore: open, WakePublications: func() {}})
-		return runTestHost(t, server, broker, root, "Windows for test", func() (string, error) {
+		return runTestHost(t, server, root, "Windows for test", func() (string, error) {
 			id, _, err := lib.PublishWorkspace()
 			return id, err
 		}, http.HandlerFunc(api.ServePairedMobile))
@@ -108,9 +157,7 @@ func TestPairedMobileClientRecoversSharedPublication(t *testing.T) {
 	taskID := jobs[0].Task.TaskID
 	stopDesktop()
 	waitUntil(t, func() bool {
-		broker.mu.Lock()
-		defer broker.mu.Unlock()
-		return broker.desktops[hostID] == nil
+		return relayDesktopStatus(t.Context(), server, hostID) == http.StatusServiceUnavailable
 	})
 	runClient("offline", "", "")
 	library, err = store.Open(root)
