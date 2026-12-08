@@ -25,9 +25,10 @@ type Node interface {
 	PinContext(context.Context, string) error
 }
 type Result struct {
-	Feed     feeds.Feed
-	CID      string
-	LoadIcon feeds.IconLoader
+	Feed      feeds.Feed
+	CID       string
+	Unchanged bool
+	LoadIcon  feeds.IconLoader
 }
 
 var ipnsName = regexp.MustCompile(`^(?:k51|bafz|Qm|12D3Koo)[A-Za-z0-9]{8,}$`)
@@ -62,6 +63,10 @@ func Fetch(node Node, address string, pin bool) (Result, error) {
 }
 
 func FetchContent(ctx context.Context, node Node, address string, pin bool) (Result, error) {
+	return RefreshContent(ctx, node, address, "", pin)
+}
+
+func RefreshContent(ctx context.Context, node Node, address, previousPath string, pin bool) (Result, error) {
 	name, err := Normalize(address)
 	if err != nil {
 		return Result{}, err
@@ -83,6 +88,9 @@ func FetchContent(ctx context.Context, node Node, address string, pin bool) (Res
 				return Result{}, errors.New("站点子路径无效")
 			}
 		}
+	}
+	if resolved == previousPath {
+		return Result{CID: cid, Unchanged: true}, ctx.Err()
 	}
 	metadataPath := "planet.json"
 	if basePath != "" {
@@ -110,7 +118,7 @@ func FetchContent(ctx context.Context, node Node, address string, pin bool) (Res
 		return Result{}, errors.New("Planet 公开元数据无效")
 	}
 	base := &url.URL{Scheme: "https", Host: "ipfs.io", Path: "/ipns/" + name + "/"}
-	feed := feeds.Feed{Title: planet.Name, Description: planet.About, Link: base.String(), Items: []feeds.Item{}}
+	feed := feeds.Feed{Title: planet.Name, Description: planet.About, Link: base.String(), Items: []feeds.Item{}, ResolvedIPFSPath: resolved}
 	for _, a := range planet.Articles {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err

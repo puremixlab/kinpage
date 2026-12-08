@@ -12,6 +12,41 @@ import (
 	"windows/internal/feeds"
 )
 
+func TestSubscriptionRefreshReusesHTTPValidators(t *testing.T) {
+	mygo.App.SetPath(mygo.PathUserData, t.TempDir())
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+	var notModified atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/feed.xml" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("ETag", `"revision-1"`)
+		if r.Header.Get("If-None-Match") == `"revision-1"` {
+			notModified.Add(1)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		_, _ = io.WriteString(w, `<rss version="2.0"><channel><title>Feed</title><item><guid>post</guid><title>Cached</title></item></channel></rss>`)
+	}))
+	defer server.Close()
+	library := &Library{}
+	address := server.URL + "/feed.xml"
+	if _, err := library.FollowContext(t.Context(), address); err != nil {
+		t.Fatal(err)
+	}
+	if err := library.SetSubscriptionRead(address, "post", true); err != nil {
+		t.Fatal(err)
+	}
+	result, err := library.RefreshSubscriptionContext(t.Context(), address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notModified.Load() != 1 || len(result.Subscription.Feed.Items) != 1 || !result.Subscription.Feed.Items[0].Read {
+		t.Fatalf("refresh did not reuse cached feed and read state: %+v", result.Subscription)
+	}
+}
+
 func TestAutomaticSubscriptionRefreshBacksOffAndPreservesReadingState(t *testing.T) {
 	mygo.App.SetPath(mygo.PathUserData, t.TempDir())
 	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })

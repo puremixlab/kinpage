@@ -57,103 +57,113 @@ func (l *Library) follow(ctx context.Context, address string, requireExisting bo
 	if err != nil {
 		return nativeui.SubscriptionUpdate{}, err
 	}
-	if isHTTPAddress(address) {
-		l.feedMu.Lock()
-		defer l.feedMu.Unlock()
-		if err := ctx.Err(); err != nil {
-			return nativeui.SubscriptionUpdate{}, err
-		}
-		if requireExisting {
-			if err := requireSubscription(s, address, staleBefore); err != nil {
-				return nativeui.SubscriptionUpdate{}, err
-			}
-		}
-		feed, loadIcon, err := feeds.FetchContent(ctx, address)
+	web := isHTTPAddress(address)
+	lock := &l.feedMu
+	if !web {
+		address, err = follow.Normalize(address)
 		if err != nil {
-			return nativeui.SubscriptionUpdate{}, recordSubscriptionError(ctx, s, address, err)
+			return nativeui.SubscriptionUpdate{}, err
 		}
-		subs, e := s.ListSubscriptions()
-		if e != nil {
-			return nativeui.SubscriptionUpdate{}, e
+		lock = &l.publicMu
+	}
+
+	lock.Lock()
+	previous, existed := s.Subscription(address)
+	if err := ctx.Err(); err != nil {
+		lock.Unlock()
+		return nativeui.SubscriptionUpdate{}, err
+	}
+	if requireExisting && !existed {
+		lock.Unlock()
+		return nativeui.SubscriptionUpdate{}, errSubscriptionMissing
+	}
+	if !staleBefore.IsZero() && ((previous.LastUpdated != nil && previous.LastUpdated.After(staleBefore)) || (!web && s.IPFSDisabled())) {
+		lock.Unlock()
+		return nativeui.SubscriptionUpdate{}, errSubscriptionNotDue
+	}
+	if !web {
+		if _, _, err := l.ensureNode(true); err != nil {
+			err = recordSubscriptionError(ctx, s, address, err)
+			lock.Unlock()
+			return nativeui.SubscriptionUpdate{}, err
 		}
-		pinned := false
-		var previous feeds.Feed
-		for _, sub := range subs {
-			if sub.URL == address && sub.OfflinePinned {
-				pinned = true
-				previous = sub.Feed
-				break
+	}
+	lock.Unlock()
+
+	var feed feeds.Feed
+	var loadIcon feeds.IconLoader
+	var unchanged bool
+	var cid, pinnedCID string
+	var root, snapshot string
+	defer func() {
+		if snapshot != "" {
+			_ = offline.Discard(root, snapshot)
+		}
+	}()
+	if web {
+		feed, loadIcon, unchanged, err = feeds.RefreshContent(ctx, address, previous.Feed.HTTP)
+		if err == nil && previous.OfflinePinned && !unchanged {
+			l.feedSnapshots.RLock()
+			defer l.feedSnapshots.RUnlock()
+			root, err = mygo.App.Path(mygo.PathUserData)
+			if err == nil {
+				feed, snapshot, err = offline.PinWithPreviousContext(ctx, root, address, feed, previous.Feed)
 			}
 		}
+	} else {
+		pinned := previous.PinnedCID != ""
+		var result follow.Result
+		result, err = follow.RefreshContent(ctx, l.getNode(), address, previous.Feed.ResolvedIPFSPath, pinned)
+		feed, loadIcon, unchanged, cid = result.Feed, result.LoadIcon, result.Unchanged, result.CID
 		if pinned {
-			root, e := mygo.App.Path(mygo.PathUserData)
-			if e != nil {
-				return nativeui.SubscriptionUpdate{}, e
-			}
-			saved, snapshot, e := offline.PinWithPreviousContext(ctx, root, address, feed, previous)
-			if e != nil {
-				return nativeui.SubscriptionUpdate{}, recordSubscriptionError(ctx, s, address, e)
-			}
-			if err := ctx.Err(); err != nil {
-				_ = offline.Discard(root, snapshot)
-				return nativeui.SubscriptionUpdate{}, err
-			}
-			result, err := s.SaveOfflineSubscription(address, saved, snapshot)
-			if err != nil {
-				_ = offline.Discard(root, snapshot)
-			}
-			return subscriptionUpdate(s, result, loadIcon), err
+			pinnedCID = cid
 		}
-		if err := ctx.Err(); err != nil {
-			return nativeui.SubscriptionUpdate{}, err
-		}
-		sub, err := s.SaveSubscription(address, feed)
-		return subscriptionUpdate(s, sub, loadIcon), err
 	}
-	name, err := follow.Normalize(address)
+
+	lock.Lock()
+	defer lock.Unlock()
+	if cancelled := ctx.Err(); cancelled != nil {
+		return nativeui.SubscriptionUpdate{}, cancelled
+	}
+	current, found := s.Subscription(address)
+	if existed && !found {
+		return nativeui.SubscriptionUpdate{}, errSubscriptionMissing
+	}
+	if found != existed || found && !sameSubscriptionRevision(previous, current) {
+		return nativeui.SubscriptionUpdate{}, errSubscriptionNotDue
+	}
+	if err != nil {
+		return nativeui.SubscriptionUpdate{}, recordSubscriptionError(ctx, s, address, err)
+	}
+
+	var sub store.Subscription
+	switch {
+	case unchanged:
+		sub, err = s.MarkSubscriptionChecked(address, feed.HTTP)
+	case snapshot != "":
+		sub, err = s.SaveOfflineSubscription(address, feed, snapshot)
+		if err == nil {
+			snapshot = ""
+		}
+	case web:
+		sub, err = s.SaveSubscription(address, feed)
+	default:
+		sub, err = s.SavePlanetSubscription(address, feed, cid, pinnedCID)
+	}
 	if err != nil {
 		return nativeui.SubscriptionUpdate{}, err
 	}
-	l.publicMu.Lock()
-	defer l.publicMu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return nativeui.SubscriptionUpdate{}, err
+	return subscriptionUpdate(s, sub, loadIcon), nil
+}
+
+func sameSubscriptionRevision(before, after store.Subscription) bool {
+	if before.PinnedCID != after.PinnedCID || before.OfflinePinned != after.OfflinePinned || before.OfflineSnapshot != after.OfflineSnapshot {
+		return false
 	}
-	if requireExisting {
-		if err := requireSubscription(s, name, staleBefore); err != nil {
-			return nativeui.SubscriptionUpdate{}, err
-		}
-		if !staleBefore.IsZero() && s.IPFSDisabled() {
-			return nativeui.SubscriptionUpdate{}, errSubscriptionNotDue
-		}
+	if before.LastUpdated == nil || after.LastUpdated == nil {
+		return before.LastUpdated == after.LastUpdated
 	}
-	if _, _, err = l.ensureNode(true); err != nil {
-		return nativeui.SubscriptionUpdate{}, recordSubscriptionError(ctx, s, name, err)
-	}
-	pinned := false
-	subs, err := s.ListSubscriptions()
-	if err != nil {
-		return nativeui.SubscriptionUpdate{}, err
-	}
-	for _, sub := range subs {
-		if sub.URL == name && sub.PinnedCID != "" {
-			pinned = true
-			break
-		}
-	}
-	result, err := follow.FetchContent(ctx, l.node, name, pinned)
-	if err != nil {
-		return nativeui.SubscriptionUpdate{}, recordSubscriptionError(ctx, s, name, err)
-	}
-	if err := ctx.Err(); err != nil {
-		return nativeui.SubscriptionUpdate{}, err
-	}
-	pinnedCID := ""
-	if pinned {
-		pinnedCID = result.CID
-	}
-	sub, err := s.SavePlanetSubscription(name, result.Feed, result.CID, pinnedCID)
-	return subscriptionUpdate(s, sub, result.LoadIcon), err
+	return before.LastUpdated.Equal(*after.LastUpdated)
 }
 
 func recordSubscriptionError(ctx context.Context, s *store.Store, address string, err error) error {
@@ -168,22 +178,6 @@ var (
 	errSubscriptionMissing = errors.New("订阅不存在")
 	errSubscriptionNotDue  = errors.New("订阅暂不需要自动刷新")
 )
-
-func requireSubscription(s *store.Store, address string, staleBefore time.Time) error {
-	subs, err := s.ListSubscriptions()
-	if err != nil {
-		return err
-	}
-	for _, sub := range subs {
-		if sub.URL == address {
-			if !staleBefore.IsZero() && sub.LastUpdated != nil && sub.LastUpdated.After(staleBefore) {
-				return errSubscriptionNotDue
-			}
-			return nil
-		}
-	}
-	return errSubscriptionMissing
-}
 
 func isHTTPAddress(address string) bool {
 	lower := strings.ToLower(address)
@@ -429,30 +423,12 @@ func (l *Library) MarkSubscriptionRead(address string) error {
 
 // SubscriptionPreview renders registered Planet images from the local IPFS repository.
 func (l *Library) SubscriptionPreview(address, key string) (string, error) {
-	l.feedMu.Lock()
-	defer l.feedMu.Unlock()
 	s, err := l.open()
 	if err != nil {
 		return "", err
 	}
-	subs, err := s.ListSubscriptions()
-	if err != nil {
-		return "", err
-	}
-	var selected *feeds.Item
-	for _, sub := range subs {
-		if sub.URL == address {
-			for i := range sub.Feed.Items {
-				item := &sub.Feed.Items[i]
-				if feeds.ItemKey(*item) == key {
-					selected = item
-					break
-				}
-			}
-			break
-		}
-	}
-	if selected == nil {
+	selected, ok := s.SubscriptionItem(address, key)
+	if !ok {
 		return "", errors.New("订阅文章不存在")
 	}
 	if selected.ContentCID == "" && selected.OfflineBase != "" {
@@ -460,14 +436,16 @@ func (l *Library) SubscriptionPreview(address, key string) (string, error) {
 		if e != nil {
 			return "", e
 		}
-		return offline.Render(root, *selected)
+		return offline.Render(root, selected)
 	}
 	if selected.ContentCID == "" || selected.ArticleID == "" {
 		return "", errors.New("订阅文章不存在")
 	}
 	l.publicMu.Lock()
-	defer l.publicMu.Unlock()
-	if _, _, err = l.ensureNode(true); err != nil {
+	_, _, err = l.ensureNode(true)
+	node := l.getNode()
+	l.publicMu.Unlock()
+	if err != nil {
 		return "", err
 	}
 	allowed := map[string]bool{}
@@ -482,7 +460,7 @@ func (l *Library) SubscriptionPreview(address, key string) (string, error) {
 		if selected.ContentPath != "" {
 			path = selected.ContentPath + "/" + path
 		}
-		data, err := l.node.Read(selected.ContentCID, path)
+		data, err := node.Read(selected.ContentCID, path)
 		if err != nil {
 			return nil, "", err
 		}

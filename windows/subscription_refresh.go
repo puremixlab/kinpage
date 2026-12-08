@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"sync"
 	"time"
 
 	"windows/internal/feeds"
@@ -12,6 +13,7 @@ import (
 const (
 	subscriptionRefreshInterval = 15 * time.Minute
 	subscriptionMaxBackoff      = 2 * time.Hour
+	subscriptionRefreshWorkers  = 8
 )
 
 type subscriptionRetry struct {
@@ -41,7 +43,7 @@ func (l *Library) refreshDueSubscriptions(ctx context.Context, now time.Time, re
 	}
 	staleBefore := now.Add(-subscriptionRefreshInterval)
 	present := make(map[string]bool, len(subs))
-	var icons []feeds.IconLoader
+	var due []string
 	for _, sub := range subs {
 		if ctx.Err() != nil {
 			return
@@ -55,36 +57,77 @@ func (l *Library) refreshDueSubscriptions(ctx context.Context, now time.Time, re
 		if now.Before(retry.at) {
 			continue
 		}
-		update, err := l.follow(ctx, sub.URL, true, staleBefore)
+		due = append(due, sub.URL)
+	}
+	type refreshResult struct {
+		icon feeds.IconLoader
+		err  error
+	}
+	results := make([]refreshResult, len(due))
+	runSubscriptionWorkers(ctx, len(due), func(i int) {
+		update, err := l.follow(ctx, due[i], true, staleBefore)
+		results[i].err = err
+		if err == nil && update.Subscription.Feed.IconPNG == "" {
+			results[i].icon = update.FinishIcon
+		}
+	})
+	var icons []feeds.IconLoader
+	dirty := false
+	for i, result := range results {
+		address := due[i]
+		retry := retries[address]
 		switch {
 		case ctx.Err() != nil:
 			return
-		case errors.Is(err, errSubscriptionMissing) || errors.Is(err, errSubscriptionNotDue):
-			delete(retries, sub.URL)
+		case errors.Is(result.err, errSubscriptionMissing) || errors.Is(result.err, errSubscriptionNotDue):
+			delete(retries, address)
 			continue
-		case err != nil:
+		case result.err != nil:
 			delay := min(max(retry.delay*2, subscriptionRefreshInterval), subscriptionMaxBackoff)
-			retries[sub.URL] = subscriptionRetry{delay: delay, at: now.Add(delay)}
+			retries[address] = subscriptionRetry{delay: delay, at: now.Add(delay)}
 		default:
-			delete(retries, sub.URL)
-			if update.FinishIcon != nil && update.Subscription.Feed.IconPNG == "" {
-				icons = append(icons, update.FinishIcon)
+			delete(retries, address)
+			if result.icon != nil {
+				icons = append(icons, result.icon)
 			}
 		}
-		changed()
+		dirty = true
 	}
 	for address := range retries {
 		if !present[address] {
 			delete(retries, address)
 		}
 	}
+	if dirty {
+		changed()
+	}
 	// Load missing avatars after the feed content for all due sources is saved.
-	for _, load := range icons {
-		if ctx.Err() != nil {
-			return
-		}
-		if load(ctx) != "" {
+	loaded := make([]bool, len(icons))
+	runSubscriptionWorkers(ctx, len(icons), func(i int) { loaded[i] = icons[i](ctx) != "" })
+	for _, loadedIcon := range loaded {
+		if loadedIcon {
 			changed()
+			break
 		}
 	}
+}
+
+func runSubscriptionWorkers(ctx context.Context, count int, work func(int)) {
+	jobs := make(chan int, count)
+	for i := range count {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range min(count, subscriptionRefreshWorkers) {
+		wg.Go(func() {
+			for i := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				work(i)
+			}
+		})
+	}
+	wg.Wait()
 }

@@ -24,11 +24,20 @@ import (
 )
 
 type Feed struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Link        string `json:"link"`
-	IconPNG     string `json:"iconPng,omitempty"`
-	Items       []Item `json:"items"`
+	Title            string          `json:"title"`
+	Description      string          `json:"description"`
+	Link             string          `json:"link"`
+	IconPNG          string          `json:"iconPng,omitempty"`
+	Items            []Item          `json:"items"`
+	HTTP             *HTTPValidators `json:"http,omitempty"`
+	ResolvedIPFSPath string          `json:"resolvedIpfsPath,omitempty"`
+}
+
+// HTTPValidators identify the exact feed representation used for revalidation.
+type HTTPValidators struct {
+	URL          string `json:"url"`
+	ETag         string `json:"etag,omitempty"`
+	LastModified string `json:"lastModified,omitempty"`
 }
 
 type OfflineAsset struct {
@@ -81,13 +90,24 @@ func Fetch(address string) (Feed, error) {
 type IconLoader func(context.Context) string
 
 func FetchContent(parent context.Context, address string) (Feed, IconLoader, error) {
+	feed, icon, _, err := RefreshContent(parent, address, nil)
+	return feed, icon, err
+}
+
+// RefreshContent can reuse a previously discovered URL. A successful 304
+// leaves the existing feed and its offline assets intact.
+func RefreshContent(parent context.Context, address string, previous *HTTPValidators) (Feed, IconLoader, bool, error) {
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return Feed{}, nil, errors.New("订阅地址必须是 HTTP 或 HTTPS 地址")
+		return Feed{}, nil, false, errors.New("订阅地址必须是 HTTP 或 HTTPS 地址")
 	}
 	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 || (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.User != nil {
 			return errors.New("invalid feed redirect")
+		}
+		if previous == nil || req.URL.String() != previous.URL {
+			req.Header.Del("If-None-Match")
+			req.Header.Del("If-Modified-Since")
 		}
 		return nil
 	}}
@@ -95,20 +115,37 @@ func FetchContent(parent context.Context, address string) (Feed, IconLoader, err
 	// many broken feed links cannot multiply the subscription wait time.
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
-	doc, err := fetchDocument(ctx, client, u)
+	if previous != nil && previous.URL != u.String() {
+		if cached, err := url.Parse(previous.URL); err == nil && (cached.Scheme == "http" || cached.Scheme == "https") && cached.Host != "" && cached.User == nil {
+			if doc, err := fetchDocument(ctx, client, cached, previous); err == nil {
+				if doc.unchanged {
+					return Feed{HTTP: doc.validators}, nil, true, nil
+				}
+				if feed, icons, err := parseFeed(doc.body, doc.url); err == nil {
+					feed.HTTP = doc.validators
+					return feed, siteIconLoader(u, doc.url, feed.Link, icons, nil), false, parent.Err()
+				}
+			}
+		}
+	}
+	doc, err := fetchDocument(ctx, client, u, previous)
 	if err != nil {
-		return Feed{}, nil, err
+		return Feed{}, nil, false, err
+	}
+	if doc.unchanged {
+		return Feed{HTTP: doc.validators}, nil, true, nil
 	}
 	feed, feedIcons, err := parseFeed(doc.body, doc.url)
 	if err == nil {
-		return feed, siteIconLoader(doc.url, doc.url, feed.Link, feedIcons, nil), parent.Err()
+		feed.HTTP = doc.validators
+		return feed, siteIconLoader(doc.url, doc.url, feed.Link, feedIcons, nil), false, parent.Err()
 	}
 	if !doc.isHTML {
-		return Feed{}, nil, err
+		return Feed{}, nil, false, err
 	}
 	candidates := discoverFeeds(doc.body, doc.url)
 	if len(candidates) == 0 {
-		return Feed{}, nil, errors.New("此网页没有提供可识别的 RSS、Atom 或 JSON Feed 地址，请填写订阅源地址")
+		return Feed{}, nil, false, errors.New("此网页没有提供可识别的 RSS、Atom 或 JSON Feed 地址，请填写订阅源地址")
 	}
 	pageIcons := discoverIcons(doc.body, doc.url)
 	if pageIcons == nil {
@@ -116,37 +153,62 @@ func FetchContent(parent context.Context, address string) (Feed, IconLoader, err
 	}
 	for _, candidate := range candidates {
 		var next feedDocument
-		next, err = fetchDocument(ctx, client, candidate)
+		next, err = fetchDocument(ctx, client, candidate, previous)
 		if err == nil {
+			if next.unchanged {
+				return Feed{HTTP: next.validators}, nil, true, nil
+			}
 			feed, feedIcons, err = parseFeed(next.body, next.url)
 			if err == nil {
-				return feed, siteIconLoader(doc.url, next.url, feed.Link, feedIcons, pageIcons), parent.Err()
+				feed.HTTP = next.validators
+				return feed, siteIconLoader(doc.url, next.url, feed.Link, feedIcons, pageIcons), false, parent.Err()
 			}
 		}
 		if ctx.Err() != nil {
 			break
 		}
 	}
-	return Feed{}, nil, fmt.Errorf("网页提供的订阅源均无法读取：%w", err)
+	return Feed{}, nil, false, fmt.Errorf("网页提供的订阅源均无法读取：%w", err)
 }
 
 type feedDocument struct {
-	body   []byte
-	url    *url.URL
-	isHTML bool
+	body       []byte
+	url        *url.URL
+	isHTML     bool
+	unchanged  bool
+	validators *HTTPValidators
 }
 
-func fetchDocument(ctx context.Context, client *http.Client, u *url.URL) (feedDocument, error) {
+func fetchDocument(ctx context.Context, client *http.Client, u *url.URL, previous *HTTPValidators) (feedDocument, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return feedDocument{}, err
 	}
 	req.Header.Set("User-Agent", "Kinpage/0.1")
+	if previous != nil && u.String() == previous.URL {
+		if previous.ETag != "" {
+			req.Header.Set("If-None-Match", previous.ETag)
+		}
+		if previous.LastModified != "" {
+			req.Header.Set("If-Modified-Since", previous.LastModified)
+		}
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return feedDocument{}, err
 	}
 	defer resp.Body.Close()
+	validators := &HTTPValidators{URL: resp.Request.URL.String(), ETag: resp.Header.Get("ETag"), LastModified: resp.Header.Get("Last-Modified")}
+	if resp.StatusCode == http.StatusNotModified && previous != nil && validators.URL == previous.URL &&
+		(resp.Request.Header.Get("If-None-Match") != "" || resp.Request.Header.Get("If-Modified-Since") != "") {
+		if validators.ETag == "" {
+			validators.ETag = previous.ETag
+		}
+		if validators.LastModified == "" {
+			validators.LastModified = previous.LastModified
+		}
+		return feedDocument{url: resp.Request.URL, unchanged: true, validators: validators}, nil
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return feedDocument{}, fmt.Errorf("订阅请求失败：HTTP %d", resp.StatusCode)
 	}
@@ -160,7 +222,7 @@ func fetchDocument(ctx context.Context, client *http.Client, u *url.URL) (feedDo
 	}
 	contentType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	isHTML := contentType == "text/html" || contentType == "application/xhtml+xml" || strings.HasPrefix(http.DetectContentType(body), "text/html")
-	return feedDocument{body: body, url: resp.Request.URL, isHTML: isHTML}, nil
+	return feedDocument{body: body, url: resp.Request.URL, isHTML: isHTML, validators: validators}, nil
 }
 
 func parseFeed(body []byte, base *url.URL) (Feed, []*url.URL, error) {
@@ -179,7 +241,9 @@ func parseFeed(body []byte, base *url.URL) (Feed, []*url.URL, error) {
 			Summary string  `json:"summary"`
 		} `json:"items"`
 	}
-	_ = json.Unmarshal(body, &jsonFeed)
+	if bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) {
+		_ = json.Unmarshal(body, &jsonFeed)
+	}
 	plain := map[string]string{}
 	if strings.HasPrefix(jsonFeed.Version, "https://jsonfeed.org/version/") {
 		for _, entry := range jsonFeed.Items {

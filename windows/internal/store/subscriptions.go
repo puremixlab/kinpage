@@ -26,21 +26,92 @@ func (s *Store) ListSubscriptions() ([]Subscription, error) {
 	defer s.mu.Unlock()
 	result := append([]Subscription{}, s.data.Subscriptions...)
 	for i := range result {
-		result[i].Feed.Items = append([]feeds.Item{}, result[i].Feed.Items...)
-		for j := range result[i].Feed.Items {
-			result[i].Feed.Items[j].Key = feeds.ItemKey(result[i].Feed.Items[j])
-			result[i].Feed.Items[j].Attachments = append([]string(nil), result[i].Feed.Items[j].Attachments...)
-			result[i].Feed.Items[j].Media = append([]feeds.RemoteMedia(nil), result[i].Feed.Items[j].Media...)
-			if assets := result[i].Feed.Items[j].OfflineMedia; assets != nil {
-				copyAssets := make(map[string]feeds.OfflineAsset, len(assets))
-				for key, value := range assets {
-					copyAssets[key] = value
-				}
-				result[i].Feed.Items[j].OfflineMedia = copyAssets
-			}
-		}
+		result[i] = cloneSubscription(result[i])
 	}
 	return result, nil
+}
+
+func cloneSubscription(sub Subscription) Subscription {
+	sub.Feed.Items = append([]feeds.Item{}, sub.Feed.Items...)
+	for i, item := range sub.Feed.Items {
+		sub.Feed.Items[i] = cloneSubscriptionItem(item)
+	}
+	if sub.Feed.HTTP != nil {
+		validation := *sub.Feed.HTTP
+		sub.Feed.HTTP = &validation
+	}
+	if sub.LastUpdated != nil {
+		when := *sub.LastUpdated
+		sub.LastUpdated = &when
+	}
+	return sub
+}
+
+func cloneSubscriptionItem(item feeds.Item) feeds.Item {
+	item.Key = feeds.ItemKey(item)
+	item.Attachments = append([]string(nil), item.Attachments...)
+	item.Media = append([]feeds.RemoteMedia(nil), item.Media...)
+	if item.OfflineMedia != nil {
+		assets := make(map[string]feeds.OfflineAsset, len(item.OfflineMedia))
+		for key, value := range item.OfflineMedia {
+			assets[key] = value
+		}
+		item.OfflineMedia = assets
+	}
+	return item
+}
+
+func (s *Store) Subscription(address string) (Subscription, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sub := range s.data.Subscriptions {
+		if sub.URL == address {
+			return cloneSubscription(sub), true
+		}
+	}
+	return Subscription{}, false
+}
+
+func (s *Store) SubscriptionItem(address, key string) (feeds.Item, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sub := range s.data.Subscriptions {
+		if sub.URL == address {
+			for _, item := range sub.Feed.Items {
+				if feeds.ItemKey(item) == key {
+					return cloneSubscriptionItem(item), true
+				}
+			}
+			break
+		}
+	}
+	return feeds.Item{}, false
+}
+
+// MarkSubscriptionChecked records a successful revalidation of unchanged content.
+func (s *Store) MarkSubscriptionChecked(address string, validators *feeds.HTTPValidators) (Subscription, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, sub := range s.data.Subscriptions {
+		if sub.URL != address {
+			continue
+		}
+		now := time.Now().UTC()
+		sub.LastUpdated = &now
+		sub.LastError = ""
+		if validators != nil {
+			value := *validators
+			sub.Feed.HTTP = &value
+		}
+		next := s.data
+		next.Subscriptions = append([]Subscription(nil), next.Subscriptions...)
+		next.Subscriptions[i] = sub
+		if err := s.write(next); err != nil {
+			return Subscription{}, err
+		}
+		return cloneSubscription(sub), nil
+	}
+	return Subscription{}, errors.New("订阅不存在")
 }
 
 func (s *Store) RemoveSubscription(address string) error {
@@ -88,7 +159,7 @@ func (s *Store) saveSubscription(address string, feed feeds.Feed, cid *string, p
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	feed.Items = append([]feeds.Item{}, feed.Items...)
+	feed = cloneSubscription(Subscription{Feed: feed}).Feed
 	for i := range feed.Items {
 		feed.Items[i].Key = feeds.ItemKey(feed.Items[i])
 		feed.Items[i].Starred = false
@@ -125,15 +196,14 @@ func (s *Store) saveSubscription(address string, feed feeds.Feed, cid *string, p
 			}
 			seen := make(map[string]bool)
 			identity := feeds.ItemKey
-			stars := map[string]bool{}
-			reads := map[string]bool{}
+			previous := make(map[string]feeds.Item, len(item.Feed.Items))
 			for _, old := range item.Feed.Items {
-				stars[identity(old)] = old.Starred
-				reads[identity(old)] = old.Read
+				previous[identity(old)] = old
 			}
 			for i := range subscription.Feed.Items {
-				subscription.Feed.Items[i].Starred = stars[identity(subscription.Feed.Items[i])]
-				subscription.Feed.Items[i].Read = reads[identity(subscription.Feed.Items[i])]
+				entry := &subscription.Feed.Items[i]
+				old := previous[identity(*entry)]
+				entry.Starred, entry.StarType, entry.Read = old.Starred, old.StarType, old.Read
 			}
 
 			for _, entry := range subscription.Feed.Items {
@@ -161,7 +231,7 @@ func (s *Store) saveSubscription(address string, feed feeds.Feed, cid *string, p
 	if err := s.write(next); err != nil {
 		return Subscription{}, err
 	}
-	return subscription, nil
+	return cloneSubscription(subscription), nil
 }
 
 // UpdateSubscriptionTitle saves a user-chosen display name for an existing subscription.
