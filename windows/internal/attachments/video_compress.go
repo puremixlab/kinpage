@@ -27,19 +27,16 @@ func CompressDraftVideoContext(parent context.Context, root string, library *sto
 	if err != nil {
 		return store.Draft{}, err
 	}
-	if !slices.Contains(draft.Attachments, name) {
-		return store.Draft{}, errors.New("视频附件未登记")
-	}
-	dir, err := managedDir(root, "drafts", siteID, draftID, false)
+	input, err := OpenDraftAttachment(root, draft, name)
 	if err != nil {
 		return store.Draft{}, err
 	}
-	srcPath := filepath.Join(dir, name)
-	original, err := os.Lstat(srcPath)
-	if err != nil || !original.Mode().IsRegular() {
-		return store.Draft{}, errors.New("视频附件文件不存在")
+	srcPath := input.Name()
+	original, err := input.Stat()
+	if err := errors.Join(err, input.Close()); err != nil {
+		return store.Draft{}, err
 	}
-	tmp, err := os.CreateTemp(dir, ".compress-*.mp4")
+	tmp, err := os.CreateTemp(filepath.Dir(srcPath), ".compress-*.mp4")
 	if err != nil {
 		return store.Draft{}, err
 	}
