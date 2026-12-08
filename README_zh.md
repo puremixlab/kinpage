@@ -41,7 +41,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workspace-dashboard-dark.png">
-  <img src="docs/screenshots/workspace-dashboard.png" alt="邻页（Kinpage）原生写作台，展示日期刊头、可拖拽 3D 写作徽章、日/周/月写作热力条、草稿大纸面与 3:2 活版印纸文章卡片" width="900">
+  <img src="docs/screenshots/workspace-dashboard.png" alt="邻页（Kinpage）原生写作台，展示最左图标菜单栏、冷灰递进侧边栏、日期刊头、可拖拽 3D 写作徽章、日/周/月写作热力条、草稿大纸面与 3:2 活版印纸文章卡片" width="900">
 </picture>
 
 <p><sub><strong>邻页 · Kinpage</strong> — 基于 macOS 原版 <a href="https://github.com/Planetable/Planet">Planetable/Planet</a> 独立开发的 Windows 原生桌面应用，采用 MyGo 原生界面构建。</sub></p>
@@ -101,18 +101,18 @@
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/subscription-reader-dark.png">
-        <img src="docs/screenshots/subscription-reader.png" alt="邻页（Kinpage）三栏阅读界面，展示订阅列表、文章列表与图文正文" width="100%">
+        <img src="docs/screenshots/subscription-reader.png" alt="邻页（Kinpage）订阅阅读界面，展示左侧图标菜单栏、侧栏导航、带计数胶囊的文章列表与图文正文" width="100%">
       </picture>
       <br />
-      <sub><strong>三栏订阅阅读</strong> — 订阅导航、文章列表与原生图文阅读视图。</sub>
+      <sub><strong>订阅阅读视图</strong> — 左侧图标菜单栏、侧栏导航、紧凑计数胶囊顶栏与原生图文阅读视图。</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/writing-editor-dark.png">
-        <img src="docs/screenshots/writing-editor.png" alt="Markdown 编辑器与本地私有草稿控制" width="100%">
+        <img src="docs/screenshots/writing-editor.png" alt="Markdown 编辑器，展示清晰的保存草稿、发布与站点工具栏操作" width="100%">
       </picture>
       <br />
-      <sub><strong>Markdown 编辑器</strong> — 专注写作，清晰区分本地私有草稿与公开发布。</sub>
+      <sub><strong>Markdown 编辑器</strong> — 专注写作，清晰区分「保存草稿」「发布」与站点顶栏操作。</sub>
     </td>
   </tr>
   <tr>
@@ -155,8 +155,9 @@
 
 ## 快速上手
 
-- **订阅站点**：点击侧栏左下角的 **设置** 并选择 **关注订阅…**，输入网站首页（例如 `https://olivida.eth.limo`）、RSS / Atom / JSON Feed 地址、IPNS 地址或 `.eth` 域名，点击 **关注** 即可开始阅读。
-- **创建并发布站点**：点击右上角 **写文章**（或 **设置 → 新建站点…**）新建站点并撰写 Markdown 草稿。草稿默认仅保存在本机，点击工具栏 **发布** 会将整个站点及已保存附件公开发布到 IPFS / IPNS。
+- **订阅站点**：点击侧栏「关注」分组右侧的 **+**，输入网站首页（例如 `https://olivida.eth.limo`）、RSS / Atom / JSON Feed 地址、IPNS 地址或 `.eth` 域名，点击 **关注** 即可开始阅读。
+- **创建并发布站点**：点击侧栏「我的站点」右侧的 **+**（或左侧图标菜单栏 / 写作台右上角的 **写文章**）新建站点并撰写 Markdown 草稿。草稿默认仅保存在本机，点击工具栏 **发布** 会将整个站点及已保存附件公开发布到 IPFS / IPNS。
+- **常用设置与 IPFS 状态**：点击最左图标菜单栏底部的 **IPFS** 或 **设置** 图标，可就地展开吸附左栏的气泡卡片，快速查看节点状态、打开 IPFS 资源、切换语言或进入 **更多设置…**。
 - **常用快捷键**：`Ctrl+N` 新建文章、`Ctrl+D` 快捷发文、`Ctrl+E` 编辑当前文章、`Ctrl+F` 切换列表搜索、`Ctrl+O` 打开 IPFS / IPNS / ENS 资源、`Ctrl+,` 打开设置。
 
 详细功能说明、离线固定与各项第三方服务配置请参阅[完整使用指南](windows/README.md)。
