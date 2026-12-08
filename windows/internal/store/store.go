@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 )
 
 type data struct {
 	Version          int                        `json:"version"`
+	JournalRevision  uint64                     `json:"journalRevision,omitempty"`
 	IPFSDisabled     bool                       `json:"ipfsDisabled,omitempty"`
 	PreventSleep     bool                       `json:"preventSleep,omitempty"`
 	Sites            []Site                     `json:"sites"`
@@ -33,11 +33,10 @@ type data struct {
 }
 
 type Store struct {
-	mu          sync.Mutex
-	path        string
-	data        data
-	lastModTime time.Time
-	lastSize    int64
+	mu   sync.Mutex
+	path string
+	data data
+	disk libraryDisk
 
 	searchMu    sync.Mutex
 	searchCache map[searchDocumentID]*searchFeatures
@@ -67,20 +66,15 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{path: filepath.Join(dir, "library.json"), data: data{Version: 4, Sites: []Site{}, Articles: []Article{}}}
-	b, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
+	b, parsed, disk, err := s.readDisk()
 	if err != nil {
 		return nil, err
 	}
-	if info, statErr := os.Stat(s.path); statErr == nil {
-		s.lastModTime = info.ModTime()
-		s.lastSize = info.Size()
+	s.disk = disk
+	if b == nil {
+		return s, nil
 	}
-	if err := json.Unmarshal(b, &s.data); err != nil {
-		return nil, fmt.Errorf("read library: %w", err)
-	}
+	s.data = parsed
 	migrating := s.data.Version >= 1 && s.data.Version <= 3
 	if migrating {
 		// Capture the exact pre-migration bytes once. Version 4 deliberately
@@ -287,8 +281,27 @@ func newID() (string, error) {
 
 // write commits the supplied snapshot before it becomes visible in memory.
 func (s *Store) write(next data) error {
+	lock, err := openLibraryLock(s.path)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	stamp, err := libraryFiles(s.path)
+	if err != nil {
+		return err
+	}
+	if stamp != s.disk.stamp {
+		return ErrLibraryChanged
+	}
+	if s.data.JournalRevision == ^uint64(0) {
+		return errors.New("资料库修订版本已达到上限")
+	}
+	next.JournalRevision = s.data.JournalRevision + 1
 	if s.data.Version >= 4 && s.data.Version < next.Version {
 		original, err := os.ReadFile(s.path)
+		if err == nil && s.disk.journalOffset != 0 {
+			original, err = json.MarshalIndent(s.data, "", "  ")
+		}
 		if err == nil {
 			digest := sha256.Sum256(original)
 			name := filepath.Join(s.Directory(), fmt.Sprintf("library-before-v%d-%x.json", next.Version, digest))
@@ -299,6 +312,38 @@ func (s *Store) write(next data) error {
 			return err
 		}
 	}
+	checkpoint := !stamp.checkpoint.exists || s.disk.checkpointVersion != next.Version
+	if !checkpoint {
+		update, err := json.Marshal(diffLibrary(s.data, next))
+		if err != nil {
+			return err
+		}
+		checkpoint = s.disk.journalOffset+int64(len(update))+1 > journalLimit
+		if !checkpoint {
+			if err := s.appendUpdate(update); err != nil {
+				return err
+			}
+		}
+	}
+	if checkpoint {
+		if err := s.writeCheckpoint(next); err != nil {
+			return err
+		}
+		s.disk.checkpointVersion = next.Version
+		// If deletion is interrupted, replay ignores entries covered by the
+		// checkpoint. The log is still safe to discard after the next checkpoint.
+		if err := os.Remove(s.path + ".journal"); err == nil || errors.Is(err, os.ErrNotExist) {
+			s.disk.journalOffset = 0
+		}
+	}
+	if current, err := libraryFiles(s.path); err == nil {
+		s.disk.stamp = current
+	}
+	s.data = next
+	return nil
+}
+
+func (s *Store) writeCheckpoint(next data) error {
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err
@@ -321,13 +366,5 @@ func (s *Store) write(next data) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(tmp, s.path); err != nil {
-		return err
-	}
-	if info, statErr := os.Stat(s.path); statErr == nil {
-		s.lastModTime = info.ModTime()
-		s.lastSize = info.Size()
-	}
-	s.data = next
-	return nil
+	return replaceLibraryCheckpoint(tmp, s.path)
 }

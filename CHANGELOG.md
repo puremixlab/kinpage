@@ -12,6 +12,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Changed
 
+- Persist library edits with a durable incremental journal between full snapshots.
 - Speed up site builds by reusing templates across pages within a build.
 - Avoid rendering the same article twice in themed site builds and reuse navigation across article pages.
 - Speed up repeated searches and related article lookups by reusing processed article text.

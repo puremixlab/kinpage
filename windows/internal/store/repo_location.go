@@ -122,6 +122,7 @@ func MigrateDataDir(defaultDir, currentDir, targetDir string) error {
 
 	managedItems := []string{
 		"library.json",
+		"library.json.journal",
 		"nativeui-layout.json",
 		"update-settings.json",
 		"sites",

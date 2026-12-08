@@ -190,7 +190,7 @@ ENS 使用 Ethereum Universal Resolver 查询 IPFS/IPNS contenthash（默认 `ht
 
 ### 数据存储与备份
 
-应用的数据使用独立的 MyGo 用户数据目录和 `library.json`，导入时不会修改原备份。备份包含未加密的 IPNS 私钥，请自行妥善保管。
+应用使用独立的 MyGo 用户数据目录。已有的 `library.json` 会作为资料库快照打开。后续更新先同步写入同目录的 `library.json.journal`，定期合并回快照。备份或手动迁移整个资料库前，请先退出应用并同时保留快照和日志。导入不会修改原备份。备份包含未加密的 IPNS 私钥，请自行妥善保管。
 
 可以选择原版 `.planet` 目录导入，并导出包含私钥的备份。导入会核对 IPNS 密钥并保留原版附件和未知元数据；测试使用构造的备份样本，尚未在 Mac 版做双向验证。
 
