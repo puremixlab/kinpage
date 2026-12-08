@@ -100,6 +100,7 @@ func (a *App) EnablePrefsPersistence(path string) {
 	a.postsCollapsed = p.PostsCollapsed
 	a.siteOrder = append([]string(nil), p.SiteOrder...)
 	a.subOrder = append([]string(nil), p.SubOrder...)
+	a.sortedSubs = nil
 	a.badgesHidden = p.BadgesHidden
 	a.desktopPetPrefs = p.DesktopPet
 	if p.ActivityMode >= activityModeDaily && p.ActivityMode <= activityModeMonthly {
@@ -175,7 +176,7 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 			}
 		}
 	}
-	return layoutPrefs{
+	prefs := layoutPrefs{
 		Locale:           string(a.Locale()),
 		PublicGateway:    a.PublicGateway(),
 		AppIcon:          a.AppIcon(),
@@ -195,6 +196,14 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 		ActivityMode:     a.activityMode,
 		DesktopPet:       a.desktopPetPrefs,
 	}
+	if pending := a.initialSelection; pending != nil {
+		prefs.LastMode = pending.LastMode
+		prefs.LastSiteID = pending.LastSiteID
+		prefs.LastArticleID = pending.LastArticleID
+		prefs.LastSubURL = pending.LastSubURL
+		prefs.LastSubItemKey = pending.LastSubItemKey
+	}
+	return prefs
 }
 
 func (a *App) maybeSaveLayoutPrefs() error {
