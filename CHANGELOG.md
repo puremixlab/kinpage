@@ -12,6 +12,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Changed
 
+- Speed up site builds by reusing templates across pages within a build.
 - Moved the remote publishing relay and its Docker deployment configuration to the standalone [kin-remote](https://github.com/puremixlab/kin-remote).
 - Redesigned the eight Kinpage built-in templates (v2: Gazette, Folio, Notebook, Dispatch, Revision, Airwaves, Waypoint, and Linkshelf) with distinct headers and list layouts, and refined shared typography, code blocks, tables, pagination, archive/topic views, dark mode, and print styles. Existing sites keep their installed v1 template until re-applied.
 - Polished the five upstream built-in templates (Plain, 8-bit, Grid, Platinum, and Sepia) for dark mode, code/table readability, keyboard focus rings, mobile layout, and link wrapping while preserving their original designs and verification compatibility.

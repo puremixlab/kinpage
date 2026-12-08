@@ -23,8 +23,8 @@ import (
 
 // Original templates apply a JavaScript escape filter inside HTML attributes.
 // Correct only the known social hrefs after rendering; the values are validated.
-func renderSiteTemplate(dir, name string, ctx map[string]any, site store.Site) (string, error) {
-	page, err := templates.Render(dir, name, ctx)
+func renderSiteTemplate(renderer *templates.Renderer, name string, ctx map[string]any, site store.Site) (string, error) {
+	page, err := renderer.Render(name, ctx)
 	if err != nil {
 		return "", err
 	}
@@ -270,6 +270,10 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		context["build_timestamp"] = buildTimestamp
 	}
 	templatesDir := filepath.Join(templateDir, "templates")
+	renderer, err := templates.NewRenderer(templatesDir)
+	if err != nil {
+		return fmt.Errorf("打开模板目录失败：%w", err)
+	}
 	perPage := len(rows)
 	if metadata.Pagination && metadata.Ideal > 0 {
 		perPage = metadata.Ideal
@@ -300,7 +304,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if page < totalPages {
 			ctx["next_page"] = fmt.Sprintf("page%d.html", page+1)
 		}
-		index, err := renderSiteTemplate(templatesDir, "index.html", ctx, site)
+		index, err := renderSiteTemplate(renderer, "index.html", ctx, site)
 		if err != nil {
 			return fmt.Errorf("模板首页渲染失败：%w", err)
 		}
@@ -354,7 +358,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 				}
 			}
 		}
-		page, err := renderSiteTemplate(templatesDir, "blog.html", ctx, site)
+		page, err := renderSiteTemplate(renderer, "blog.html", ctx, site)
 		if err != nil {
 			return fmt.Errorf("模板文章渲染失败：%w", err)
 		}
@@ -390,7 +394,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			}
 			ctx["articles"], ctx["tag_key"], ctx["tag_value"] = tagged, key, planetTags[key]
 			ctx["current_item_type"], ctx["page_title"] = "tags", site.Name+" - "+site.Tags[key]
-			page, err := renderSiteTemplate(templatesDir, "index.html", ctx, site)
+			page, err := renderSiteTemplate(renderer, "index.html", ctx, site)
 			if err != nil {
 				return fmt.Errorf("模板标签页面渲染失败：%w", err)
 			}
@@ -414,7 +418,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 				ctx[k] = v
 			}
 			ctx["tags"], ctx["tag_articles"], ctx["current_item_type"] = planetTags, tagArticles, "tags"
-			page, err := renderSiteTemplate(templatesDir, "tags.html", ctx, site)
+			page, err := renderSiteTemplate(renderer, "tags.html", ctx, site)
 			if err != nil {
 				return fmt.Errorf("模板标签索引渲染失败：%w", err)
 			}
@@ -441,7 +445,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		ctx["current_item_type"] = "archive"
 		ctx["archive"] = archive
 		ctx["archive_sections"] = sections
-		page, err := renderSiteTemplate(templatesDir, "archive.html", ctx, site)
+		page, err := renderSiteTemplate(renderer, "archive.html", ctx, site)
 		if err != nil {
 			return fmt.Errorf("模板归档渲染失败：%w", err)
 		}

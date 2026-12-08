@@ -238,23 +238,40 @@ func rewrite(source string) string {
 	return out.String()
 }
 
-func Render(dir, name string, context map[string]any) (string, error) {
+// Renderer reuses compiled templates for the lifetime of one site build.
+type Renderer struct {
+	set *pongo2.TemplateSet
+}
+
+func NewRenderer(dir string) (*Renderer, error) {
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	set := pongo2.NewSet("planet", loader{root: root})
 	// SSI can read arbitrary files through its own implementation, so it is unavailable.
 	if err := set.BanTag("ssi"); err != nil {
-		return "", err
+		return nil, err
 	}
-	tpl, err := set.FromFile(name)
+	return &Renderer{set: set}, nil
+}
+
+func (r *Renderer) Render(name string, context map[string]any) (string, error) {
+	tpl, err := r.set.FromCache(name)
 	if err != nil {
 		return "", err
 	}
 	return tpl.Execute(pongo2.Context(context))
+}
+
+func Render(dir, name string, context map[string]any) (string, error) {
+	renderer, err := NewRenderer(dir)
+	if err != nil {
+		return "", err
+	}
+	return renderer.Render(name, context)
 }

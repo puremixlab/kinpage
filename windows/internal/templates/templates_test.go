@@ -28,6 +28,34 @@ func TestStencilSubsetIncludesAndFilters(t *testing.T) {
 	}
 }
 
+func TestRendererReusesStaticIncludesOnlyWithinOneBuild(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(`{% include 'title.html' %}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeTitle := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "title.html"), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTitle("One {{ title }}")
+	renderer, err := NewRenderer(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page, err := renderer.Render("index.html", map[string]any{"title": "A"}); err != nil || page != "One A" {
+		t.Fatalf("first page = %q, %v", page, err)
+	}
+	writeTitle("Two {{ title }}")
+	if page, err := renderer.Render("index.html", map[string]any{"title": "B"}); err != nil || page != "One B" {
+		t.Fatalf("second page = %q, %v", page, err)
+	}
+	if page, err := Render(dir, "index.html", map[string]any{"title": "C"}); err != nil || page != "Two C" {
+		t.Fatalf("next build's page = %q, %v", page, err)
+	}
+}
+
 func TestTemplateCannotReadOutsideDirectory(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "templates")
