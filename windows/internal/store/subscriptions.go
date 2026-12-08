@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -22,8 +23,8 @@ type Subscription struct {
 }
 
 func (s *Store) ListSubscriptions() ([]Subscription, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	result := append([]Subscription{}, s.data.Subscriptions...)
 	for i := range result {
 		result[i] = cloneSubscription(result[i])
@@ -62,8 +63,8 @@ func cloneSubscriptionItem(item feeds.Item) feeds.Item {
 }
 
 func (s *Store) Subscription(address string) (Subscription, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	for _, sub := range s.data.Subscriptions {
 		if sub.URL == address {
 			return cloneSubscription(sub), true
@@ -73,8 +74,8 @@ func (s *Store) Subscription(address string) (Subscription, bool) {
 }
 
 func (s *Store) SubscriptionItem(address, key string) (feeds.Item, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	for _, sub := range s.data.Subscriptions {
 		if sub.URL == address {
 			for _, item := range sub.Feed.Items {
@@ -88,30 +89,14 @@ func (s *Store) SubscriptionItem(address, key string) (feeds.Item, bool) {
 	return feeds.Item{}, false
 }
 
-// MarkSubscriptionChecked records a successful revalidation of unchanged content.
-func (s *Store) MarkSubscriptionChecked(address string, validators *feeds.HTTPValidators) (Subscription, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i, sub := range s.data.Subscriptions {
-		if sub.URL != address {
-			continue
-		}
-		now := time.Now().UTC()
-		sub.LastUpdated = &now
-		sub.LastError = ""
-		if validators != nil {
-			value := *validators
-			sub.Feed.HTTP = &value
-		}
-		next := s.data
-		next.Subscriptions = append([]Subscription(nil), next.Subscriptions...)
-		next.Subscriptions[i] = sub
-		if err := s.write(next); err != nil {
-			return Subscription{}, err
-		}
-		return cloneSubscription(sub), nil
+func checkedSubscription(sub Subscription, validators *feeds.HTTPValidators, now time.Time) Subscription {
+	sub.LastUpdated = &now
+	sub.LastError = ""
+	if validators != nil {
+		value := *validators
+		sub.Feed.HTTP = &value
 	}
-	return Subscription{}, errors.New("订阅不存在")
+	return sub
 }
 
 func (s *Store) RemoveSubscription(address string) error {
@@ -152,86 +137,152 @@ func (s *Store) SaveOfflineSubscription(address string, feed feeds.Feed, snapsho
 }
 
 func (s *Store) saveSubscription(address string, feed feeds.Feed, cid *string, pinnedCID string, offlineSnapshot *string) (Subscription, error) {
+	feed = validatedFeedIcon(feed)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.data
+	next.Subscriptions = append([]Subscription{}, s.data.Subscriptions...)
+	now := time.Now().UTC()
+	for i, previous := range next.Subscriptions {
+		if previous.URL == address {
+			sub := mergeFetchedFeed(previous, feed, cid, pinnedCID, offlineSnapshot, now)
+			next.Subscriptions[i] = sub
+			if err := s.write(next); err != nil {
+				return Subscription{}, err
+			}
+			return cloneSubscription(sub), nil
+		}
+	}
+	sub := mergeFetchedFeed(Subscription{URL: address}, feed, cid, pinnedCID, offlineSnapshot, now)
+	next.Subscriptions = append(next.Subscriptions, sub)
+	if err := s.write(next); err != nil {
+		return Subscription{}, err
+	}
+	return cloneSubscription(sub), nil
+}
+
+func validatedFeedIcon(feed feeds.Feed) feeds.Feed {
 	if feed.IconPNG != "" {
 		if _, _, err := siteimage.DecodePNG(feed.IconPNG); err != nil {
 			feed.IconPNG = ""
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return feed
+}
+
+func mergeFetchedFeed(previous Subscription, feed feeds.Feed, cid *string, pinnedCID string, offlineSnapshot *string, now time.Time) Subscription {
 	feed = cloneSubscription(Subscription{Feed: feed}).Feed
-	for i := range feed.Items {
-		feed.Items[i].Key = feeds.ItemKey(feed.Items[i])
-		feed.Items[i].Starred = false
-		feed.Items[i].Read = false
+	sub := previous
+	sub.Feed, sub.LastUpdated, sub.LastError = feed, &now, ""
+	if sub.Feed.IconPNG == "" {
+		sub.Feed.IconPNG = previous.Feed.IconPNG
 	}
-	now := time.Now().UTC()
-	subscription := Subscription{URL: address, Feed: feed, LastUpdated: &now}
 	if offlineSnapshot != nil {
-		subscription.OfflinePinned = true
-		subscription.OfflineSnapshot = *offlineSnapshot
+		sub.OfflinePinned, sub.OfflineSnapshot = true, *offlineSnapshot
 	}
 	if cid != nil {
-		subscription.CID = *cid
-		subscription.PinnedCID = pinnedCID
-	}
-	next := s.data
-	next.Subscriptions = append([]Subscription{}, s.data.Subscriptions...)
-	found := false
-	for i, item := range next.Subscriptions {
-		if item.URL == address {
-			subscription.CustomTitle = item.CustomTitle
-			if subscription.Feed.IconPNG == "" && item.Feed.IconPNG != "" {
-				subscription.Feed.IconPNG = item.Feed.IconPNG
-			}
-			if offlineSnapshot == nil {
-				subscription.OfflinePinned = item.OfflinePinned
-				subscription.OfflineSnapshot = item.OfflineSnapshot
-			}
-			if cid == nil {
-				subscription.CID = item.CID
-				subscription.PinnedCID = item.PinnedCID
-			} else if pinnedCID == "" {
-				subscription.PinnedCID = item.PinnedCID
-			}
-			seen := make(map[string]bool)
-			identity := feeds.ItemKey
-			previous := make(map[string]feeds.Item, len(item.Feed.Items))
-			for _, old := range item.Feed.Items {
-				previous[identity(old)] = old
-			}
-			for i := range subscription.Feed.Items {
-				entry := &subscription.Feed.Items[i]
-				old := previous[identity(*entry)]
-				entry.Starred, entry.StarType, entry.Read = old.Starred, old.StarType, old.Read
-			}
-
-			for _, entry := range subscription.Feed.Items {
-				if key := identity(entry); key != "" {
-					seen[key] = true
-				}
-			}
-			for _, entry := range item.Feed.Items {
-				key := identity(entry)
-				if key == "" || !seen[key] {
-					subscription.Feed.Items = append(subscription.Feed.Items, entry)
-					if key != "" {
-						seen[key] = true
-					}
-				}
-			}
-			next.Subscriptions[i] = subscription
-			found = true
-			break
+		sub.CID = *cid
+		if pinnedCID != "" {
+			sub.PinnedCID = pinnedCID
 		}
 	}
-	if !found {
-		next.Subscriptions = append(next.Subscriptions, subscription)
+	oldItems := make(map[string]feeds.Item, len(previous.Feed.Items))
+	for _, old := range previous.Feed.Items {
+		oldItems[feeds.ItemKey(old)] = old
 	}
-	if err := s.write(next); err != nil {
-		return Subscription{}, err
+	seen := make(map[string]bool, len(feed.Items))
+	for i := range sub.Feed.Items {
+		entry := &sub.Feed.Items[i]
+		old := oldItems[entry.Key]
+		entry.Starred, entry.StarType, entry.Read = old.Starred, old.StarType, old.Read
+		if entry.Key != "" {
+			seen[entry.Key] = true
+		}
 	}
-	return cloneSubscription(subscription), nil
+	for _, entry := range previous.Feed.Items {
+		key := feeds.ItemKey(entry)
+		if key == "" || !seen[key] {
+			sub.Feed.Items = append(sub.Feed.Items, entry)
+			seen[key] = true
+		}
+	}
+	return sub
+}
+
+// SameFeedRevision excludes user-managed read, star, and display state.
+func (sub Subscription) SameFeedRevision(other Subscription) bool {
+	if sub.CID != other.CID || sub.PinnedCID != other.PinnedCID || sub.OfflinePinned != other.OfflinePinned || sub.OfflineSnapshot != other.OfflineSnapshot {
+		return false
+	}
+	if sub.LastUpdated == nil || other.LastUpdated == nil {
+		return sub.LastUpdated == other.LastUpdated
+	}
+	return sub.LastUpdated.Equal(*other.LastUpdated)
+}
+
+type SubscriptionRefresh struct {
+	Previous  Subscription
+	Feed      feeds.Feed
+	CID       string
+	PinnedCID string
+	Snapshot  string
+	Unchanged bool
+	Error     error
+}
+
+// ApplySubscriptionRefreshes commits a batch in one write. A zero result means
+// the corresponding subscription changed or disappeared while being fetched.
+func (s *Store) ApplySubscriptionRefreshes(ctx context.Context, refreshes []SubscriptionRefresh) ([]Subscription, error) {
+	for i := range refreshes {
+		refreshes[i].Feed = validatedFeedIcon(refreshes[i].Feed)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	next := s.data
+	next.Subscriptions = append([]Subscription(nil), next.Subscriptions...)
+	byURL := make(map[string]int, len(next.Subscriptions))
+	for i, sub := range next.Subscriptions {
+		byURL[sub.URL] = i
+	}
+	results := make([]Subscription, len(refreshes))
+	now := time.Now().UTC()
+	dirty := false
+	for i, refresh := range refreshes {
+		index, found := byURL[refresh.Previous.URL]
+		if !found || !refresh.Previous.SameFeedRevision(next.Subscriptions[index]) {
+			continue
+		}
+		sub := &next.Subscriptions[index]
+		switch {
+		case refresh.Error != nil:
+			sub.LastError = truncateSubscriptionError(refresh.Error.Error())
+		case refresh.Unchanged:
+			*sub = checkedSubscription(*sub, refresh.Feed.HTTP, now)
+		default:
+			var cid, snapshot *string
+			if refresh.CID != "" {
+				cid = &refresh.CID
+			}
+			if refresh.Snapshot != "" {
+				snapshot = &refresh.Snapshot
+			}
+			*sub = mergeFetchedFeed(*sub, refresh.Feed, cid, refresh.PinnedCID, snapshot, now)
+		}
+		results[i] = *sub
+		dirty = true
+	}
+	if dirty {
+		if err := s.write(next); err != nil {
+			return nil, err
+		}
+	}
+	for i := range results {
+		results[i] = cloneSubscription(results[i])
+	}
+	return results, nil
 }
 
 // UpdateSubscriptionTitle saves a user-chosen display name for an existing subscription.
@@ -344,9 +395,7 @@ func (s *Store) SetSubscriptionError(address, message string) error {
 	defer s.mu.Unlock()
 	next := s.data
 	next.Subscriptions = append([]Subscription{}, s.data.Subscriptions...)
-	if chars := []rune(message); len(chars) > 1000 {
-		message = string(chars[:1000])
-	}
+	message = truncateSubscriptionError(message)
 	for i := range next.Subscriptions {
 		if next.Subscriptions[i].URL == address {
 			next.Subscriptions[i].LastError = message
@@ -354,6 +403,13 @@ func (s *Store) SetSubscriptionError(address, message string) error {
 		}
 	}
 	return errors.New("订阅不存在")
+}
+
+func truncateSubscriptionError(message string) string {
+	if chars := []rune(message); len(chars) > 1000 {
+		return string(chars[:1000])
+	}
+	return message
 }
 
 // SetSubscriptionIcon saves a late icon only for the feed revision that supplied it.
