@@ -210,11 +210,8 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		Tags               map[string]string   `json:"tags,omitempty"`
 		Articles           []publicArticle     `json:"articles"`
 	}{ID: site.ID, Name: site.Name, About: site.About, Slug: site.Slug, AuthorName: site.AuthorName, Domain: site.Domain, TwitterUsername: site.TwitterUsername, GithubUsername: site.GithubUsername, TelegramUsername: site.TelegramUsername, MastodonUsername: site.MastodonUsername, DiscordLink: site.DiscordLink, PodcastLanguage: site.PodcastLanguage, PodcastExplicit: site.PodcastExplicit, PodcastCategories: podcastCategoryMap(site.PodcastCategories), IPNS: site.IPNS, Created: seconds(site.Created), Updated: seconds(site.Created), PlausibleEnabled: site.PlausibleEnabled, PlausibleDomain: site.PlausibleDomain, PlausibleAPIServer: site.PlausibleAPIServer, Tags: site.Tags, Articles: []publicArticle{}}
-	for _, article := range items {
-		path := filepath.Join(dir, article.ID)
-		if err := os.MkdirAll(path, 0700); err != nil {
-			return err
-		}
+	output := make([]publicArticle, len(items))
+	for i, article := range items {
 		html, err := renderMarkdown(article.Content)
 		if err != nil {
 			return err
@@ -231,6 +228,17 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		if article.ArticleType != 1 {
 			metadata.Articles = append(metadata.Articles, public)
 		}
+		if public.Modified > metadata.Updated {
+			metadata.Updated = public.Modified
+		}
+		output[i] = public
+	}
+	writeArticle := func(i int, article store.Article) error {
+		path := filepath.Join(dir, article.ID)
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return err
+		}
+		public := output[i]
 		articleJSON, err := json.MarshalIndent(public, "", "  ")
 		if err != nil {
 			return err
@@ -241,22 +249,19 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		if err = cache.Write(filepath.Join(path, "article.md"), []byte(article.Title+"\n\n"+article.Content)); err != nil {
 			return err
 		}
-		if !site.Imported && hero != "" && (site.AcceptsDonation || site.JuiceboxEnabled) {
+		if !site.Imported && public.HeroImage != "" && (site.AcceptsDonation || site.JuiceboxEnabled) {
 			nftMeta := map[string]any{
 				"name":         article.Title,
 				"description":  site.About,
-				"image":        hero,
+				"image":        public.HeroImage,
 				"external_url": store.CanonicalSiteBase(site.Domain, site.IPNS) + strings.TrimPrefix(articleLink(article), "/"),
 			}
 			if nftBytes, err := json.MarshalIndent(nftMeta, "", "  "); err == nil {
 				_ = cache.Write(filepath.Join(path, "nft.json"), nftBytes)
 			}
 		}
-		if seconds(article.Modified) > metadata.Updated {
-			metadata.Updated = seconds(article.Modified)
-		}
 		if replaced.indexAndPosts {
-			continue
+			return nil
 		}
 		var postBuf bytes.Buffer
 		err = postTemplate.Execute(&postBuf, struct {
@@ -266,14 +271,15 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 			HTML       template.HTML
 			Navigation []navigationItem
 			IconPrefix string
-		}{article.Title, site, article, template.HTML(html), postNavigation, "../"})
+		}{article.Title, site, article, template.HTML(public.ContentRendered), postNavigation, "../"})
 		if err != nil {
 			return err
 		}
 		renderedPost := withArticleOutline(postBuf.String(), article.Title, article.Content)
-		if err = cache.Write(filepath.Join(path, "index.html"), []byte(renderedPost)); err != nil {
-			return err
-		}
+		return cache.Write(filepath.Join(path, "index.html"), []byte(renderedPost))
+	}
+	if err := renderArticlePages(items, cache != nil, writeArticle); err != nil {
+		return err
 	}
 	encoded, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {

@@ -383,7 +383,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if indexOnly {
 		return nil
 	}
-	renderArticle := func(a store.Article) error {
+	renderArticle := func(_ int, a store.Article) error {
 		target := filepath.Join(dir, a.ID, "index.html")
 		var pageKey string
 		if articlePageBase != "" {
@@ -531,7 +531,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	return nil
 }
 
-func renderArticlePages(items []store.Article, parallel bool, render func(store.Article) error) error {
+func renderArticlePages(items []store.Article, parallel bool, render func(int, store.Article) error) error {
 	if parallel {
 		seen := make(map[string]bool, len(items))
 		for _, article := range items {
@@ -544,8 +544,8 @@ func renderArticlePages(items []store.Article, parallel bool, render func(store.
 		}
 	}
 	if !parallel || len(items) < 8 {
-		for _, article := range items {
-			if err := render(article); err != nil {
+		for i, article := range items {
+			if err := render(i, article); err != nil {
 				return err
 			}
 		}
@@ -556,7 +556,7 @@ func renderArticlePages(items []store.Article, parallel bool, render func(store.
 	for worker := range 4 {
 		wg.Go(func() {
 			for i := worker; i < len(items); i += 4 {
-				if errs[i] = render(items[i]); errs[i] != nil {
+				if errs[i] = render(i, items[i]); errs[i] != nil {
 					break
 				}
 			}

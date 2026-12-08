@@ -4,9 +4,9 @@ package buildcache
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +14,7 @@ import (
 )
 
 const maxObjectSize = 256 << 20
+const minGeneratedObjectSize = 8 << 10
 
 type Cache struct {
 	dir       string
@@ -33,9 +34,14 @@ func Open(dir, namespace string) *Cache {
 
 func (c *Cache) Key(parts ...string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%d:%s", len(c.namespace), c.namespace)
+	var size [8]byte
+	binary.LittleEndian.PutUint64(size[:], uint64(len(c.namespace)))
+	_, _ = h.Write(size[:])
+	_, _ = h.Write([]byte(c.namespace))
 	for _, part := range parts {
-		fmt.Fprintf(h, "%d:%s", len(part), part)
+		binary.LittleEndian.PutUint64(size[:], uint64(len(part)))
+		_, _ = h.Write(size[:])
+		_, _ = h.Write([]byte(part))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -94,9 +100,14 @@ func (c *Cache) Write(target string, content []byte) error {
 	if c == nil {
 		return os.WriteFile(target, content, 0600)
 	}
-	key := c.Key("file", fmt.Sprintf("%x", sha256.Sum256(content)))
-	if len(content) <= maxObjectSize && c.Restore(key, target) {
-		return nil
+	var key string
+	// Small generated files cost less to write than to locate and link.
+	if len(content) >= minGeneratedObjectSize && len(content) <= maxObjectSize {
+		digest := sha256.Sum256(content)
+		key = c.Key("file", hex.EncodeToString(digest[:]))
+		if c.Restore(key, target) {
+			return nil
+		}
 	}
 	err := copyNewFile(target, bytes.NewReader(content))
 	if errors.Is(err, os.ErrExist) {
@@ -117,7 +128,9 @@ func (c *Cache) Write(target string, content []byte) error {
 	} else if err != nil {
 		return err
 	}
-	c.Remember(key, target)
+	if key != "" {
+		c.Remember(key, target)
+	}
 	return nil
 }
 
