@@ -12,6 +12,12 @@ import (
 func (a *App) View(c *ui.Context) {
 	a.markdownFrame++
 	a.pal = applyMacPlanetTheme(c)
+	if a.loadingInitial {
+		ui.Column(c).Fill().Background(a.pal.canvas).Center().Children(func() {
+			ui.Text(c, a.t("workspace.loading")).Font(macPlanetFont).TextColor(a.pal.muted)
+		})
+		return
+	}
 	a.editorState.Theme = paperEditorTheme(c, a.pal)
 	if !a.loaded || a.externalDirty.Swap(false) {
 		a.Reload()
@@ -20,6 +26,7 @@ func (a *App) View(c *ui.Context) {
 		a.reloadSubscriptions()
 	}
 	a.finishSubscriptionTask()
+	a.finishVideoCompression()
 	a.refreshPublicationJobs()
 	a.finishUpdateOperation()
 	if a.editorInspiration.phase != inspirationClosed &&

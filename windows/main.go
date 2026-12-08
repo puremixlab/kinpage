@@ -94,23 +94,22 @@ func main() {
 	}()
 	mygo.App.WhenReady(func() {
 		applog.Global.Append(applog.CategoryKinpage, fmt.Sprintf("邻页已启动（%s）", appVersion))
-		nativeApp := nativeui.New(library)
+		nativeApp := nativeui.NewDeferred(library)
 		library.publicGateway = nativeApp.PublicGateway
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			nativeApp.EnablePrefsPersistence(filepath.Join(root, "nativeui-layout.json"))
 		}
-		if library.PreventSleep() {
-			_ = services.SetPreventSleep(true)
-		}
 		maintenance.Add(1)
 		go func() { defer maintenance.Done(); library.maintainPublished(maintenanceCtx) }()
-		if s, err := library.open(); err == nil {
-			maintenance.Add(1)
-			go func() {
-				defer maintenance.Done()
-				s.WatchExternalChanges(maintenanceCtx, 2*time.Second, nativeApp.MarkDirtyExternal)
-			}()
-		}
+		maintenance.Go(func() {
+			if library.PreventSleep() && maintenanceCtx.Err() == nil {
+				mygo.RunOnMain(func() {
+					if maintenanceCtx.Err() == nil && library.PreventSleep() {
+						_ = services.SetPreventSleep(true)
+					}
+				})
+			}
+		})
 		opts := mygo.WindowOptions{
 			Title: "邻页 · Kinpage", Width: 1280, Height: 820, MinWidth: 860, MinHeight: 600,
 			BackgroundColor: "#f7f7f5", StateKey: "main",
@@ -120,15 +119,28 @@ func main() {
 		}
 		win := mygo.NewWindow(opts)
 		nativeApp.SetBackgroundContext(maintenanceCtx, win.Invalidate)
+		maintenance.Go(func() {
+			if s, err := library.open(); err == nil {
+				s.WatchExternalChanges(maintenanceCtx, 2*time.Second, func() {
+					nativeApp.MarkDirtyExternal()
+					win.Invalidate()
+				})
+			}
+		})
 		library.publicationChanged = func() {
 			nativeApp.MarkPublicationJobsDirty()
 			win.Invalidate()
 		}
 		maintenance.Add(1)
 		go func() { defer maintenance.Done(); library.runPublicationQueue(maintenanceCtx) }()
-		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
-			_ = library.ensureAPIServer().Sync(root)
-		}
+		maintenance.Go(func() {
+			if root, err := mygo.App.Path(mygo.PathUserData); err == nil && maintenanceCtx.Err() == nil {
+				_ = library.ensureAPIServer().Sync(root)
+				if maintenanceCtx.Err() != nil {
+					library.closeAPIServer()
+				}
+			}
+		})
 		if library.openRemoteWorkspace(win.Invalidate) {
 			maintenance.Add(1)
 			go func() { defer maintenance.Done(); library.runRemoteWorkspace(maintenanceCtx) }()
@@ -317,6 +329,7 @@ func main() {
 			}
 			quitApp()
 		})
+		maintenance.Go(nativeApp.InitialLoad(maintenanceCtx, mygo.RunOnMain))
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

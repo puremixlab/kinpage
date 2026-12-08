@@ -115,7 +115,11 @@ func (a *App) EnablePrefsPersistence(path string) {
 			a.badgeDragOffsets[id] = &live
 		}
 	}
-	a.restoreLastSelection(p)
+	if a.loadingInitial {
+		a.initialSelection = &p
+	} else {
+		a.restoreLastSelection(p)
+	}
 	a.lastSavedPrefs = a.currentLayoutPrefs()
 }
 
@@ -293,6 +297,9 @@ func (a *App) orderedSubscriptions() []store.Subscription {
 	if len(a.subOrder) == 0 {
 		return a.subscriptions
 	}
+	if a.sortedSubs != nil {
+		return a.sortedSubs
+	}
 	rank := make(map[string]int, len(a.subOrder))
 	for i, u := range a.subOrder {
 		rank[u] = i
@@ -309,6 +316,7 @@ func (a *App) orderedSubscriptions() []store.Subscription {
 		}
 		return rx - ry
 	})
+	a.sortedSubs = out
 	return out
 }
 
@@ -346,4 +354,5 @@ func (a *App) moveSubOrder(subURL string, delta int) {
 	}
 	urls[idx], urls[target] = urls[target], urls[idx]
 	a.subOrder = urls
+	a.sortedSubs = nil
 }

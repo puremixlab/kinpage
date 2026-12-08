@@ -1,6 +1,7 @@
 package nativeui
 
 var i18nZhCN = map[string]string{
+	"workspace.loading": "正在加载资料库…",
 	// Common
 	"common.cancel":    "取消",
 	"common.close":     "关闭",
@@ -442,6 +443,7 @@ var i18nZhCN = map[string]string{
 	"status.attInserted":              "已插入引用：%s",
 	"status.attDropped":               "已上传并插入 %d 个附件",
 	"status.compressErr":              "压缩视频失败：%s",
+	"status.compressWorking":          "正在压缩视频：%s",
 	"status.compressDone":             "视频压缩完成：%s (%s)",
 	"status.artSettingsUpdated":       "文章设置已更新",
 	"status.artMoved":                 "文章已移动至「%s」",

@@ -3,6 +3,7 @@ package nativeui
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +40,12 @@ type cachedImage struct {
 	at  time.Time
 }
 
+type pendingImage struct {
+	done   chan struct{}
+	result cachedImage
+	notify func()
+}
+
 // imageLoader safely fetches, decodes, and caches Markdown images off the UI
 // goroutine for remote HTTP(S) URLs, data: URLs, and optional local files.
 type imageLoader struct {
@@ -45,8 +53,8 @@ type imageLoader struct {
 	readIdleTimeout time.Duration
 
 	mu       sync.Mutex
-	cache    map[string]cachedImage
-	inflight map[string]bool
+	cache    bitmapLRU[string, cachedImage]
+	inflight map[string]*pendingImage
 }
 
 func newImageHTTPTransport() *http.Transport {
@@ -72,8 +80,7 @@ func newImageLoader() *imageLoader {
 	return &imageLoader{
 		client:          &http.Client{Transport: newImageHTTPTransport()},
 		readIdleTimeout: 15 * time.Second,
-		cache:           map[string]cachedImage{},
-		inflight:        map[string]bool{},
+		inflight:        make(map[string]*pendingImage),
 	}
 }
 
@@ -84,37 +91,17 @@ func (l *imageLoader) PeekAsync(rawURL string, onReady func()) ui.ImageSource {
 	if rawURL == "" {
 		return nil
 	}
-	l.mu.Lock()
-	if entry, ok := l.cache[rawURL]; ok {
-		if entry.err == nil && entry.src != nil {
-			l.mu.Unlock()
-			return entry.src
-		}
-		if entry.err != nil && time.Since(entry.at) < imageErrorCacheTTL {
-			l.mu.Unlock()
+	key := imageCacheKey(rawURL)
+	cached, pending, start := l.prepareLoad(key, onReady, onReady != nil)
+	if pending == nil {
+		if cached.err != nil {
 			return nil
 		}
+		return cached.src
 	}
-	if onReady == nil || l.inflight[rawURL] {
-		l.mu.Unlock()
-		return nil
+	if start {
+		go l.completeLoad(key, pending, func() (ui.ImageSource, error) { return l.fetchAndDecode(rawURL, "") })
 	}
-	if l.inflight == nil {
-		l.inflight = map[string]bool{}
-	}
-	l.inflight[rawURL] = true
-	l.mu.Unlock()
-
-	go func() {
-		defer func() {
-			l.mu.Lock()
-			delete(l.inflight, rawURL)
-			l.mu.Unlock()
-		}()
-		if src, err := l.Load(rawURL); err == nil && src != nil {
-			onReady()
-		}
-	}()
 	return nil
 }
 
@@ -128,32 +115,60 @@ func (l *imageLoader) LoadWithReferer(rawURL, referer string) (ui.ImageSource, e
 		return nil, errors.New("empty image url")
 	}
 
+	return l.loadImage(imageCacheKey(rawURL), func() (ui.ImageSource, error) { return l.fetchAndDecode(rawURL, referer) })
+}
+
+func imageCacheKey(rawURL string) string {
+	if len(rawURL) >= 5 && strings.EqualFold(rawURL[:5], "data:") {
+		return fmt.Sprintf("data:%x", sha256.Sum256([]byte(rawURL)))
+	}
+	return rawURL
+}
+
+func (l *imageLoader) prepareLoad(key string, onReady func(), canStart bool) (cachedImage, *pendingImage, bool) {
 	l.mu.Lock()
-	if entry, ok := l.cache[rawURL]; ok {
-		if entry.err == nil && entry.src != nil {
-			l.mu.Unlock()
-			return entry.src, nil
-		}
-		if entry.err != nil && time.Since(entry.at) < imageErrorCacheTTL {
-			l.mu.Unlock()
-			return nil, entry.err
-		}
+	defer l.mu.Unlock()
+	if entry, ok := l.cache.get(key); ok && (entry.err == nil || time.Since(entry.at) < imageErrorCacheTTL) {
+		return entry, nil, false
 	}
-	l.mu.Unlock()
+	if pending := l.inflight[key]; pending != nil {
+		if pending.notify == nil {
+			pending.notify = onReady
+		}
+		return cachedImage{}, pending, false
+	}
+	if !canStart {
+		return cachedImage{}, nil, false
+	}
+	pending := &pendingImage{done: make(chan struct{}), notify: onReady}
+	l.inflight[key] = pending
+	return cachedImage{}, pending, true
+}
 
-	src, err := l.fetchAndDecode(rawURL, referer)
-
+func (l *imageLoader) completeLoad(key string, pending *pendingImage, fetch func() (ui.ImageSource, error)) {
+	src, err := fetch()
 	l.mu.Lock()
-	if len(l.cache) > 256 {
-		l.cache = map[string]cachedImage{}
-	}
-	l.cache[rawURL] = cachedImage{src: src, err: err, at: time.Now()}
+	pending.result = cachedImage{src: src, err: err, at: time.Now()}
+	l.cache.put(key, pending.result, 256)
+	delete(l.inflight, key)
+	close(pending.done)
 	l.mu.Unlock()
-
-	if err != nil || src == nil {
-		return nil, err
+	if pending.notify != nil && src != nil && err == nil {
+		pending.notify()
 	}
-	return src, nil
+}
+
+func (l *imageLoader) loadImage(key string, fetch func() (ui.ImageSource, error)) (ui.ImageSource, error) {
+	cached, pending, start := l.prepareLoad(key, nil, true)
+	if pending == nil {
+		return cached.src, cached.err
+	}
+	if start {
+		l.completeLoad(key, pending, fetch)
+	} else {
+		<-pending.done
+	}
+	return pending.result.src, pending.result.err
 }
 
 func decodeImageBytes(data []byte, contentType, rawURL string) (ui.ImageSource, error) {
@@ -367,7 +382,8 @@ func (a *App) markdownImageLoader(baseURL string, attachment func(string) ([]byt
 			if err != nil {
 				return nil, err
 			}
-			return decodeImageBytes(data, mime, name)
+			key := fmt.Sprintf("attachment:%s:%s:%x", strings.ToLower(filepath.Ext(name)), mime, sha256.Sum256(data))
+			return loader.loadImage(key, func() (ui.ImageSource, error) { return decodeImageBytes(data, mime, name) })
 		}
 		return nil, fmt.Errorf("unsupported image source %q", trimmed)
 	}

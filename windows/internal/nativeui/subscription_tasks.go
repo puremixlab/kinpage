@@ -105,6 +105,8 @@ func (a *App) reloadSubscriptions() {
 		a.subExcerpts = retained
 	}
 	a.subscriptions = subs
+	a.subStats, a.subList, a.subReader, a.sortedSubs = nil, nil, nil, nil
+	a.subscriptionStats()
 }
 
 func (a *App) loadSubscriptionIcon(load feeds.IconLoader) {

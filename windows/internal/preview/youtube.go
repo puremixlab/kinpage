@@ -142,7 +142,15 @@ func ExtractStandaloneYouTubeLine(line string) (id, watchURL, title string, ok b
 // SplitMarkdownYouTube splits Markdown into plain Markdown segments and
 // standalone YouTube embed segments while leaving fenced code blocks untouched.
 func SplitMarkdownYouTube(md string) []YouTubeSegment {
-	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
+	md = strings.ReplaceAll(md, "\r\n", "\n")
+	// Encoded links can still contain a YouTube hostname after HTML unescaping.
+	if strings.TrimSpace(md) == "" {
+		return nil
+	}
+	if !strings.Contains(md, "youtu") && !strings.ContainsAny(md, "YOUT&%") {
+		return []YouTubeSegment{{Content: md}}
+	}
+	lines := strings.Split(md, "\n")
 	var (
 		segs      []YouTubeSegment
 		buf       []string

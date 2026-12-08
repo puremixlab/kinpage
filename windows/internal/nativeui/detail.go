@@ -160,10 +160,16 @@ func (a *App) viewArticleReader(c *ui.Context) {
 								checked := item.Checked
 								ui.Checkbox(c.Key(fmt.Sprintf("todo-%s-%d", art.ID, item.LineIndex)), &checked, item.Text)
 								if checked != item.Checked && a.backend != nil {
-									if _, err := a.backend.ToggleArticleTodo(art.SiteID, art.ID, item.LineIndex); err != nil {
+									if updated, err := a.backend.ToggleArticleTodo(art.SiteID, art.ID, item.LineIndex); err != nil {
 										a.setError(a.tf("status.todoToggleErr", err.Error()))
 									} else {
-										a.Reload()
+										for i := range a.articles {
+											if a.articles[i].ID == updated.ID && a.articles[i].SiteID == updated.SiteID {
+												a.articles[i] = updated
+												break
+											}
+										}
+										a.reloadDashboard()
 									}
 								}
 							}

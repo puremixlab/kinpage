@@ -215,7 +215,7 @@ func TestSubscriptionReaderLoadsHTTPImageEndToEnd(t *testing.T) {
 		tt.Frame()
 		if app.imgLoader != nil {
 			app.imgLoader.mu.Lock()
-			cached, found = app.imgLoader.cache[imgURL]
+			cached, found = app.imgLoader.cache.get(imgURL)
 			app.imgLoader.mu.Unlock()
 			if found {
 				break

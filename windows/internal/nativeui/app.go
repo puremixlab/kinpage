@@ -2,6 +2,7 @@ package nativeui
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +59,11 @@ type App struct {
 	articles          []store.Article
 	subscriptions     []store.Subscription
 	subExcerpts       map[string]string
+	subStats          *subscriptionStats
+	subList           *subscriptionList
+	subReader         *subscriptionReader
+	sortedSubs        []store.Subscription
+	subScroll         ui.ListState
 	articleExcerpts   map[string]string
 	articleWordCounts map[string]int
 	articleCovers     map[string]*ui.Bitmap
@@ -80,6 +86,7 @@ type App struct {
 	editorAttachments    []string
 	editorHeroImage      string
 	editorState          *editor.State
+	videoCompression     <-chan videoCompressionResult
 	editorBuffer         *editor.Buffer
 	editorInspiration    editorInspiration
 	markdownOpts         markdown.Options
@@ -250,7 +257,7 @@ type App struct {
 	locale              Locale
 	publicGateway       atomic.Value
 	onLocaleChange      func(Locale)
-	bitmapCache         map[bitmapDataKey]*ui.Bitmap
+	bitmapCache         bitmapLRU[bitmapDataKey, *ui.Bitmap]
 	settingsPopoverOpen bool
 	sidebarCollapsed    bool
 	postsCollapsed      bool
@@ -273,16 +280,31 @@ type App struct {
 	onDesktopPetChange func()
 
 	// Feedback status (dispatched as non-blocking macOS bottom-right toasts).
-	statusText     string
-	statusIsErr    bool
-	statusIsInfo   bool
-	statusSeq      int
-	shownStatusSeq int
-	loaded         bool
+	statusText       string
+	statusIsErr      bool
+	statusIsInfo     bool
+	statusSeq        int
+	shownStatusSeq   int
+	loaded           bool
+	loadingInitial   bool
+	initialSelection *layoutPrefs
 }
 
 // New creates a native UI application bound to backend and loads initial data.
 func New(backend Backend) *App {
+	a := newApp(backend)
+	a.Reload()
+	return a
+}
+
+// NewDeferred creates the shell before reading the library.
+func NewDeferred(backend Backend) *App {
+	a := newApp(backend)
+	a.loadingInitial = true
+	return a
+}
+
+func newApp(backend Backend) *App {
 	buf := editor.NewBuffer("")
 	buf.SetLanguage(editor.LanguageFor("post.md"))
 	a := &App{
@@ -320,8 +342,41 @@ func New(backend Backend) *App {
 		return false
 	}
 	a.syncEditorLocale()
-	a.Reload()
 	return a
+}
+
+// InitialLoad captures the backend and returns work that can run off the UI thread.
+func (a *App) InitialLoad(ctx context.Context, dispatch func(func())) func() {
+	backend, locale := a.backend, a.Locale()
+	return func() {
+		loaded := &App{backend: backend, locale: locale}
+		loaded.Reload()
+		if ctx.Err() != nil {
+			return
+		}
+		dispatch(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			a.dashboard, a.activity, a.sites = loaded.dashboard, loaded.activity, loaded.sites
+			a.subscriptions, a.ipfsModal.status = loaded.subscriptions, loaded.ipfsModal.status
+			a.subStats = loaded.subStats
+			a.articleExcerpts, a.articleWordCounts = loaded.articleExcerpts, loaded.articleWordCounts
+			a.articleCovers, a.articleCoverNames = loaded.articleCovers, loaded.articleCoverNames
+			if loaded.statusText != "" {
+				a.setError(loaded.statusText)
+			}
+			a.loaded, a.loadingInitial = true, false
+			if a.initialSelection != nil {
+				a.restoreLastSelection(*a.initialSelection)
+				a.initialSelection = nil
+			}
+			a.lastSavedPrefs = a.currentLayoutPrefs()
+			if a.invalidateWindow != nil {
+				a.invalidateWindow()
+			}
+		})
+	}
 }
 
 // Close stops any active native background playback and releases embedded WebViews.
@@ -369,14 +424,6 @@ func (a *App) Reload() {
 		return
 	}
 	a.loaded = true
-	if dash, err := a.backend.Dashboard(); err != nil {
-		a.setError(a.tf("status.loadOverviewErr", err.Error()))
-	} else {
-		a.dashboard = dash
-	}
-	if act, err := a.backend.WritingActivity(); err == nil {
-		a.activity = act
-	}
 	if sites, err := a.backend.Sites(); err != nil {
 		a.setError(a.tf("status.loadSitesErr", err.Error()))
 	} else {
@@ -386,10 +433,31 @@ func (a *App) Reload() {
 	if st, err := a.backend.IPFSStatus(); err == nil {
 		a.ipfsModal.status = st
 	}
-	a.refreshDashboardExcerpts()
+	a.reloadDashboard()
 	if a.selectedSiteID != "" {
 		a.loadSiteItems(a.selectedSiteID)
 	}
+}
+
+func (a *App) reloadDashboard() {
+	if dash, err := a.backend.Dashboard(); err != nil {
+		a.setError(a.tf("status.loadOverviewErr", err.Error()))
+	} else {
+		a.dashboard = dash
+	}
+	if act, err := a.backend.WritingActivity(); err == nil {
+		a.activity = act
+	}
+	a.refreshDashboardExcerpts()
+}
+
+func (a *App) reloadDrafts(siteID string) {
+	drafts, err := a.backend.Drafts(siteID)
+	if err != nil {
+		a.setError(a.tf("status.loadDraftsErr", err.Error()))
+		return
+	}
+	a.drafts = drafts
 }
 
 func (a *App) refreshDashboardExcerpts() {
@@ -426,6 +494,10 @@ func (a *App) refreshDashboardExcerpts() {
 		coverNames[cacheKey] = hero
 	}
 
+	recentArticles := make(map[string]bool, len(a.dashboard.RecentArticles))
+	for _, entry := range a.dashboard.RecentArticles {
+		recentArticles["art:"+entry.SiteID+":"+entry.ID] = true
+	}
 	seenArtSites := map[string]bool{}
 	for _, entry := range a.dashboard.RecentArticles {
 		if entry.SiteID == "" || seenArtSites[entry.SiteID] {
@@ -435,11 +507,18 @@ func (a *App) refreshDashboardExcerpts() {
 		if arts, err := a.backend.Articles(entry.SiteID); err == nil {
 			for _, art := range arts {
 				k := "art:" + art.SiteID + ":" + art.ID
+				if !recentArticles[k] {
+					continue
+				}
 				excerpts[k] = excerptText(art.Content, 120)
 				wordCounts[k] = countBodyChars(art.Content)
 				resolveCover(k, art.SiteID, art.ID, "", art.HeroImage, art.Content, art.Attachments)
 			}
 		}
+	}
+	recentDrafts := make(map[string]bool, len(a.dashboard.RecentDrafts))
+	for _, entry := range a.dashboard.RecentDrafts {
+		recentDrafts["draft:"+entry.SiteID+":"+entry.ID] = true
 	}
 	seenDraftSites := map[string]bool{}
 	for _, entry := range a.dashboard.RecentDrafts {
@@ -450,6 +529,9 @@ func (a *App) refreshDashboardExcerpts() {
 		if drafts, err := a.backend.Drafts(entry.SiteID); err == nil {
 			for _, d := range drafts {
 				k := "draft:" + d.SiteID + ":" + d.ID
+				if !recentDrafts[k] {
+					continue
+				}
 				excerpts[k] = excerptText(d.Content, 140)
 				wordCounts[k] = countBodyChars(d.Content)
 				resolveCover(k, d.SiteID, "", d.ID, d.HeroImage, d.Content, d.Attachments)
@@ -478,12 +560,7 @@ func (a *App) loadSiteItems(siteID string) {
 		a.articles = nil
 		return
 	}
-	drafts, err := a.backend.Drafts(siteID)
-	if err != nil {
-		a.setError(a.tf("status.loadDraftsErr", err.Error()))
-	} else {
-		a.drafts = drafts
-	}
+	a.reloadDrafts(siteID)
 	articles, err := a.backend.Articles(siteID)
 	if err != nil {
 		a.setError(a.tf("status.loadArticlesErr", err.Error()))
@@ -688,7 +765,13 @@ func (a *App) saveCurrentDraft() bool {
 	a.editorAttachments = append([]string(nil), draft.Attachments...)
 	a.editorHeroImage = draft.HeroImage
 	a.editorBuffer.MarkSaved()
-	a.Reload()
+	i := slices.IndexFunc(a.drafts, func(item store.Draft) bool { return item.ID == draft.ID })
+	if i < 0 {
+		a.drafts = append(a.drafts, draft)
+	} else {
+		a.drafts[i] = draft
+	}
+	a.reloadDashboard()
 	a.setStatus(a.tf("status.draftSaved", time.Now().Format("15:04:05")))
 	return true
 }

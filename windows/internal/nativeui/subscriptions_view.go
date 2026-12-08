@@ -67,50 +67,15 @@ func (a *App) subscriptionExcerpt(item feeds.Item) string {
 }
 
 func (a *App) totalTodayCount() int {
-	now := time.Now()
-	n := 0
-	for _, s := range a.subscriptions {
-		for _, item := range s.Feed.Items {
-			if feedDateIsToday(item.Published, now) {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-func feedDateIsToday(raw string, now time.Time) bool {
-	published, ok := parseFeedDate(raw, now.Location())
-	if !ok {
-		return false
-	}
-	year, month, day := now.Date()
-	publishedYear, publishedMonth, publishedDay := published.In(now.Location()).Date()
-	return year == publishedYear && month == publishedMonth && day == publishedDay
+	return a.subscriptionStats().byDay[localDateKey(time.Now())]
 }
 
 func (a *App) totalUnreadCount() int {
-	n := 0
-	for _, s := range a.subscriptions {
-		for _, item := range s.Feed.Items {
-			if !item.Read {
-				n++
-			}
-		}
-	}
-	return n
+	return a.subscriptionStats().unread
 }
 
 func (a *App) totalStarredCount() int {
-	n := 0
-	for _, s := range a.subscriptions {
-		for _, item := range s.Feed.Items {
-			if item.Starred {
-				n++
-			}
-		}
-	}
-	return n
+	return a.subscriptionStats().starred
 }
 
 func (a *App) openSubscriptionView(mode viewMode, subURL string) {
@@ -123,6 +88,7 @@ func (a *App) openSubscriptionView(mode viewMode, subURL string) {
 	a.listSearchOpen = false
 	a.listFilter = listFilterAll
 	a.starTypeFilter = -1
+	a.subScroll = ui.ListState{}
 	a.clearStatus()
 	items := a.visibleSubscriptionItems()
 	if len(items) > 0 {
@@ -131,17 +97,32 @@ func (a *App) openSubscriptionView(mode viewMode, subURL string) {
 }
 
 func (a *App) visibleSubscriptionItems() []subItemEntry {
-	query := strings.ToLower(strings.TrimSpace(a.subSearchQuery))
-	now := time.Now()
-	var out []subItemEntry
+	return a.visibleSubscriptionList().items
+}
+
+func (a *App) visibleSubscriptionList() *subscriptionList {
+	key := subscriptionListKey{mode: a.mode, filter: a.listFilter, starType: a.starTypeFilter, address: a.selectedSubURL, query: a.subSearchQuery}
+	if a.mode == viewToday {
+		key.day = localDateKey(time.Now())
+	}
+	if a.subList != nil && a.subList.key == key {
+		return a.subList
+	}
+	query := strings.ToLower(strings.TrimSpace(key.query))
+	dates := a.subscriptionStats().dates
+	result := &subscriptionList{key: key}
+	seen := make(map[subscriptionRowKey]int)
 	for _, s := range a.subscriptions {
 		if a.mode == viewSubscription && s.URL != a.selectedSubURL {
 			continue
 		}
 		stitle := subscriptionTitle(s)
 		for _, item := range s.Feed.Items {
-			if a.mode == viewToday && !feedDateIsToday(item.Published, now) {
-				continue
+			if a.mode == viewToday {
+				date := dates[item.Published]
+				if date.IsZero() || localDateKey(date) != key.day {
+					continue
+				}
 			}
 			if a.mode == viewUnread && item.Read {
 				continue
@@ -171,15 +152,25 @@ func (a *App) visibleSubscriptionItems() []subItemEntry {
 					continue
 				}
 			}
-			out = append(out, subItemEntry{
+			if !item.Read {
+				result.unread++
+			}
+			itemKey := feedItemKey(item)
+			result.items = append(result.items, subItemEntry{
 				subURL:    s.URL,
 				subTitle:  stitle,
 				item:      item,
-				effective: feedItemKey(item),
+				effective: itemKey,
 			})
+			rowKey := subscriptionRowKey{address: s.URL, item: itemKey}
+			repeat := seen[rowKey]
+			seen[rowKey] = repeat + 1
+			rowKey.repeat = repeat
+			result.rowKeys = append(result.rowKeys, rowKey)
 		}
 	}
-	return out
+	a.subList = result
+	return result
 }
 
 func (a *App) currentSubItem() (*subItemEntry, bool) {
@@ -212,9 +203,7 @@ func (a *App) selectSubItem(subURL, itemKey string) {
 	a.selectedSubItemKey = itemKey
 	a.subReaderScroll.Y = 0
 	if cur, ok := a.currentSubItem(); ok && !cur.item.Read && a.backend != nil {
-		if err := a.backend.SetSubscriptionRead(subURL, itemKey, true); err == nil {
-			a.reloadSubscriptions()
-		}
+		_ = a.setSubscriptionRead(subURL, itemKey, true)
 	}
 }
 
@@ -247,13 +236,8 @@ func (a *App) viewSubscriptionItemsList(c *ui.Context) {
 		}
 	}
 
-	items := a.visibleSubscriptionItems()
-	unreadCount := 0
-	for _, entry := range items {
-		if !entry.item.Read {
-			unreadCount++
-		}
-	}
+	list := a.visibleSubscriptionList()
+	items, unreadCount := list.items, list.unread
 	subtitle := a.tf("list.articleCount", len(items))
 	if unreadCount > 0 {
 		subtitle = a.tf("list.unreadTotalCount", unreadCount, len(items))
@@ -287,47 +271,55 @@ func (a *App) viewSubscriptionItemsList(c *ui.Context) {
 			})
 		}
 
-		ui.Scroll(c).TrackScroll(&a.postsListScroll).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).PaddingX(8).PaddingY(6).Gap(0).Children(func() {
-				if len(items) == 0 {
-					ui.Box(c).PaddingY(32).AlignSelf(ui.Stretch).Children(func() {
-						display.Empty(c, display.EmptyProps{
-							Icon:        lucide.Inbox(),
-							Title:       a.t("list.emptySubTitle"),
-							Description: a.t("list.emptySubDesc"),
-						})
-					})
+		if len(items) == 0 {
+			ui.Box(c).PaddingY(38).PaddingX(8).AlignSelf(ui.Stretch).Children(func() {
+				display.Empty(c, display.EmptyProps{
+					Icon:        lucide.Inbox(),
+					Title:       a.t("list.emptySubTitle"),
+					Description: a.t("list.emptySubDesc"),
+				})
+			})
+			return
+		}
+		a.subScroll.Key = func(i int) any { return list.rowKeys[i] }
+		ui.List(c, &a.subScroll, len(items), func(i int) {
+			entry := items[i]
+			var top, bottom float32
+			if i == 0 {
+				top = 6
+			}
+			if i == len(items)-1 {
+				bottom = 6
+			}
+			ui.Column(c).Padding(top, 8, bottom, 8).Gap(0).AlignSelf(ui.Stretch).Children(func() {
+				subURL, key := entry.subURL, entry.effective
+				title := a.fallbackTitle(entry.item.Title)
+				selected := a.selectedSubItemSubURL == subURL && a.selectedSubItemKey == key
+				sourceLabel := ""
+				if a.mode != viewSubscription {
+					sourceLabel = entry.subTitle
 				}
-				for _, entry := range items {
-					subURL, key := entry.subURL, entry.effective
-					title := a.fallbackTitle(entry.item.Title)
-					selected := a.selectedSubItemSubURL == subURL && a.selectedSubItemKey == key
-					sourceLabel := ""
-					if a.mode != viewSubscription {
-						sourceLabel = entry.subTitle
-					}
-					row := articleRow(c, articleRowProps{
-						key:         "subitem-" + subURL + "-" + key,
-						ariaLabel:   title,
-						title:       title,
-						summary:     a.subscriptionExcerpt(entry.item),
-						dateText:    a.formatFeedDate(entry.item.Published),
-						sourceLabel: sourceLabel,
-						selected:    selected,
-						starred:     entry.item.Starred,
-						starType:    entry.item.StarType,
-						unread:      !entry.item.Read,
-						locale:      a.Locale(),
-					}, pal).ContextMenu(a.subItemContextMenu(entry))
-					if row.Clicked() {
-						a.selectSubItem(subURL, key)
-					}
-					if !selected {
-						ui.Box(c).Padding(0, 12, 0, 24).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
-					}
+				row := articleRow(c, articleRowProps{
+					key:         "subitem-" + subURL + "-" + key,
+					ariaLabel:   title,
+					title:       title,
+					summary:     a.subscriptionExcerpt(entry.item),
+					dateText:    a.formatFeedDate(entry.item.Published),
+					sourceLabel: sourceLabel,
+					selected:    selected,
+					starred:     entry.item.Starred,
+					starType:    entry.item.StarType,
+					unread:      !entry.item.Read,
+					locale:      a.Locale(),
+				}, pal).ContextMenu(a.subItemContextMenu(entry))
+				if row.Clicked() {
+					a.selectSubItem(subURL, key)
+				}
+				if !selected {
+					ui.Box(c).Padding(0, 12, 0, 24).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
 				}
 			})
-		})
+		}).Grow(1).MinHeight(0)
 	})
 }
 
@@ -377,11 +369,7 @@ func (a *App) viewSubscriptionReader(c *ui.Context) {
 			}
 		}
 
-		body := cur.item.Content
-		if strings.TrimSpace(body) == "" {
-			body = cur.item.Description
-		}
-		mdBody := buildSubscriptionMarkdown(body, cur.item, baseURL)
+		mdBody := a.subscriptionReaderContent(*cur, baseURL)
 
 		colW := a.detailColumnWidth(c, 740)
 		ui.Scroll(c).TrackScroll(&a.subReaderScroll).Grow(1).MinHeight(0).AlignSelf(ui.Stretch).Background(pal.canvas).Children(func() {

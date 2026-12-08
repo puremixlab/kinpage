@@ -2,6 +2,7 @@ package nativeui
 
 import (
 	"encoding/base64"
+	"hash/maphash"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -52,9 +53,11 @@ var (
 const siteAvatarBitmapMaxSide = 160
 
 type bitmapDataKey struct {
-	data    string
+	digest  uint64
 	maxSide int
 }
+
+var bitmapHashSeed = maphash.MakeSeed()
 
 // bitmapForDataURL decodes and caches base64 PNGs at the requested size limit.
 func (a *App) bitmapForDataURL(raw string, maxSide int) *ui.Bitmap {
@@ -62,11 +65,8 @@ func (a *App) bitmapForDataURL(raw string, maxSide int) *ui.Bitmap {
 	if raw == "" {
 		return nil
 	}
-	if a.bitmapCache == nil {
-		a.bitmapCache = map[bitmapDataKey]*ui.Bitmap{}
-	}
-	key := bitmapDataKey{data: raw, maxSide: maxSide}
-	if bmp, ok := a.bitmapCache[key]; ok {
+	key := bitmapDataKey{digest: maphash.String(bitmapHashSeed, raw), maxSide: maxSide}
+	if bmp, ok := a.bitmapCache.get(key); ok {
 		return bmp
 	}
 	payload := raw
@@ -77,15 +77,14 @@ func (a *App) bitmapForDataURL(raw string, maxSide int) *ui.Bitmap {
 	if err != nil {
 		decoded, err = base64.RawStdEncoding.DecodeString(payload)
 		if err != nil {
-			a.bitmapCache[key] = nil
+			a.bitmapCache.put(key, nil, 256)
 			return nil
 		}
 	}
 	bmp, err := ui.DecodeBitmapScaled(decoded, maxSide)
 	if err != nil {
-		a.bitmapCache[key] = nil
-		return nil
+		bmp = nil
 	}
-	a.bitmapCache[key] = bmp
+	a.bitmapCache.put(key, bmp, 256)
 	return bmp
 }

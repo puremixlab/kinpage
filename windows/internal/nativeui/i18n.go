@@ -176,6 +176,14 @@ func (a *App) formatReaderDate(t time.Time) string {
 }
 
 func (a *App) formatFeedDate(raw string) string {
+	if a.subStats != nil {
+		if date, found := a.subStats.dates[raw]; found {
+			if !date.IsZero() {
+				return a.formatRelativeDate(date)
+			}
+			return strings.TrimSpace(raw)
+		}
+	}
 	if date, ok := parseFeedDate(raw, time.Local); ok {
 		return a.formatRelativeDate(date)
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"windows/internal/publicgateway"
+	"windows/internal/store"
 )
 
 const macTopBarHeight float32 = 44
@@ -716,10 +717,8 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 				starLabel = a.t("toolbar.unstar")
 			}
 			if toolbarIconBtnColored(c, "sub-star", starIcon, starColor, starLabel, pal).Clicked() {
-				if err := a.backend.StarSubscription(subURL, key, !cur.item.Starred); err != nil {
+				if err := a.setSubscriptionStar(subURL, key, !cur.item.Starred, store.StarTypeDefault); err != nil {
 					a.setError(a.tf("status.starErr", err.Error()))
-				} else {
-					a.Reload()
 				}
 			}
 
@@ -730,18 +729,11 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 				readColor = pal.accent
 			}
 			if toolbarIconBtnColored(c, "sub-toggle-read", lucide.CircleDot(), readColor, readLabel, pal).Clicked() {
-				if err := a.backend.SetSubscriptionRead(subURL, key, !cur.item.Read); err != nil {
+				if err := a.setSubscriptionRead(subURL, key, !cur.item.Read); err != nil {
 					a.setError(a.tf("status.readStateErr", err.Error()))
-				} else {
-					a.Reload()
 				}
 			}
 
-			body := cur.item.Content
-			if body == "" {
-				body = cur.item.Description
-			}
-			mdBody := htmlToReadableMarkdown(body)
 			speakIcon := lucide.Volume2()
 			speakLabel := a.t("toolbar.speak")
 			if a.speaker != nil && a.speaker.Speaking() {
@@ -749,7 +741,7 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 				speakLabel = a.t("toolbar.stopSpeak")
 			}
 			if toolbarIconBtn(c, "sub-speak", speakIcon, speakLabel).Clicked() {
-				a.toggleSpeak(cur.item.Title, mdBody)
+				a.toggleSpeak(cur.item.Title, htmlToReadableMarkdown(subscriptionExcerptSource(cur.item)))
 			}
 
 			if toolbarIconBtn(c, "sub-related", lucide.FileText(), a.t("toolbar.relatedArticles")).Clicked() {

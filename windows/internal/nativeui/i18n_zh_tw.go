@@ -1,6 +1,7 @@
 package nativeui
 
 var i18nZhTW = map[string]string{
+	"workspace.loading": "正在載入資料庫…",
 	// Common
 	"common.cancel":    "取消",
 	"common.close":     "關閉",
@@ -442,6 +443,7 @@ var i18nZhTW = map[string]string{
 	"status.attInserted":              "已插入參照：%s",
 	"status.attDropped":               "已上傳並插入 %d 個附件",
 	"status.compressErr":              "壓縮影片失敗：%s",
+	"status.compressWorking":          "正在壓縮影片：%s",
 	"status.compressDone":             "影片壓縮完成：%s (%s)",
 	"status.artSettingsUpdated":       "文章設定已更新",
 	"status.artMoved":                 "文章已移動至「%s」",
