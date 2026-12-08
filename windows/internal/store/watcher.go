@@ -35,7 +35,7 @@ func (s *Store) ReloadIfExternallyModified() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if stamp == s.disk.stamp || !stamp.checkpoint.exists && !stamp.journal.exists {
+	if !stamp.checkpoint.exists && !stamp.journal.exists || !s.disk.needsReload && stamp == s.disk.stamp {
 		return false, nil
 	}
 	raw, parsed, disk, err := s.readDisk()

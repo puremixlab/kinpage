@@ -2,9 +2,12 @@ package store
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"os"
 	"reflect"
@@ -13,6 +16,9 @@ import (
 )
 
 const journalLimit = 4 << 20
+
+// A single byte after the record's newline marks a flushed record as committed.
+const journalCommit = "\n"
 
 var ErrLibraryChanged = errors.New("资料库已由另一个进程更新，请重试")
 
@@ -30,7 +36,9 @@ type libraryStamp struct {
 type libraryDisk struct {
 	stamp             libraryStamp
 	checkpointVersion int
+	checkpointHash    string
 	journalOffset     int64
+	needsReload       bool
 }
 
 func statLibraryFile(path string) (fileStamp, error) {
@@ -307,6 +315,70 @@ func (update libraryUpdate) apply(d data) (data, error) {
 	return d, nil
 }
 
+type journalRecord struct {
+	Checkpoint string          `json:"checkpoint"`
+	Checksum   uint32          `json:"crc32"`
+	Update     json.RawMessage `json:"update"`
+}
+
+func libraryFileHash(contents []byte) string {
+	sum := sha256.Sum256(contents)
+	return hex.EncodeToString(sum[:])
+}
+
+func encodeJournalRecord(base string, update libraryUpdate) ([]byte, error) {
+	payload, err := json.Marshal(update)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(journalRecord{Checkpoint: base, Checksum: crc32.ChecksumIEEE(payload), Update: payload})
+}
+
+func replayJournal(log []byte, base string, parsed data) (data, int64, error) {
+	var offset int64
+	for entry := 1; len(log) != 0; entry++ {
+		line, rest, complete := bytes.Cut(log, []byte("\n"))
+		if !complete {
+			break
+		}
+		// This is the previous development format. Its positional updates
+		// cannot be checked against the snapshot they were written for.
+		if bytes.HasPrefix(line, []byte("{\"revision\":")) {
+			return data{}, 0, errors.New("旧版开发日志缺少快照校验，已保留原文件。请使用生成该日志的版本核对配套资料库")
+		}
+		marker, next, committed := bytes.Cut(rest, []byte("\n"))
+		if !committed {
+			break // The writer never acknowledged an append without a complete marker.
+		}
+		if len(marker) != 0 {
+			return data{}, 0, fmt.Errorf("资料库日志第 %d 条的提交标记无效，已保留原文件", entry)
+		}
+		offset += int64(len(log) - len(next))
+		log = next
+
+		var record journalRecord
+		if err := json.Unmarshal(line, &record); err != nil {
+			return data{}, 0, fmt.Errorf("资料库日志第 %d 条已提交记录损坏，已保留原文件：%w", entry, err)
+		}
+		if len(record.Update) == 0 || crc32.ChecksumIEEE(record.Update) != record.Checksum {
+			return data{}, 0, fmt.Errorf("资料库日志第 %d 条已提交记录校验失败，已保留原文件", entry)
+		}
+		if record.Checkpoint != base {
+			return data{}, 0, errors.New("资料库快照与日志不匹配，已保留原文件。请恢复同一份备份中的快照和日志")
+		}
+		var update libraryUpdate
+		if err := json.Unmarshal(record.Update, &update); err != nil {
+			return data{}, 0, fmt.Errorf("资料库日志第 %d 条更新无效，已保留原文件：%w", entry, err)
+		}
+		var err error
+		parsed, err = update.apply(parsed)
+		if err != nil {
+			return data{}, 0, fmt.Errorf("资料库日志第 %d 条无法回放，已保留原文件：%w", entry, err)
+		}
+	}
+	return parsed, offset, nil
+}
+
 func (s *Store) readDisk() ([]byte, data, libraryDisk, error) {
 	lock, err := openLibraryLock(s.path)
 	if err != nil {
@@ -333,6 +405,7 @@ func (s *Store) readDisk() ([]byte, data, libraryDisk, error) {
 		return nil, data{}, disk, fmt.Errorf("read library: %w", err)
 	}
 	disk.checkpointVersion = parsed.Version
+	disk.checkpointHash = libraryFileHash(base)
 	if !stamp.journal.exists {
 		return base, parsed, disk, nil
 	}
@@ -340,24 +413,14 @@ func (s *Store) readDisk() ([]byte, data, libraryDisk, error) {
 	if err != nil {
 		return nil, data{}, disk, err
 	}
-	// An interrupted append may leave a partial final line. Every committed
-	// record ends with a newline. Before the next append this tail is removed.
-	disk.journalOffset = int64(bytes.LastIndexByte(log, '\n') + 1)
-	for line := range bytes.SplitSeq(log[:disk.journalOffset], []byte("\n")) {
-		if len(line) == 0 {
-			continue
-		}
-		var update libraryUpdate
-		if err := json.Unmarshal(line, &update); err != nil {
-			return nil, data{}, disk, fmt.Errorf("损坏的资料库日志: %w", err)
-		}
-		if update.Revision <= parsed.JournalRevision {
-			continue
-		}
-		parsed, err = update.apply(parsed)
-		if err != nil {
-			return nil, data{}, disk, fmt.Errorf("损坏的资料库日志: %w", err)
-		}
+	// Checkpoint replacement precedes log removal. The old file can be
+	// discarded only when it matches the exact log covered by the checkpoint.
+	if parsed.CompactedJournal != "" && libraryFileHash(log) == parsed.CompactedJournal {
+		return base, parsed, disk, nil
+	}
+	parsed, disk.journalOffset, err = replayJournal(log, disk.checkpointHash, parsed)
+	if err != nil {
+		return nil, data{}, disk, err
 	}
 	return base, parsed, disk, nil
 }
@@ -367,23 +430,54 @@ func (s *Store) appendUpdate(payload []byte) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
 	start := s.disk.journalOffset
-	if s.disk.stamp.journal.size != start {
+	if err := appendJournalRecord(file, s.disk.stamp.journal.size, start, payload); err != nil {
+		return errors.Join(err, s.rollbackJournalAppend(file, start))
+	}
+	_ = file.Close()
+	s.disk.journalOffset += int64(len(payload) + 1 + len(journalCommit))
+	return nil
+}
+
+func appendJournalRecord(file *os.File, size, start int64, payload []byte) error {
+	if size != start {
 		if err := file.Truncate(start); err != nil {
 			return err
 		}
 	}
-	if _, err = file.Seek(start, io.SeekStart); err != nil {
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
 		return err
 	}
-	payload = append(payload, '\n')
-	if _, err = file.Write(payload); err == nil {
+	if _, err := file.Write(append(payload, '\n')); err != nil {
+		return err
+	}
+	// Flush the checked record before making its commit marker visible.
+	if err := file.Sync(); err != nil {
+		return err
+	}
+	if _, err := file.WriteString(journalCommit); err != nil {
+		return err
+	}
+	return file.Sync()
+}
+
+// rollbackJournalAppend runs under the cross-process lock after a failed append.
+func (s *Store) rollbackJournalAppend(file *os.File, start int64) error {
+	s.disk.needsReload = true
+	err := file.Truncate(start)
+	if err == nil {
 		err = file.Sync()
 	}
-	if err != nil {
-		return errors.Join(err, file.Truncate(start), file.Sync())
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
 	}
-	s.disk.journalOffset += int64(len(payload))
+	stamp, err := libraryFiles(s.path)
+	if err != nil {
+		return err
+	}
+	if stamp.checkpoint != s.disk.stamp.checkpoint || !stamp.journal.exists || stamp.journal.size != start {
+		return ErrLibraryChanged
+	}
+	s.disk.stamp, s.disk.needsReload = stamp, false
 	return nil
 }

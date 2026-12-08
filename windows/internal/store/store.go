@@ -17,6 +17,7 @@ import (
 type data struct {
 	Version          int                        `json:"version"`
 	JournalRevision  uint64                     `json:"journalRevision,omitempty"`
+	CompactedJournal string                     `json:"compactedJournal,omitempty"`
 	IPFSDisabled     bool                       `json:"ipfsDisabled,omitempty"`
 	PreventSleep     bool                       `json:"preventSleep,omitempty"`
 	Sites            []Site                     `json:"sites"`
@@ -292,7 +293,7 @@ func (s *Store) write(next data) error {
 	if err != nil {
 		return err
 	}
-	if stamp != s.disk.stamp {
+	if s.disk.needsReload || stamp != s.disk.stamp {
 		return ErrLibraryChanged
 	}
 	if s.data.JournalRevision == ^uint64(0) {
@@ -316,11 +317,11 @@ func (s *Store) write(next data) error {
 	}
 	checkpoint := !stamp.checkpoint.exists || s.disk.checkpointVersion != next.Version
 	if !checkpoint {
-		update, err := json.Marshal(diffLibrary(s.data, next))
+		update, err := encodeJournalRecord(s.disk.checkpointHash, diffLibrary(s.data, next))
 		if err != nil {
 			return err
 		}
-		checkpoint = s.disk.journalOffset+int64(len(update))+1 > journalLimit
+		checkpoint = s.disk.journalOffset+int64(len(update)+1+len(journalCommit)) > journalLimit
 		if !checkpoint {
 			if err := s.appendUpdate(update); err != nil {
 				return err
@@ -328,15 +329,24 @@ func (s *Store) write(next data) error {
 		}
 	}
 	if checkpoint {
-		if err := s.writeCheckpoint(next); err != nil {
+		next.CompactedJournal = ""
+		if stamp.journal.exists {
+			log, err := os.ReadFile(s.path + ".journal")
+			if err != nil {
+				return err
+			}
+			next.CompactedJournal = libraryFileHash(log)
+		}
+		hash, err := s.writeCheckpoint(next)
+		if err != nil {
 			return err
 		}
 		s.disk.checkpointVersion = next.Version
-		// If deletion is interrupted, replay ignores entries covered by the
-		// checkpoint. The log is still safe to discard after the next checkpoint.
-		if err := os.Remove(s.path + ".journal"); err == nil || errors.Is(err, os.ErrNotExist) {
-			s.disk.journalOffset = 0
-		}
+		s.disk.checkpointHash = hash
+		// If removal is interrupted, the checkpoint identifies the covered log.
+		// A subsequent append starts a new journal for this checkpoint.
+		_ = os.Remove(s.path + ".journal")
+		s.disk.journalOffset = 0
 	}
 	if current, err := libraryFiles(s.path); err == nil {
 		s.disk.stamp = current
@@ -349,14 +359,14 @@ func (s *Store) write(next data) error {
 	return nil
 }
 
-func (s *Store) writeCheckpoint(next data) error {
+func (s *Store) writeCheckpoint(next data) (string, error) {
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
-		return err
+		return "", err
 	}
 	f, err := os.CreateTemp(filepath.Dir(s.path), ".library-*.tmp")
 	if err != nil {
-		return err
+		return "", err
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp)
@@ -370,7 +380,10 @@ func (s *Store) writeCheckpoint(next data) error {
 		err = closeErr
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	return replaceLibraryCheckpoint(tmp, s.path)
+	if err := replaceLibraryCheckpoint(tmp, s.path); err != nil {
+		return "", err
+	}
+	return libraryFileHash(b), nil
 }
