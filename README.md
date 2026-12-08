@@ -41,7 +41,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/workspace-dashboard-dark.png">
-  <img src="docs/screenshots/en/workspace-dashboard.png" alt="Kinpage Native UI Dashboard showing the date masthead, draggable 3D writing medals, Day/Week/Month activity heatmap, elevated draft sheet, and article cards" width="900">
+  <img src="docs/screenshots/en/workspace-dashboard.png" alt="Kinpage Native UI Dashboard with the leftmost icon rail, cool-neutral sidebar, date masthead, draggable 3D writing medals, Day/Week/Month activity heatmap, elevated draft sheet, and article cards" width="900">
 </picture>
 
 <p><sub><strong>Kinpage (邻页)</strong> — an independent Windows native app derived from <a href="https://github.com/Planetable/Planet">Planetable/Planet</a> for macOS, built with MyGo Native UI.</sub></p>
@@ -101,18 +101,18 @@ Publishing a decentralized site from a desktop app traditionally stops working t
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/subscription-reader-dark.png">
-        <img src="docs/screenshots/en/subscription-reader.png" alt="Kinpage three-pane reader showing subscriptions, article list, and rendered post" width="100%">
+        <img src="docs/screenshots/en/subscription-reader.png" alt="Kinpage subscription reader with left icon rail, sidebar, article list header count pill, and rendered post" width="100%">
       </picture>
       <br />
-      <sub><strong>Three-Column Reader</strong> — Subscriptions, article list, and rich Markdown reading view.</sub>
+      <sub><strong>Subscription Reader</strong> — Left icon rail, sidebar navigation, inline count pill header, and rich Markdown reading view.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/writing-editor-dark.png">
-        <img src="docs/screenshots/en/writing-editor.png" alt="Markdown editor with private draft controls" width="100%">
+        <img src="docs/screenshots/en/writing-editor.png" alt="Markdown editor with explicit Save Draft, Publish, and site toolbar actions" width="100%">
       </picture>
       <br />
-      <sub><strong>Markdown Editor</strong> — Distraction-free authoring with local drafts and explicit publish actions.</sub>
+      <sub><strong>Markdown Editor</strong> — Distraction-free authoring with explicit Save Draft, Publish, and labeled site actions.</sub>
     </td>
   </tr>
   <tr>
@@ -155,8 +155,9 @@ Publishing a decentralized site from a desktop app traditionally stops working t
 
 ## Quick Start
 
-- **Follow a site:** Click **Settings** at the bottom-left of the sidebar and choose **Follow Site…**, enter a website URL (such as `https://olivida.eth.limo`), an RSS/Atom/JSON Feed URL, an IPNS address, or an ENS `.eth` name, then click **Follow**.
-- **Create & publish a site:** Click **New Article** (or **Settings → New Site…**) to create a site and start a Markdown draft. Drafts stay local-only until you click **Publish**, which queues public IPFS/IPNS publication of the site and its saved attachments.
+- **Follow a site:** Click **+** next to **Following** in the sidebar, enter a website URL (such as `https://olivida.eth.limo`), an RSS/Atom/JSON Feed URL, an IPNS address, or an ENS `.eth` name, then click **Follow**.
+- **Create & publish a site:** Click **+** next to **My Sites** (or **New Article** on the left icon rail / Dashboard) to create a site and start a Markdown draft. Drafts stay local-only until you click **Publish**, which queues public IPFS/IPNS publication of the site and its saved attachments.
+- **Quick settings & IPFS:** Click the **IPFS** or **Settings** icon at the bottom of the left icon rail to open docked popovers for node status, Open IPFS Resource, language switch, and **More Settings…**.
 - **Keyboard shortcuts:** `Ctrl+N` new article, `Ctrl+D` quick post, `Ctrl+E` edit current article, `Ctrl+F` toggle list search, `Ctrl+O` open IPFS/IPNS/ENS resource, `Ctrl+,` open Settings.
 
 > Kinpage supports **English**, **Simplified Chinese**, and **Traditional Chinese** — switch languages anytime from **Settings** without restarting. Step-by-step guides for writing, publishing, offline pinning, and service integrations are available in the [full Chinese user guide](windows/README.md).

@@ -74,10 +74,24 @@ func (a *App) viewListPaneHeader(c *ui.Context, title, subtitle string, isSubMod
 				a.sidebarCollapsed = false
 			}
 		}
-		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, title).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.ink).MaxLines(1).Ellipsis("…")
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Grow(1).MinWidth(0).Children(func() {
+			ui.Text(c, title).Font(macPlanetFont).FontSize(15).FontWeight(600).LetterSpacing(-0.01).
+				TextColor(pal.ink).MaxLines(1).Ellipsis("…").Tooltip(title)
 			if subtitle != "" {
-				ui.Text(c, subtitle).Font(macPlanetFont).FontSize(11).TextColor(pal.muted).MaxLines(1).Ellipsis("…")
+				pillBg := pal.subtle
+				pillBorder := pal.line
+				pillFg := pal.muted
+				if a.listFilter != listFilterAll {
+					pillBg = pal.accent.Alpha(0.10)
+					pillBorder = pal.accent.Alpha(0.28)
+					pillFg = pal.accent
+				}
+				ui.Box(c).Height(20).Padding(0, 7, 0, 7).Radius(10).
+					Background(pillBg).Border(0.5, pillBorder).
+					Center().Shrink(0).Tooltip(subtitle).Children(func() {
+					ui.Text(c, subtitle).Font(macPlanetFont).FontSize(11).FontWeight(500).
+						FontFeatures("tnum").TextColor(pillFg).NoWrap()
+				})
 			}
 		})
 

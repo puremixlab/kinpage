@@ -311,7 +311,7 @@ func TestGenerateReadmeScreenshots(t *testing.T) {
 			backend: &fakeBackend{
 				ipfsStatus: ipfs.KuboStatus{Running: true, Online: true, Peers: 18},
 				sites: []store.Site{
-					{ID: "s1", Name: "山野通信", AvatarPNG: avFern, Created: now.AddDate(0, -2, 0), LastPublished: &now},
+					{ID: "s1", Name: "山野通信", AvatarPNG: avFern, Created: now.AddDate(0, -2, 0), LastPublished: &now, LastPublishedCID: "bafybeigdemo", ContentRevision: 1, PublishedRevision: 1},
 					{ID: "s2", Name: "设计观察", AvatarPNG: avFox, Created: now.AddDate(0, -3, 0)},
 					{ID: "s3", Name: "生活里的小记录", AvatarPNG: avTea, Created: now.AddDate(0, -4, 0)},
 				},
@@ -372,7 +372,7 @@ func TestGenerateReadmeScreenshots(t *testing.T) {
 			backend: &fakeBackend{
 				ipfsStatus: ipfs.KuboStatus{Running: true, Online: true, Peers: 18},
 				sites: []store.Site{
-					{ID: "s1", Name: "Field Notes", AvatarPNG: avFern, Created: now.AddDate(0, -2, 0), LastPublished: &now},
+					{ID: "s1", Name: "Field Notes", AvatarPNG: avFern, Created: now.AddDate(0, -2, 0), LastPublished: &now, LastPublishedCID: "bafybeigdemo", ContentRevision: 1, PublishedRevision: 1},
 					{ID: "s2", Name: "Design Craft", AvatarPNG: avFox, Created: now.AddDate(0, -3, 0)},
 					{ID: "s3", Name: "Small Moments", AvatarPNG: avTea, Created: now.AddDate(0, -4, 0)},
 				},
@@ -476,5 +476,25 @@ func TestGenerateReadmeScreenshots(t *testing.T) {
 		// 6. Markdown Editor (Split mode with metadata bar)
 		app.editorPaneMode = editorPaneSplit
 		renderPair("writing-metadata")
+
+		// 7. Writing Year in Review
+		app.mode = viewOverview
+		app.editing = false
+		app.yearReviewOpen = true
+		renderPair("year-review")
+		app.yearReviewOpen = false
+
+		// 8. Empty Dashboard (zh-CN guide)
+		if tc.locale == LocaleZhCN {
+			emptyApp := New(&fakeBackend{})
+			emptyApp.locale = LocaleZhCN
+			emptyTT := ui.NewTester(emptyApp.View, 1360, 860)
+			emptyTT.SetTitleBar(ui.TitleBar{Height: 44, Right: 138})
+			emptyTT.SetDark(false)
+			emptyTT.Frame()
+			emptyTT.Advance(260 * time.Millisecond)
+			emptyTT.Frame()
+			savePNG(t, tc.outDir, "workspace-dashboard-empty.png", emptyTT)
+		}
 	}
 }
