@@ -69,6 +69,9 @@ func (s *Store) writingActivityIn(loc *time.Location) []DailyActivity {
 		}
 	}
 	for _, article := range s.data.Articles {
+		if article.Removed {
+			continue
+		}
 		if live[article.SiteID] {
 			record(article.Created, article.Modified, false)
 		}

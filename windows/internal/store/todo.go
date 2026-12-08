@@ -78,7 +78,7 @@ func (s *Store) ToggleArticleTodo(siteID, articleID string, lineIndex int) (Arti
 	next := s.data
 	next.Articles = append([]Article(nil), s.data.Articles...)
 	for i, article := range next.Articles {
-		if article.SiteID != siteID || article.ID != articleID {
+		if article.SiteID != siteID || article.ID != articleID || article.Removed {
 			continue
 		}
 		updated, ok := ToggleMarkdownTodo(article.Content, lineIndex)
@@ -87,8 +87,8 @@ func (s *Store) ToggleArticleTodo(siteID, articleID string, lineIndex int) (Arti
 		}
 		article.Content = updated
 		article.Modified = time.Now().UTC()
+		article.ContentRevision = markContentChange(&next, siteID, true)
 		next.Articles[i] = article
-		markContentChange(&next, siteID, true)
 		if err := s.write(next); err != nil {
 			return Article{}, err
 		}

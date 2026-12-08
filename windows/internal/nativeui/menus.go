@@ -11,8 +11,11 @@ import (
 
 func (a *App) sidebarSiteContextMenu(c *ui.Context, site store.Site) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
-		if m.Item(a.t("menu.siteNewPost")).Shortcut(ui.Ctrl, ui.KeyN).Chosen() {
+		if m.Item(a.t("toolbar.writePost")).Shortcut(ui.Ctrl, ui.KeyN).Chosen() {
 			a.guardUnsaved(func() { a.startNewDraft(site.ID) })
+		}
+		if m.Item(a.t("toolbar.quickPost")).Chosen() {
+			a.openQuickPostForSite(site.ID)
 		}
 		if m.Item(a.t("menu.siteImportArt")).Chosen() {
 			if a.backend != nil {

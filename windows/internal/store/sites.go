@@ -315,15 +315,16 @@ func (s *Store) PublicationSnapshot(siteID string) (Site, []Article, json.RawMes
 	}
 	articles := []Article{}
 	for _, item := range s.data.Articles {
-		if item.SiteID == siteID {
+		if item.SiteID == siteID && !item.Removed {
 			articles = append(articles, cloneArticle(item))
 		}
 	}
 	return site, articles, append(json.RawMessage(nil), s.data.BackupMetadata[siteID]...), nil
 }
 
-// markContentChange is called under the store lock on a detached next snapshot.
-func markContentChange(next *data, siteID string, publish bool) {
+// markContentChange is called under the store lock on a detached next snapshot
+// and returns the site's updated ContentRevision.
+func markContentChange(next *data, siteID string, publish bool) uint64 {
 	next.Sites = append([]Site{}, next.Sites...)
 	for i := range next.Sites {
 		if next.Sites[i].ID == siteID {
@@ -331,9 +332,10 @@ func markContentChange(next *data, siteID string, publish bool) {
 			if publish {
 				next.Sites[i].PublishPending = true
 			}
-			return
+			return next.Sites[i].ContentRevision
 		}
 	}
+	return 0
 }
 
 func (s *Store) CreateSite(name, about string) (Site, error) {

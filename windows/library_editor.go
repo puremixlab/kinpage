@@ -298,6 +298,34 @@ func (l *Library) DeleteArticle(siteID, articleID string) error {
 	return s.DeleteArticle(siteID, articleID)
 }
 
+func (l *Library) RemovedArticles() ([]store.Article, error) {
+	s, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	return s.RemovedArticles()
+}
+
+func (l *Library) RestoreArticle(siteID, articleID string) (store.Article, error) {
+	s, err := l.open()
+	if err != nil {
+		return store.Article{}, err
+	}
+	return s.RestoreArticle(siteID, articleID)
+}
+
+func (l *Library) PermanentlyDeleteArticle(siteID, articleID string) error {
+	s, err := l.open()
+	if err != nil {
+		return err
+	}
+	if err := s.PermanentlyDeleteArticle(siteID, articleID); err != nil {
+		return err
+	}
+	attachments.CleanupArticleFiles(s.Directory(), s)
+	return nil
+}
+
 func (l *Library) SearchArticles(query string) ([]store.SearchResult, error) {
 	s, err := l.open()
 	if err != nil {

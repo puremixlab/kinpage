@@ -144,6 +144,14 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 
+	// Left-rail docked Settings popover snapshot.
+	app.settingsPopoverOpen = true
+	tt.Frame()
+	savePNG(t, outDir, "07b-settings-popover.png", tt)
+	app.settingsPopoverOpen = false
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+
 	// Site settings two-column macOS Preferences sheet snapshot.
 	app.openSiteSettings(backend.sites[0])
 	tt.Frame()

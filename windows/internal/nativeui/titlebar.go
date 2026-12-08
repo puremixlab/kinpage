@@ -37,27 +37,23 @@ func (a *App) topBarLeftPad(c *ui.Context) float32 {
 }
 
 // viewSidebarHeader renders the 44px top bar integrated seamlessly into Column 1 (Sidebar):
-// Brand icon + Sidebar toggle + Sparkles AI on left.
+// Brand icon + title on left, Sidebar collapse toggle on right.
 func (a *App) viewSidebarHeader(c *ui.Context) {
 	pal := a.pal
 	h := a.topBarHeight(c)
-	leftPad := a.topBarLeftPad(c)
+	leftPad := float32(12)
 
 	ui.Row(c).Height(h).Shrink(0).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).
 		Background(pal.sidebar).Padding(0, 8, 0, leftPad).DragWindow().Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
-				ui.Icon(c, iconPlanet).Size(18, 18).TextColor(pal.ink)
+		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+			ui.Box(c).Size(22, 22).Center().Shrink(0).Children(func() {
+				ui.Icon(c, iconPlanet).Size(17, 17).TextColor(pal.ink)
 			})
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-				if toolbarIconBtn(c, "tb-toggle-sidebar", lucide.PanelLeftClose(), a.t("nav.collapseSidebar")).Clicked() {
-					a.sidebarCollapsed = true
-				}
-				if toolbarIconBtn(c, "tb-ai-sparkles", lucide.Sparkles(), a.t("nav.aiAssistant")).Clicked() {
-					a.openToolsModal(toolsTabAI)
-				}
-			})
+			ui.Text(c, "Kinpage").Font(macPlanetFont).FontSize(14).FontWeight(600).TextColor(pal.ink).NoWrap()
 		})
+		if toolbarIconBtn(c, "tb-toggle-sidebar", lucide.PanelLeftClose(), a.t("nav.collapseSidebar")).Clicked() {
+			a.sidebarCollapsed = true
+		}
 	})
 }
 
@@ -152,7 +148,32 @@ func (a *App) viewListPaneHeader(c *ui.Context, title, subtitle string, isSubMod
 	hairlineH(c, pal)
 }
 
-// viewDetailToolbar renders the 44px icon-only top bar integrated into Column 3
+func toolbarLabeledBtn(c *ui.Context, key string, icon *ui.SVG, label, tip string, pal macPalette) ui.Element {
+	if tip == "" {
+		tip = label
+	}
+	btn := ui.ButtonBase(c.Key(key)).Label(label).Height(26).Padding(0, 8, 0, 7).Radius(6).
+		Center().Cursor(ui.CursorPointer).Tooltip(tip).Transition(rowHoverTransition)
+	fg := pal.secondary
+	if btn.Pressed() {
+		btn.Background(pal.active)
+		fg = pal.ink
+	} else if btn.Hovered() || btn.FocusVisible() {
+		btn.Background(pal.hover)
+		fg = pal.ink
+	}
+	btn.Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+			if icon != nil {
+				ui.Icon(c, icon).Size(13.5, 13.5).TextColor(fg).Shrink(0)
+			}
+			ui.Text(c, label).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(fg).NoWrap()
+		})
+	})
+	return btn
+}
+
+// viewDetailToolbar renders the 44px top bar integrated into Column 3
 // (ArticleView / Editor / Dashboard), matching macOS ArticleView.toolbar.
 func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 	pal := a.pal
@@ -183,13 +204,13 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 				if site := a.currentSite(); site != nil {
 					siteID := site.ID
 					ui.Box(c).Width(1).Height(16).MarginX(4).Background(pal.line)
-					if toolbarIconBtn(c, "site-new-post", lucide.Plus(), a.t("toolbar.writePost")).Clicked() {
+					if toolbarLabeledBtn(c, "site-new-post", lucide.SquarePen(), a.t("toolbar.writePost"), a.t("toolbar.writePost"), pal).Clicked() {
 						a.guardUnsaved(func() { a.startNewDraft(siteID) })
 					}
-					if toolbarIconBtn(c, "tb-quick-post", lucide.MessageSquarePlus(), a.t("toolbar.quickPost")).Clicked() {
-						a.openQuickPost()
+					if toolbarLabeledBtn(c, "tb-quick-post", lucide.MessageSquarePlus(), a.t("toolbar.quickPost"), a.t("toolbar.quickPost"), pal).Clicked() {
+						a.openQuickPostForSite(siteID)
 					}
-					if toolbarIconBtn(c, "site-settings", lucide.Info(), a.t("toolbar.siteSettings")).Clicked() {
+					if toolbarLabeledBtn(c, "site-settings", lucide.Settings2(), a.t("toolbar.siteSettings"), a.t("toolbar.siteSettings"), pal).Clicked() {
 						a.openSiteSettings(*site)
 					}
 					if !a.editing {
@@ -200,12 +221,19 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 							label = stageLabel
 						}
 						if pending {
+							shortLabel := a.t("publish.badge.publishing")
+							if queued && !active {
+								shortLabel = a.t("publish.badge.queued")
+							}
 							ui.ButtonBase(c.Key("site-publish")).Label(label).
-								Size(28, 28).Radius(6).Center().Tooltip(label).Disabled(true).
+								Height(26).Padding(0, 8, 0, 7).Radius(6).Center().Tooltip(label).Disabled(true).
 								Children(func() {
-									spinningLoaderIcon(c, "site-publish-spin", 15, pal.accent)
+									ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+										spinningLoaderIcon(c, "site-publish-spin", 13.5, pal.accent)
+										ui.Text(c, shortLabel).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.accent).NoWrap()
+									})
 								})
-						} else if toolbarIconBtn(c, "site-publish", lucide.Upload(), label).Clicked() {
+						} else if toolbarLabeledBtn(c, "site-publish", lucide.Upload(), label, label, pal).Clicked() {
 							a.triggerPublishSite(*site)
 						}
 					}
@@ -248,7 +276,7 @@ func (a *App) viewDetailToolbar(c *ui.Context, showBottomBorder bool) {
 		// Flexible draggable middle area with global publish status capsule (while
 		// publishing), TTS marquee (while speaking), sticky article title (when
 		// scrolled), or subtle context title.
-		ui.Row(c).Grow(1).MinWidth(12).Height(h).AlignItems(ui.Center).Justify(ui.Center).Gap(8).PaddingX(8).DragWindow().Children(func() {
+		ui.Row(c).Grow(1).MinWidth(12).Height(h).AlignItems(ui.Center).Justify(ui.Center).Gap(8).PaddingX(4).Clip().DragWindow().Children(func() {
 			if a.viewPublishStatusPill(c) {
 				if a.speaker != nil && a.speaker.Speaking() {
 					if speakingTitle := a.activeSpeakingTitle(); speakingTitle != "" {
@@ -443,9 +471,11 @@ func (a *App) viewPublishStatusPill(c *ui.Context) bool {
 	pill.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent).Shrink(0)
-			ui.Text(c, siteName).Font(macPlanetFont).FontSize(12).FontWeight(600).
-				TextColor(pal.ink).MaxWidth(120).MaxLines(1).Ellipsis("…")
-			ui.Text(c, "·").Font(macPlanetFont).FontSize(12).TextColor(pal.muted).NoWrap().Shrink(0)
+			if !(a.mode == viewSite && a.selectedSiteID == siteID) {
+				ui.Text(c, siteName).Font(macPlanetFont).FontSize(12).FontWeight(600).
+					TextColor(pal.ink).MaxWidth(120).MaxLines(1).Ellipsis("…")
+				ui.Text(c, "·").Font(macPlanetFont).FontSize(12).TextColor(pal.muted).NoWrap().Shrink(0)
+			}
 			viewWaveText(c, pill, stageLabel, pal)
 			if queued > 0 {
 				ui.Box(c).PaddingX(5).PaddingY(1).Radius(8).Background(pal.accent.Alpha(0.14)).Center().Shrink(0).Children(func() {
@@ -539,9 +569,11 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 	if a.mode == viewSite {
 		if a.editing {
 			if a.isEditorDirty() {
-				ui.Text(c, a.t("toolbar.unsaved")).Font(macPlanetFont).FontSize(11).TextColor(pal.amber).NoWrap().PaddingX(4)
+				ui.Box(c).Padding(2, 7, 2, 7).Radius(10).Background(pal.amber.Alpha(0.12)).Border(0.5, pal.amber.Alpha(0.32)).Children(func() {
+					ui.Text(c, a.t("toolbar.unsaved")).Font(macPlanetFont).FontSize(11).FontWeight(500).TextColor(pal.amber).NoWrap()
+				})
 			}
-			if toolbarIconBtn(c, "editor-save", lucide.Check(), a.t("toolbar.saveDraft")).Clicked() {
+			if toolbarLabeledBtn(c, "editor-save", lucide.Save(), a.t("toolbar.saveDraft"), a.t("toolbar.saveDraft"), pal).Clicked() {
 				a.saveCurrentDraft()
 			}
 			if a.activeDraftID != "" {
@@ -549,7 +581,32 @@ func (a *App) viewDetailToolbarActions(c *ui.Context) {
 					a.deleteCurrentDraft()
 				}
 			}
-			if macPrimaryButtonSmall(c, "editor-publish", a.t("common.publish"), pal) {
+			if job, ok := a.isCurrentArticlePublishInFlight(); ok {
+				stage := a.publishJobLabel(job)
+				btn := ui.ButtonBase(c.Key("editor-publish-inflight")).Label(stage).
+					Height(26).Padding(0, 10, 0, 8).Radius(6).Center().
+					Background(pal.accent.Alpha(0.12)).Border(0.5, pal.accent.Alpha(0.32)).
+					Cursor(ui.CursorPointer).Tooltip(a.tf("status.articleAlreadyPublishing", stage)).
+					Transition(rowHoverTransition)
+				if btn.Hovered() || btn.FocusVisible() {
+					btn.Background(pal.accent.Alpha(0.18))
+				}
+				btn.Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+						spinningLoaderIcon(c, "editor-publish-spin", 13, pal.accent)
+						ui.Text(c, stage).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.accent).NoWrap()
+					})
+				})
+				if btn.Clicked() {
+					a.publicationHistory = publishHistoryState{open: true, taskID: job.Task.TaskID}
+				}
+				return
+			}
+			publishLabel := a.t("common.publish")
+			if a.publishInProgress(a.selectedSiteID) {
+				publishLabel = a.t("toolbar.queuePublish")
+			}
+			if macPrimaryButtonSmall(c, "editor-publish", publishLabel, pal) {
 				a.publishCurrentDraft()
 			}
 			return

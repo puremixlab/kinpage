@@ -34,6 +34,9 @@ type Article struct {
 	Pinned                 *time.Time        `json:"pinned,omitempty"`
 	Starred                bool              `json:"starred,omitempty"`
 	StarType               int               `json:"starType,omitempty"`
+	ContentRevision        uint64            `json:"contentRevision,omitempty"`
+	Removed                bool              `json:"removed,omitempty"`
+	RemovedAt              *time.Time        `json:"removedAt,omitempty"`
 }
 
 // Draft is private local work and is never included in publication snapshots.
@@ -72,6 +75,10 @@ func cloneArticle(article Article) Article {
 		pinned := *article.Pinned
 		article.Pinned = &pinned
 	}
+	if article.RemovedAt != nil {
+		removedAt := *article.RemovedAt
+		article.RemovedAt = &removedAt
+	}
 	return article
 }
 
@@ -90,7 +97,7 @@ func (s *Store) ListArticles(siteID string) ([]Article, error) {
 	}
 	articles := []Article{}
 	for _, a := range s.data.Articles {
-		if a.SiteID == siteID {
+		if a.SiteID == siteID && !a.Removed {
 			articles = append(articles, cloneArticle(a))
 		}
 	}
@@ -124,7 +131,7 @@ func (s *Store) SiteAvailableTags(siteID string) ([]TagUsage, error) {
 		if site.ID == siteID && !site.Removed {
 			counts := map[string]int{}
 			for _, article := range s.data.Articles {
-				if article.SiteID != siteID {
+				if article.SiteID != siteID || article.Removed {
 					continue
 				}
 				for key, label := range article.Tags {
@@ -211,7 +218,7 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 	now := time.Now().UTC()
 	if articleID != "" {
 		for i, article := range next.Articles {
-			if article.ID == articleID && article.SiteID == siteID {
+			if article.ID == articleID && article.SiteID == siteID && !article.Removed {
 				article.Title, article.Content, article.Modified = title, content, now
 				if draftID != "" && (draftSlugEdited || draftSlug != "") {
 					article.Slug = draftSlug
@@ -261,8 +268,8 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 					article.HeroImage = DeriveHeroImage(article.Content, article.Attachments)
 					article.HeroImageManual = false
 				}
+				article.ContentRevision = markContentChange(&next, siteID, true)
 				next.Articles[i] = article
-				markContentChange(&next, siteID, true)
 				if err := s.write(next); err != nil {
 					rollback()
 					return Article{}, err
@@ -345,6 +352,7 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 	} else {
 		article.HeroImage, article.HeroImageManual = DeriveHeroImage(article.Content, article.Attachments), false
 	}
+	article.ContentRevision = markContentChange(&next, siteID, true)
 	next.Articles = append(next.Articles, article)
 	if job != nil {
 		if job.MobileImage != "" {
@@ -352,7 +360,6 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 		}
 		appendPublishJob(&next, *job)
 	}
-	markContentChange(&next, siteID, true)
 	for i := range next.Sites {
 		if next.Sites[i].ID == siteID {
 			next.Sites[i].NextArticleNumber = number + 1
@@ -390,7 +397,7 @@ func (s *Store) validateDraftSlugLocked(siteID, articleID, raw string) (string, 
 		return "", errors.New("文章路径仅支持小写字母、数字和连字符，且不能使用保留名称")
 	}
 	for _, candidate := range s.data.Articles {
-		if candidate.SiteID != siteID {
+		if candidate.SiteID != siteID || candidate.Removed {
 			continue
 		}
 		if strings.EqualFold(slug, candidate.ID) || (candidate.ID != articleID && candidate.Slug != "" && strings.EqualFold(slug, candidate.Slug)) {
@@ -472,7 +479,7 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 	inheritedSlug := ""
 	if articleID != "" {
 		for _, article := range s.data.Articles {
-			if article.SiteID == siteID && article.ID == articleID {
+			if article.SiteID == siteID && article.ID == articleID && !article.Removed {
 				value := article.Modified
 				base = &value
 				inheritedTags = copyTags(article.Tags)
@@ -554,7 +561,7 @@ func (s *Store) publishDraftPrepared(siteID, draftID, title, content string, pre
 		if draft.ArticleID != "" {
 			found := false
 			for _, article := range s.data.Articles {
-				if article.SiteID == siteID && article.ID == draft.ArticleID {
+				if article.SiteID == siteID && article.ID == draft.ArticleID && !article.Removed {
 					found = true
 					if draft.BaseModified == nil || !article.Modified.Equal(*draft.BaseModified) {
 						return Article{}, errors.New("原文章已更改，请先检查草稿以免覆盖新内容")
@@ -584,6 +591,8 @@ func (s *Store) publishDraftPrepared(siteID, draftID, title, content string, pre
 	return Article{}, errors.New("草稿不存在")
 }
 
+// DeleteArticle moves a site article into the local trash so it can be
+// restored with its body and attachments, or permanently deleted later.
 func (s *Store) DeleteArticle(siteID, articleID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -591,18 +600,106 @@ func (s *Store) DeleteArticle(siteID, articleID string) error {
 		return errors.New("站点不存在")
 	}
 	next := s.data
-	next.Articles = make([]Article, 0, len(s.data.Articles))
+	next.Articles = append([]Article(nil), s.data.Articles...)
 	found := false
-	for _, article := range s.data.Articles {
-		if article.SiteID == siteID && article.ID == articleID {
+	now := time.Now().UTC()
+	for i, article := range next.Articles {
+		if article.SiteID == siteID && article.ID == articleID && !article.Removed {
 			found = true
-			continue
+			article.Removed = true
+			article.RemovedAt = &now
+			next.Articles[i] = article
+			break
 		}
-		next.Articles = append(next.Articles, article)
 	}
 	if !found {
 		return errors.New("文章不存在")
 	}
 	markContentChange(&next, siteID, false)
+	return s.write(next)
+}
+
+// RemovedArticles returns all trashed articles sorted by most recently deleted.
+func (s *Store) RemovedArticles() ([]Article, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Article{}
+	for _, article := range s.data.Articles {
+		if article.Removed {
+			out = append(out, cloneArticle(article))
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		ti := out[i].Modified
+		if out[i].RemovedAt != nil {
+			ti = *out[i].RemovedAt
+		}
+		tj := out[j].Modified
+		if out[j].RemovedAt != nil {
+			tj = *out[j].RemovedAt
+		}
+		return ti.After(tj)
+	})
+	return out, nil
+}
+
+// RestoreArticle restores a trashed article back to its original site.
+func (s *Store) RestoreArticle(siteID, articleID string) (Article, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasSite(siteID) {
+		for _, site := range s.data.Sites {
+			if site.ID == siteID && site.Removed {
+				return Article{}, errors.New("所属站点在回收站中，请先恢复站点")
+			}
+		}
+		return Article{}, errors.New("站点不存在")
+	}
+	next := s.data
+	next.Articles = append([]Article(nil), s.data.Articles...)
+	for i, article := range next.Articles {
+		if article.SiteID != siteID || article.ID != articleID || !article.Removed {
+			continue
+		}
+		if article.Slug != "" {
+			article.Slug = uniqueSlugForSite(next.Articles, siteID, article.ID, article.Slug)
+		}
+		article.Removed = false
+		article.RemovedAt = nil
+		article.ContentRevision = markContentChange(&next, siteID, true)
+		next.Articles[i] = article
+		if err := s.write(next); err != nil {
+			return Article{}, err
+		}
+		return cloneArticle(article), nil
+	}
+	return Article{}, errors.New("回收站中未找到该文章")
+}
+
+// PermanentlyDeleteArticle permanently removes a trashed article record and
+// queues cleanup for its stored attachment files.
+func (s *Store) PermanentlyDeleteArticle(siteID, articleID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.data
+	next.Articles = make([]Article, 0, len(s.data.Articles))
+	found := false
+	for _, article := range s.data.Articles {
+		if article.SiteID == siteID && article.ID == articleID && article.Removed {
+			found = true
+			for _, name := range article.Attachments {
+				next.ArticleCleanup = append(append([]ArticleCleanup(nil), next.ArticleCleanup...), ArticleCleanup{
+					SiteID:    siteID,
+					ArticleID: article.ID,
+					Name:      name,
+				})
+			}
+			continue
+		}
+		next.Articles = append(next.Articles, article)
+	}
+	if !found {
+		return errors.New("回收站中未找到该文章")
+	}
 	return s.write(next)
 }

@@ -258,7 +258,7 @@ func (a *App) viewDeleteArticleDialog(c *ui.Context) {
 	if macConfirmSheet(c, &a.deleteArticleOpen,
 		a.t("dialog.deleteArticle.title"),
 		a.tf("dialog.deleteArticle.message", a.fallbackTitle(a.deleteArticleTitle)),
-		a.t("common.cancel"), a.t("common.delete"), true, a.pal) {
+		a.t("common.cancel"), a.t("siteSettings.moveToTrashBtn"), true, a.pal) {
 		if a.backend != nil && a.selectedSiteID != "" && a.deleteArticleID != "" {
 			if err := a.backend.DeleteArticle(a.selectedSiteID, a.deleteArticleID); err != nil {
 				a.setError(a.tf("status.deleteArtErr", err.Error()))
@@ -279,6 +279,10 @@ func (a *App) viewDeleteArticleDialog(c *ui.Context) {
 }
 
 func (a *App) openQuickPost() {
+	a.openQuickPostForSite("")
+}
+
+func (a *App) openQuickPostForSite(preferredSiteID string) {
 	var activeSites []store.Site
 	for _, s := range a.sites {
 		if !s.Archived {
@@ -289,19 +293,31 @@ func (a *App) openQuickPost() {
 		a.createSiteOpen = true
 		return
 	}
-	validSelected := false
-	for _, s := range activeSites {
-		if s.ID == a.quickPostSiteID {
-			validSelected = true
-			break
+	preferredValid := false
+	if preferredSiteID != "" {
+		for _, s := range activeSites {
+			if s.ID == preferredSiteID {
+				a.quickPostSiteID = s.ID
+				preferredValid = true
+				break
+			}
 		}
 	}
-	if !validSelected {
-		a.quickPostSiteID = activeSites[0].ID
+	if !preferredValid {
+		validSelected := false
 		for _, s := range activeSites {
-			if s.ID == a.selectedSiteID {
-				a.quickPostSiteID = s.ID
+			if s.ID == a.quickPostSiteID {
+				validSelected = true
 				break
+			}
+		}
+		if !validSelected {
+			a.quickPostSiteID = activeSites[0].ID
+			for _, s := range activeSites {
+				if s.ID == a.selectedSiteID {
+					a.quickPostSiteID = s.ID
+					break
+				}
 			}
 		}
 	}

@@ -20,6 +20,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 - Share published articles through the site's IPNS address when available, including after Kinpin verifies the publication.
 - Generated `_grid.jpg` / `_grid.png` thumbnails (including WebP and derived hero images) during site publication so Grid homepage photo tiles render instead of appearing blank.
+- Moved deleted site articles to Trash so they can be restored with their body and attachments or permanently deleted, instead of hard-deleting immediately.
+- Grouped unpublished site articles under a dedicated Pending Publish section with live queued, publishing, and failed status badges based on actual published revisions.
+- Prevented unmodified in-flight articles from creating duplicate publish tasks or overwriting their modified timestamp, and validated article titles before saving a draft on publish.
+- Defaulted site-toolbar Quick Post to the active site, aligned Writing Desk All and single-site draft filtering (including showing the Drafts filter with one draft), added explicit labels for site/editor/global-settings actions, and clarified the scope of hiding all floating Writing Desk badges.
 
 ## [0.1.10] - 2026-12-04
 

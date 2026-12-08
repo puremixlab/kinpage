@@ -66,7 +66,7 @@ func (s *Store) validateTagsLocked(siteID, articleID string, edited map[string]s
 		}
 	}
 	for _, a := range s.data.Articles {
-		if a.SiteID == siteID && !strings.EqualFold(a.ID, articleID) {
+		if a.SiteID == siteID && !a.Removed && !strings.EqualFold(a.ID, articleID) {
 			if err := validate(a.Tags); err != nil {
 				return err
 			}

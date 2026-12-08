@@ -83,17 +83,23 @@ func (a *App) View(c *ui.Context) {
 			}
 		})
 	}
-	if a.sidebarCollapsed {
-		renderMain()
-	} else {
-		if a.sidebarWidth < 220 {
-			a.sidebarWidth = 228
-		}
-		ui.Split(c.Key("sidebar-split"), &a.sidebarWidth,
-			func() { a.viewSidebar(c) },
-			renderMain,
-		).SplitReset(228).Fill().Background(pal.canvas)
-	}
+	ui.Row(c).Fill().Background(pal.canvas).Children(func() {
+		a.viewNavRail(c)
+		ui.Box(c).Width(0.5).AlignSelf(ui.Stretch).Background(pal.line).Shrink(0)
+		ui.Box(c).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
+			if a.sidebarCollapsed {
+				renderMain()
+			} else {
+				if a.sidebarWidth < 220 {
+					a.sidebarWidth = 228
+				}
+				ui.Split(c.Key("sidebar-split"), &a.sidebarWidth,
+					func() { a.viewSidebar(c) },
+					renderMain,
+				).SplitReset(228).Fill().Background(pal.canvas)
+			}
+		})
+	})
 
 	a.viewCreateSiteModal(c)
 	a.viewComposePickerModal(c)

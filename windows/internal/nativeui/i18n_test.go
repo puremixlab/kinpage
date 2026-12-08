@@ -156,7 +156,7 @@ func TestLiveLocaleSwitchRendersTranslatedUI(t *testing.T) {
 		t.Fatalf("expected zh-TW sidebar labels after switching to zh-TW")
 	}
 
-	// Verify inline language switch from the bottom-left Settings popover.
+	// Verify inline language switch directly from the docked left-rail Settings popover.
 	if err := tester.Click("設定"); err != nil {
 		t.Fatalf("failed to open settings popover in zh-TW: %v", err)
 	}
@@ -164,6 +164,6 @@ func TestLiveLocaleSwitchRendersTranslatedUI(t *testing.T) {
 		t.Fatalf("failed to switch language to English in settings popover: %v", err)
 	}
 	if app.Locale() != LocaleEn || !tester.HasText("Dashboard") {
-		t.Fatalf("expected English locale after popover click, got %q", app.Locale())
+		t.Fatalf("expected English locale after settings popover click, got %q", app.Locale())
 	}
 }

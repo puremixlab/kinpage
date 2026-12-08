@@ -136,6 +136,9 @@ type Backend interface {
 	ExportArticle(ctx context.Context, siteID, articleID string) (string, error)
 	ImportArticle(ctx context.Context, siteID string) (store.Article, error)
 	DeleteArticle(siteID, articleID string) error
+	RemovedArticles() ([]store.Article, error)
+	RestoreArticle(siteID, articleID string) (store.Article, error)
+	PermanentlyDeleteArticle(siteID, articleID string) error
 	QuickPost(siteID, title, content, attachmentName, attachmentBase64 string) (store.Article, error)
 	PickQuickPostAttachment(ctx context.Context) (string, string, error)
 	Subscriptions() ([]store.Subscription, error)

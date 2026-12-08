@@ -37,9 +37,10 @@ type foldersModalState struct {
 }
 
 type removedSitesState struct {
-	open  bool
-	sites []store.Site
-	err   string
+	open     bool
+	sites    []store.Site
+	articles []store.Article
+	err      string
 }
 
 func (a *App) openTipModal(recipient string) {
@@ -167,9 +168,9 @@ func (a *App) refreshIPFSModal() {
 func (a *App) viewIPFSPopoverContent(c *ui.Context) {
 	pal := a.pal
 	m := &a.ipfsModal
-	ui.Column(c).Width(320).Padding(4).Gap(10).Children(func() {
+	ui.Column(c).Width(200).Padding(2).Gap(8).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).AlignSelf(ui.Stretch).Children(func() {
-			ui.Text(c, a.t("ipfs.statusTitle")).Font(macPlanetFont).FontSize(13).FontWeight(600).TextColor(pal.ink)
+			ui.Text(c, a.t("ipfs.statusTitle")).Font(macPlanetFont).FontSize(12.5).FontWeight(600).TextColor(pal.ink).NoWrap()
 			if toolbarIconBtn(c, "ipfs-close", lucide.X(), a.t("common.close")).Clicked() {
 				m.open = false
 			}
@@ -184,32 +185,57 @@ func (a *App) viewIPFSPopoverContent(c *ui.Context) {
 			stateText = a.t("ipfs.stateLocal")
 		}
 
-		ui.Column(c).Padding(10).Gap(5).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
-			ui.Text(c, a.tf("ipfs.statusLine", stateText, m.status.Peers)).Font(macPlanetFont).FontSize(12).TextColor(pal.ink)
+		ui.Column(c).Padding(8).Gap(4).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
+			ui.Text(c, a.tf("ipfs.statusLine", stateText, m.status.Peers)).Font(macPlanetFont).FontSize(11.5).TextColor(pal.ink)
 			if m.status.Version != "" {
-				ui.Text(c, a.tf("ipfs.kuboVersion", m.status.Version)).Font(macPlanetFont).FontSize(11.5).TextColor(pal.muted)
+				ui.Text(c, a.tf("ipfs.kuboVersion", m.status.Version)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
 			}
 			if m.status.Gateway != "" {
-				ui.Text(c, a.tf("ipfs.localGateway", m.status.Gateway)).Font(macPlanetFont).FontSize(11.5).TextColor(pal.muted)
+				ui.Text(c, a.tf("ipfs.localGateway", m.status.Gateway)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
 			}
-			ui.Text(c, a.tf("ipfs.repoSizeLine", formatBytes(m.repoSize), m.status.RateIn, m.status.RateOut)).Font(macPlanetFont).FontSize(11.5).TextColor(pal.muted)
+			ui.Text(c, a.tf("ipfs.repoSizeLine", formatBytes(m.repoSize), m.status.RateIn, m.status.RateOut)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
 		})
 
 		if m.err != "" {
-			ui.Text(c, m.err).Font(macPlanetFont).FontSize(11.5).TextColor(pal.danger)
+			ui.Text(c, m.err).Font(macPlanetFont).FontSize(11).TextColor(pal.danger)
 		} else if m.msg != "" {
-			ui.Text(c, m.msg).Font(macPlanetFont).FontSize(11.5).TextColor(pal.muted)
+			ui.Text(c, m.msg).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
 		}
 
-		ui.Row(c).Gap(6).Justify(ui.End).AlignSelf(ui.Stretch).Children(func() {
-			if macSecondaryButton(c, "ipfs-gc", a.t("ipfs.gcBtn"), pal) {
+		popAction := func(key string, icon *ui.SVG, label string, onClick func()) {
+			row := interactiveRow(c, key, label, ui.Transparent, pal.hover, pal.active).
+				MinHeight(28).Radius(6).Padding(4, 8, 4, 8).
+				Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(7).Grow(1).MinWidth(0).Children(func() {
+						if icon != nil {
+							ui.Icon(c, icon).Size(13.5, 13.5).TextColor(pal.secondary).Shrink(0)
+						}
+						ui.Text(c, label).Font(macPlanetFont).FontSize(12).TextColor(pal.ink).Grow(1).NoWrap()
+					})
+				})
+			if row.Clicked() {
+				onClick()
+			}
+		}
+
+		ui.Column(c).Gap(2).AlignSelf(ui.Stretch).Children(func() {
+			popAction("ipfs-open-res", lucide.Globe(), a.t("menu.openIPFS"), func() {
+				m.open = false
+				a.openIPFSResourceModal()
+			})
+			popAction("ipfs-gc", lucide.Trash2(), a.t("ipfs.gcBtn"), func() {
 				if err := a.backend.IPFSGarbageCollect(); err != nil {
 					m.err = err.Error()
 				} else {
 					m.msg = a.t("ipfs.gcDone")
 					a.refreshIPFSModal()
 				}
-			}
+			})
+		})
+
+		ui.Box(c).PaddingY(1).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
+
+		ui.Row(c).Gap(6).Justify(ui.End).AlignSelf(ui.Stretch).Children(func() {
 			if macSecondaryButton(c, "ipfs-refresh", a.t("common.refresh"), pal) {
 				a.refreshIPFSModal()
 			}
@@ -342,6 +368,20 @@ func (a *App) viewFoldersModal(c *ui.Context) {
 	})
 }
 
+func (a *App) trashSiteName(siteID string) string {
+	for _, s := range a.sites {
+		if s.ID == siteID {
+			return a.fallbackTitle(s.Name)
+		}
+	}
+	for _, s := range a.removedSites.sites {
+		if s.ID == siteID {
+			return a.fallbackTitle(s.Name)
+		}
+	}
+	return siteID
+}
+
 func (a *App) openRemovedSitesModal() {
 	a.removedSites.open = true
 	a.removedSites.err = ""
@@ -350,6 +390,13 @@ func (a *App) openRemovedSitesModal() {
 	} else {
 		a.removedSites.sites = list
 	}
+	if arts, err := a.backend.RemovedArticles(); err != nil {
+		if a.removedSites.err == "" {
+			a.removedSites.err = err.Error()
+		}
+	} else {
+		a.removedSites.articles = arts
+	}
 }
 
 func (a *App) viewRemovedSitesModal(c *ui.Context) {
@@ -357,39 +404,72 @@ func (a *App) viewRemovedSitesModal(c *ui.Context) {
 	m := &a.removedSites
 	macSheet(c, &m.open, macSheetProps{
 		Title:        a.t("dialog.removedSites.title"),
-		Width:        480,
+		Width:        500,
 		CancelText:   a.t("common.close"),
 		CloseTooltip: a.t("common.close"),
 	}, pal, func() {
 		if m.err != "" {
 			ui.Text(c, m.err).Font(macPlanetFont).FontSize(12).TextColor(pal.danger)
 		}
-		ui.Scroll(c).Height(220).AlignSelf(ui.Stretch).Children(func() {
-			ui.Column(c).Gap(6).Children(func() {
-				if len(m.sites) == 0 {
+		ui.Scroll(c).Height(260).AlignSelf(ui.Stretch).Children(func() {
+			ui.Column(c).Gap(8).Children(func() {
+				if len(m.sites) == 0 && len(m.articles) == 0 {
 					ui.Text(c, a.t("dialog.removedSites.empty")).Font(macPlanetFont).FontSize(12).TextColor(pal.muted)
+					return
 				}
-				for _, s := range m.sites {
-					sid := s.ID
-					ui.Row(c.Key("rm-site-"+sid)).Padding(8).Gap(8).AlignItems(ui.Center).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
-						ui.Text(c, a.fallbackTitle(s.Name)).Font(macPlanetFont).FontSize(13).TextColor(pal.ink).Grow(1)
-						if macPrimaryButtonSmall(c, "restore-site-"+sid, a.t("common.restore"), pal) {
-							if _, err := a.backend.RestoreSite(sid); err != nil {
-								m.err = err.Error()
-							} else {
-								a.Reload()
-								a.openRemovedSitesModal()
-								a.setStatus(a.t("status.siteRestored"))
+				if len(m.sites) > 0 {
+					ui.Text(c, a.t("trash.sitesHeading")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted)
+					for _, s := range m.sites {
+						sid := s.ID
+						ui.Row(c.Key("rm-site-"+sid)).Padding(8).Gap(8).AlignItems(ui.Center).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
+							ui.Text(c, a.fallbackTitle(s.Name)).Font(macPlanetFont).FontSize(13).TextColor(pal.ink).Grow(1)
+							if macPrimaryButtonSmall(c, "restore-site-"+sid, a.t("common.restore"), pal) {
+								if _, err := a.backend.RestoreSite(sid); err != nil {
+									m.err = err.Error()
+								} else {
+									a.Reload()
+									a.openRemovedSitesModal()
+									a.setStatus(a.t("status.siteRestored"))
+								}
 							}
-						}
-						if macSecondaryButton(c, "purge-site-"+sid, a.t("dialog.removedSites.purgeBtn"), pal) {
-							if err := a.backend.PermanentlyDeleteSite(sid); err != nil {
-								m.err = err.Error()
-							} else {
-								a.openRemovedSitesModal()
+							if macSecondaryButton(c, "purge-site-"+sid, a.t("dialog.removedSites.purgeBtn"), pal) {
+								if err := a.backend.PermanentlyDeleteSite(sid); err != nil {
+									m.err = err.Error()
+								} else {
+									a.openRemovedSitesModal()
+								}
 							}
-						}
-					})
+						})
+					}
+				}
+				if len(m.articles) > 0 {
+					ui.Text(c, a.t("trash.articlesHeading")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted)
+					for _, art := range m.articles {
+						aid, sid := art.ID, art.SiteID
+						ui.Row(c.Key("rm-art-"+aid)).Padding(8).Gap(8).AlignItems(ui.Center).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
+							ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+								ui.Text(c, a.fallbackTitle(art.Title)).Font(macPlanetFont).FontSize(13).TextColor(pal.ink).MaxLines(1).Ellipsis("…")
+								ui.Text(c, a.trashSiteName(sid)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted).MaxLines(1).Ellipsis("…")
+							})
+							if macPrimaryButtonSmall(c, "restore-art-"+aid, a.t("common.restore"), pal) {
+								if _, err := a.backend.RestoreArticle(sid, aid); err != nil {
+									m.err = err.Error()
+								} else {
+									a.Reload()
+									a.openRemovedSitesModal()
+									a.setStatus(a.t("status.artRestored"))
+								}
+							}
+							if macSecondaryButton(c, "purge-art-"+aid, a.t("dialog.removedSites.purgeBtn"), pal) {
+								if err := a.backend.PermanentlyDeleteArticle(sid, aid); err != nil {
+									m.err = err.Error()
+								} else {
+									a.openRemovedSitesModal()
+									a.setStatus(a.t("status.artPurged"))
+								}
+							}
+						})
+					}
 				}
 			})
 		})

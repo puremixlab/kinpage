@@ -81,7 +81,7 @@ func (s *Store) UpdateArticleSettings(siteID, articleID, slug string, articleTyp
 		return Article{}, errors.New("站点修订版本已达到上限")
 	}
 	for _, candidate := range s.data.Articles {
-		if candidate.SiteID != siteID || slug == "" {
+		if candidate.SiteID != siteID || candidate.Removed || slug == "" {
 			continue
 		}
 		if strings.EqualFold(slug, candidate.ID) || (candidate.ID != articleID && strings.EqualFold(slug, candidate.Slug)) {
@@ -91,7 +91,7 @@ func (s *Store) UpdateArticleSettings(siteID, articleID, slug string, articleTyp
 	next := s.data
 	next.Articles = append([]Article{}, s.data.Articles...)
 	for i, article := range next.Articles {
-		if article.SiteID != siteID || article.ID != articleID {
+		if article.SiteID != siteID || article.ID != articleID || article.Removed {
 			continue
 		}
 		if article.Slug == slug && article.ArticleType == articleType && article.ExternalLink == externalLink && article.IsIncludedInNavigation == inNavigation && article.NavigationWeight == weight {
@@ -99,8 +99,8 @@ func (s *Store) UpdateArticleSettings(siteID, articleID, slug string, articleTyp
 		}
 		article.Slug, article.ArticleType, article.ExternalLink = slug, articleType, externalLink
 		article.IsIncludedInNavigation, article.NavigationWeight, article.Modified = inNavigation, weight, time.Now().UTC()
+		article.ContentRevision = markContentChange(&next, siteID, true)
 		next.Articles[i] = article
-		markContentChange(&next, siteID, true)
 		if err := s.write(next); err != nil {
 			return Article{}, err
 		}
@@ -129,7 +129,7 @@ func (s *Store) SetArticlePinned(siteID, articleID string, pinned bool) (Article
 	next := s.data
 	next.Articles = append([]Article{}, s.data.Articles...)
 	for i, article := range next.Articles {
-		if article.SiteID != siteID || article.ID != articleID {
+		if article.SiteID != siteID || article.ID != articleID || article.Removed {
 			continue
 		}
 		if (article.Pinned != nil) == pinned {
@@ -142,8 +142,8 @@ func (s *Store) SetArticlePinned(siteID, articleID string, pinned bool) (Article
 			article.Pinned = nil
 		}
 		article.Modified = now
+		article.ContentRevision = markContentChange(&next, siteID, true)
 		next.Articles[i] = article
-		markContentChange(&next, siteID, true)
 		if err := s.write(next); err != nil {
 			return Article{}, err
 		}

@@ -59,6 +59,60 @@ func (a *App) sitePublishStatus(siteID string) (active, queued bool, stageLabel 
 	return false, false, ""
 }
 
+func (a *App) activeArticlePublishJob(siteID, articleID string) (store.PublishJob, bool) {
+	for i := len(a.publicationJobs) - 1; i >= 0; i-- {
+		job := a.publicationJobs[i]
+		if job.Task.SiteID == siteID && !job.Task.Status.Done() && job.Task.ArticleID == articleID {
+			return job, true
+		}
+	}
+	for i := len(a.publicationJobs) - 1; i >= 0; i-- {
+		job := a.publicationJobs[i]
+		if job.Task.SiteID == siteID && !job.Task.Status.Done() && job.Task.ArticleID == "" {
+			return job, true
+		}
+	}
+	return store.PublishJob{}, false
+}
+
+type articlePublishState struct {
+	published bool
+	label     string
+	tone      string // "pending", "queued", "publishing", "failed"
+}
+
+func (a *App) articlePublishStateFor(site store.Site, art store.Article) articlePublishState {
+	published := false
+	if art.ContentRevision > 0 {
+		published = site.PublishedRevision >= art.ContentRevision
+	} else {
+		published = site.LastPublishedCID != "" && !site.PublishPending && site.PublishedRevision >= site.ContentRevision
+	}
+	if published {
+		return articlePublishState{published: true}
+	}
+	if job, ok := a.activeArticlePublishJob(site.ID, art.ID); ok {
+		if job.Task.Status == store.PublishAccepted {
+			return articlePublishState{label: a.t("list.statusQueued"), tone: "queued"}
+		}
+		return articlePublishState{label: a.t("list.statusPublishing"), tone: "publishing"}
+	}
+	for i := len(a.publicationJobs) - 1; i >= 0; i-- {
+		job := a.publicationJobs[i]
+		if job.Task.SiteID != site.ID {
+			continue
+		}
+		if job.Task.ArticleID != "" && job.Task.ArticleID != art.ID {
+			continue
+		}
+		if job.Task.Status == store.PublishFailed {
+			return articlePublishState{label: a.t("list.statusFailed"), tone: "failed"}
+		}
+		break
+	}
+	return articlePublishState{label: a.t("list.statusPending"), tone: "pending"}
+}
+
 func (a *App) activePublishSummary() (siteID, siteName, stageLabel string, queued int, active bool) {
 	for _, job := range a.publicationJobs {
 		if job.Task.Status.Done() {

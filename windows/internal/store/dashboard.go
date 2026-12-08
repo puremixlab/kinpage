@@ -54,6 +54,9 @@ func (s *Store) Dashboard() DashboardSnapshot {
 	}
 	result.SiteCount = len(result.Sites)
 	for _, article := range s.data.Articles {
+		if article.Removed {
+			continue
+		}
 		if index, ok := indices[article.SiteID]; ok {
 			site := &result.Sites[index]
 			site.ArticleCount++

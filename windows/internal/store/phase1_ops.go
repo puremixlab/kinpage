@@ -59,7 +59,7 @@ func (s *Store) UpdateArticleDate(siteID, articleID string, created time.Time) (
 	next := s.data
 	next.Articles = append([]Article(nil), s.data.Articles...)
 	for i, article := range next.Articles {
-		if article.SiteID != siteID || article.ID != articleID {
+		if article.SiteID != siteID || article.ID != articleID || article.Removed {
 			continue
 		}
 		if article.Created.Equal(created) {
@@ -67,8 +67,8 @@ func (s *Store) UpdateArticleDate(siteID, articleID string, created time.Time) (
 		}
 		article.Created = created
 		article.Modified = time.Now().UTC()
+		article.ContentRevision = markContentChange(&next, siteID, true)
 		next.Articles[i] = article
-		markContentChange(&next, siteID, true)
 		if err := s.write(next); err != nil {
 			return Article{}, err
 		}
@@ -93,7 +93,7 @@ func (s *Store) SetArticleStar(siteID, articleID string, starred bool, starType 
 	next := s.data
 	next.Articles = append([]Article(nil), s.data.Articles...)
 	for i, article := range next.Articles {
-		if article.SiteID != siteID || article.ID != articleID {
+		if article.SiteID != siteID || article.ID != articleID || article.Removed {
 			continue
 		}
 		if article.Starred == starred && article.StarType == starType {
@@ -117,7 +117,7 @@ func uniqueSlugForSite(articles []Article, siteID, excludeID, desired string) st
 	}
 	conflicts := func(candidate string) bool {
 		for _, a := range articles {
-			if a.SiteID != siteID || a.ID == excludeID {
+			if a.SiteID != siteID || a.ID == excludeID || a.Removed {
 				continue
 			}
 			if strings.EqualFold(candidate, a.ID) || (a.Slug != "" && strings.EqualFold(candidate, a.Slug)) {
@@ -160,7 +160,7 @@ func (s *Store) MoveArticleRecord(fromSiteID, articleID, toSiteID string) (Artic
 	next := s.data
 	next.Articles = append([]Article(nil), s.data.Articles...)
 	for i, article := range next.Articles {
-		if article.SiteID != fromSiteID || article.ID != articleID {
+		if article.SiteID != fromSiteID || article.ID != articleID || article.Removed {
 			continue
 		}
 		article.SiteID = toSiteID
@@ -170,9 +170,9 @@ func (s *Store) MoveArticleRecord(fromSiteID, articleID, toSiteID string) (Artic
 			article.Slug = uniqueSlugForSite(next.Articles, toSiteID, article.ID, article.Slug)
 		}
 		article.Modified = time.Now().UTC()
-		next.Articles[i] = article
 		markContentChange(&next, fromSiteID, false)
-		markContentChange(&next, toSiteID, true)
+		article.ContentRevision = markContentChange(&next, toSiteID, true)
+		next.Articles[i] = article
 		if err := s.write(next); err != nil {
 			return Article{}, err
 		}
@@ -252,8 +252,8 @@ func (s *Store) ImportArticleRecord(siteID string, imported Article) (Article, e
 		Starred:                imported.Starred,
 		StarType:               starType,
 	}
+	art.ContentRevision = markContentChange(&next, siteID, true)
 	next.Articles = append(next.Articles, art)
-	markContentChange(&next, siteID, true)
 	if err := s.write(next); err != nil {
 		return Article{}, err
 	}
