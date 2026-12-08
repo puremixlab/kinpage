@@ -15,8 +15,9 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 )
 
+var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote), goldmark.WithRendererOptions(html.WithHardWraps()))
+
 func Markdown(source string) (string, error) {
-	md := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote), goldmark.WithRendererOptions(html.WithHardWraps()))
 	segs := SplitMarkdownYouTube(source)
 	if len(segs) == 0 {
 		return "", nil
@@ -29,7 +30,7 @@ func Markdown(source string) (string, error) {
 			continue
 		}
 		var out bytes.Buffer
-		if err := md.Convert([]byte(seg.Content), &out); err != nil {
+		if err := markdown.Convert([]byte(seg.Content), &out); err != nil {
 			return "", err
 		}
 		combined.WriteString(RenderFlowchartsHTML(EmbedYouTubeLinks(out.String())))

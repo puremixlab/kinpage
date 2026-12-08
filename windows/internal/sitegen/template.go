@@ -134,6 +134,37 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if err != nil {
 		return err
 	}
+	templatesDir := filepath.Join(templateDir, "templates")
+	replaced := replacedPages{indexAndPosts: true}
+	if metadata.Tags && !indexOnly {
+		replaced.tags = make(map[string]bool)
+		for _, article := range articles {
+			if article.ArticleType != 1 {
+				for key := range article.Tags {
+					replaced.tags[key] = true
+				}
+			}
+		}
+		if info, err := os.Lstat(filepath.Join(templatesDir, "tags.html")); err == nil {
+			if !info.Mode().IsRegular() {
+				return errors.New("模板标签索引无效")
+			}
+			replaced.tagIndex = true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	renderedMarkdown := make(map[string]string)
+	renderMarkdown := func(text string) (string, error) {
+		if rendered, ok := renderedMarkdown[text]; ok {
+			return rendered, nil
+		}
+		rendered, err := preview.Markdown(text)
+		if err == nil {
+			renderedMarkdown[text] = rendered
+		}
+		return rendered, err
+	}
 	if indexOnly {
 		if err := validateRenderableArticles(site, articles); err != nil {
 			return err
@@ -144,7 +175,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err
 		}
-	} else if err := Render(dir, site, articles); err != nil {
+	} else if err := renderSite(dir, site, articles, replaced, renderMarkdown); err != nil {
 		return err
 	}
 	if metadata.Name == "Sepia" {
@@ -188,7 +219,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if indexOnly && a.ArticleType == 1 {
 			continue
 		}
-		html, err := preview.Markdown(a.Content)
+		html, err := renderMarkdown(a.Content)
 		if err != nil {
 			return err
 		}
@@ -237,7 +268,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			archive[month] = append(archive[month], row)
 		}
 	}
-	aboutHTML, err := preview.Markdown(site.About)
+	aboutHTML, err := renderMarkdown(site.About)
 	if err != nil {
 		return err
 	}
@@ -269,7 +300,6 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if buildTimestamp != "" {
 		context["build_timestamp"] = buildTimestamp
 	}
-	templatesDir := filepath.Join(templateDir, "templates")
 	renderer, err := templates.NewRenderer(templatesDir)
 	if err != nil {
 		return fmt.Errorf("打开模板目录失败：%w", err)
@@ -409,10 +439,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 				return err
 			}
 		}
-		if info, statErr := os.Lstat(filepath.Join(templatesDir, "tags.html")); statErr == nil {
-			if !info.Mode().IsRegular() {
-				return errors.New("模板标签索引无效")
-			}
+		if replaced.tagIndex {
 			ctx := map[string]any{}
 			for k, v := range context {
 				ctx[k] = v
@@ -432,8 +459,6 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			if err = os.WriteFile(filepath.Join(dir, "tags.html"), []byte(page), 0600); err != nil {
 				return err
 			}
-		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return statErr
 		}
 	}
 	if metadata.Archive {

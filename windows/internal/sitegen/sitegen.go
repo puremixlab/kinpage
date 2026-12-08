@@ -80,7 +80,17 @@ var postTemplate = template.Must(template.New("post").Funcs(baseTemplateFuncs).P
 var tagIndexTemplate = template.Must(template.New("tag-index").Funcs(baseTemplateFuncs).Parse(header + `<header><a href="./">{{.Site.Name}}</a></header><main><h1>标签</h1>{{range $key,$label:=.Site.Tags}}<p><a href="{{$key}}.html">{{$label}}</a></p>{{end}}</main>` + footer))
 var tagPageTemplate = template.Must(template.New("tag-page").Funcs(baseTemplateFuncs).Parse(header + `<header><a href="./">{{.Site.Name}}</a> · <a href="tags.html">标签</a></header><main><h1>{{.Label}}</h1>{{range .Articles}}<article><h2><a href="{{articleHref .}}">{{.Title}}</a></h2><time>{{.Created.Format "2006-01-02"}}</time></article>{{end}}</main>` + footer))
 
+type replacedPages struct {
+	indexAndPosts bool
+	tagIndex      bool
+	tags          map[string]bool
+}
+
 func Render(dir string, site store.Site, articles []store.Article) error {
+	return renderSite(dir, site, articles, replacedPages{}, preview.Markdown)
+}
+
+func renderSite(dir string, site store.Site, articles []store.Article, replaced replacedPages, renderMarkdown func(string) (string, error)) error {
 	if !site.Imported {
 		var err error
 		site, err = normalizedSiteProfile(site)
@@ -130,6 +140,10 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 	}
 	items := append([]store.Article{}, articles...)
 	sortSiteArticles(items)
+	var postNavigation []navigationItem
+	if !replaced.indexAndPosts {
+		postNavigation = navigationItems(items, "../")
+	}
 	type publicArticle struct {
 		ID               string            `json:"id"`
 		Link             string            `json:"link"`
@@ -184,7 +198,7 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		if err := os.MkdirAll(path, 0700); err != nil {
 			return err
 		}
-		html, err := preview.Markdown(article.Content)
+		html, err := renderMarkdown(article.Content)
 		if err != nil {
 			return err
 		}
@@ -224,6 +238,9 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		if seconds(article.Modified) > metadata.Updated {
 			metadata.Updated = seconds(article.Modified)
 		}
+		if replaced.indexAndPosts {
+			continue
+		}
 		var postBuf bytes.Buffer
 		err = postTemplate.Execute(&postBuf, struct {
 			Title      string
@@ -232,7 +249,7 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 			HTML       template.HTML
 			Navigation []navigationItem
 			IconPrefix string
-		}{article.Title, site, article, template.HTML(html), navigationItems(items, "../"), "../"})
+		}{article.Title, site, article, template.HTML(html), postNavigation, "../"})
 		if err != nil {
 			return err
 		}
@@ -288,30 +305,37 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		return err
 	}
 	if len(site.Tags) > 0 {
-		index, err := os.Create(filepath.Join(dir, "tags.html"))
-		if err != nil {
-			return err
+		if !replaced.tagIndex {
+			index, err := os.Create(filepath.Join(dir, "tags.html"))
+			if err != nil {
+				return err
+			}
+			err = tagIndexTemplate.Execute(index, struct {
+				Title      string
+				Site       store.Site
+				IconPrefix string
+			}{site.Name + " - 标签", site, ""})
+			if closeErr := index.Close(); err == nil {
+				err = closeErr
+			}
+			if err != nil {
+				return err
+			}
 		}
-		err = tagIndexTemplate.Execute(index, struct {
-			Title      string
-			Site       store.Site
-			IconPrefix string
-		}{site.Name + " - 标签", site, ""})
-		if closeErr := index.Close(); err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			return err
+		articlesByTag := make(map[string][]store.Article)
+		for _, article := range items {
+			if article.ArticleType == 1 {
+				continue
+			}
+			for key := range article.Tags {
+				if !replaced.tags[key] {
+					articlesByTag[key] = append(articlesByTag[key], article)
+				}
+			}
 		}
 		for key, label := range site.Tags {
-			var tagged []store.Article
-			for _, article := range items {
-				if article.ArticleType == 1 {
-					continue
-				}
-				if _, ok := article.Tags[key]; ok {
-					tagged = append(tagged, article)
-				}
+			if replaced.tags[key] {
+				continue
 			}
 			page, err := os.Create(filepath.Join(dir, key+".html"))
 			if err != nil {
@@ -323,7 +347,7 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 				Label      string
 				Articles   []store.Article
 				IconPrefix string
-			}{site.Name + " - " + label, site, label, tagged, ""})
+			}{site.Name + " - " + label, site, label, articlesByTag[key], ""})
 			if closeErr := page.Close(); err == nil {
 				err = closeErr
 			}
@@ -331,6 +355,9 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 				return err
 			}
 		}
+	}
+	if replaced.indexAndPosts {
+		return nil
 	}
 	f, err := os.Create(filepath.Join(dir, "index.html"))
 	if err != nil {

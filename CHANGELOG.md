@@ -13,6 +13,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Changed
 
 - Speed up site builds by reusing templates across pages within a build.
+- Avoid rendering the same article twice in themed site builds and reuse navigation across article pages.
 - Speed up repeated searches and related article lookups by reusing processed article text.
 - Reuse article summaries when redrawing subscription lists so scrolling through many entries is lighter.
 - Moved the remote publishing relay and its Docker deployment configuration to the standalone [kin-remote](https://github.com/puremixlab/kin-remote).
