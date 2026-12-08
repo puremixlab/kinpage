@@ -30,7 +30,11 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 ### Fixed
 
 - Full site rebuilds replace the generated output after a successful build, clearing obsolete articles and template assets.
-- Quick Rebuild updates the homepage and pagination of sites that use templates, including when the site has already been built.
+- Quick Rebuild updates the homepage, pagination, template assets, and Sepia settings, and removes obsolete pagination files.
+- Recover the local Kubo daemon after it exits unexpectedly and close the desktop without waiting on a consumed exit notification.
+- Verify that library journal entries belong to the current snapshot, and recover interrupted appends when reopening.
+- Use the latest Local API settings after saving credentials and show the current subscription when a manual refresh overlaps with a newer update.
+- Preserve the last workspace selection while the library loads, apply the saved subscription order immediately, and cancel background video compression when its attachment or draft is removed or published.
 - Share published articles through the site's IPNS address when available, including after Kinpin verifies the publication.
 - Generated `_grid.jpg` / `_grid.png` thumbnails (including WebP and derived hero images) during site publication so Grid homepage photo tiles render instead of appearing blank.
 - Moved deleted site articles to Trash so they can be restored with their body and attachments or permanently deleted, instead of hard-deleting immediately.
