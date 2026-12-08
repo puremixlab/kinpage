@@ -7,14 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"windows/internal/backup"
-	"windows/internal/preview"
+	"windows/internal/buildcache"
 	"windows/internal/services"
 	"windows/internal/store"
 	"windows/internal/templatecatalog"
@@ -80,16 +82,16 @@ func RenderWithTemplate(dir string, site store.Site, articles []store.Article, t
 }
 
 func RenderWithTemplateSettings(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string) error {
-	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, "", false)
+	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, "", false, nil)
 }
 
 // RenderWithTemplateSettingsForOwnership supplies a private comparison marker;
 // its output is evidence only and must never be published.
 func RenderWithTemplateSettingsForOwnership(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string, marker string) error {
-	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, marker, false)
+	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, marker, false, nil)
 }
 
-func renderWithTemplateSettings(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string, buildTimestamp string, indexOnly bool) error {
+func renderWithTemplateSettings(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string, buildTimestamp string, indexOnly bool, cache *buildcache.Cache) error {
 	site = store.ApplyPlausibleOverride(site)
 	var err error
 	if !site.Imported {
@@ -155,11 +157,12 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		}
 	}
 	renderedMarkdown := make(map[string]string)
+	markdown := publicationMarkdown(cache)
 	renderMarkdown := func(text string) (string, error) {
 		if rendered, ok := renderedMarkdown[text]; ok {
 			return rendered, nil
 		}
-		rendered, err := preview.Markdown(text)
+		rendered, err := markdown(text)
 		if err == nil {
 			renderedMarkdown[text] = rendered
 		}
@@ -175,7 +178,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err
 		}
-	} else if err := renderSite(dir, site, articles, replaced, renderMarkdown); err != nil {
+	} else if err := renderSite(dir, site, articles, replaced, renderMarkdown, cache); err != nil {
 		return err
 	}
 	if metadata.Name == "Sepia" {
@@ -184,14 +187,14 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(filepath.Join(dir, "templateSettings.json"), append(b, '\n'), 0600); err != nil {
+			if err := cache.Write(filepath.Join(dir, "templateSettings.json"), append(b, '\n')); err != nil {
 				return err
 			}
 		}
 		userSettings["highlightColorFilter"] = "url(#planet-highlight-filter)"
 		userSettings["foregroundSecondaryColorFilter"] = "url(#planet-secondary-filter)"
 	}
-	if err := stageTemplateAssets(dir, templateDir, indexOnly); err != nil {
+	if err := stageTemplateAssets(dir, templateDir, indexOnly, cache); err != nil {
 		return err
 	}
 	cssHash := ""
@@ -304,6 +307,29 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if err != nil {
 		return fmt.Errorf("打开模板目录失败：%w", err)
 	}
+	var articlePageBase string
+	if cache != nil && !indexOnly && len(items) > 0 {
+		sources, stable, err := renderer.StaticSources("blog.html")
+		if err != nil {
+			return fmt.Errorf("模板文章渲染失败：%w", err)
+		}
+		if stable {
+			inputs := maps.Clone(context)
+			usesArticles := false
+			for _, source := range sources {
+				usesArticles = usesArticles || strings.Contains(source, "articles")
+			}
+			if !usesArticles {
+				delete(inputs, "articles")
+			}
+			if data, err := json.Marshal(inputs); err == nil {
+				sourceJSON, _ := json.Marshal(sources)
+				zone, offset := time.Now().Zone()
+				articlePageBase = cache.Key("article-template", metadata.Name, string(sourceJSON), string(data),
+					site.PlausibleScriptID, site.PlausibleAPIServer, fmt.Sprint(site.PlausibleEnabled), zone, fmt.Sprint(offset))
+			}
+		}
+	}
 	perPage := len(rows)
 	if metadata.Pagination && metadata.Ideal > 0 {
 		perPage = metadata.Ideal
@@ -345,11 +371,11 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if err != nil {
 			return err
 		}
-		if err = os.WriteFile(filepath.Join(dir, fmt.Sprintf("page%d.html", page)), []byte(index), 0600); err != nil {
+		if err = cache.Write(filepath.Join(dir, fmt.Sprintf("page%d.html", page)), []byte(index)); err != nil {
 			return err
 		}
 		if page == 1 {
-			if err = os.WriteFile(filepath.Join(dir, "index.html"), []byte(index), 0600); err != nil {
+			if err = cache.Write(filepath.Join(dir, "index.html"), []byte(index)); err != nil {
 				return err
 			}
 		}
@@ -357,7 +383,17 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if indexOnly {
 		return nil
 	}
-	for _, a := range items {
+	renderArticle := func(a store.Article) error {
+		target := filepath.Join(dir, a.ID, "index.html")
+		var pageKey string
+		if articlePageBase != "" {
+			if articleJSON, err := json.Marshal(a); err == nil {
+				pageKey = cache.Key(articlePageBase, string(articleJSON))
+				if cache.Restore(pageKey, target) {
+					return nil
+				}
+			}
+		}
 		ctx := map[string]any{}
 		for k, v := range context {
 			ctx[k] = v
@@ -412,9 +448,16 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			return err
 		}
 		page = withArticleOutline(page, a.Title, a.Content)
-		if err = os.WriteFile(filepath.Join(dir, a.ID, "index.html"), []byte(page), 0600); err != nil {
+		if err = cache.Write(target, []byte(page)); err != nil {
 			return err
 		}
+		if pageKey != "" {
+			cache.Remember(pageKey, target)
+		}
+		return nil
+	}
+	if err := renderArticlePages(items, articlePageBase != "", renderArticle); err != nil {
+		return err
 	}
 	if metadata.Tags {
 		for key, tagged := range tagArticles {
@@ -435,7 +478,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			if err != nil {
 				return err
 			}
-			if err = os.WriteFile(filepath.Join(dir, key+".html"), []byte(page), 0600); err != nil {
+			if err = cache.Write(filepath.Join(dir, key+".html"), []byte(page)); err != nil {
 				return err
 			}
 		}
@@ -456,7 +499,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 			if err != nil {
 				return err
 			}
-			if err = os.WriteFile(filepath.Join(dir, "tags.html"), []byte(page), 0600); err != nil {
+			if err = cache.Write(filepath.Join(dir, "tags.html"), []byte(page)); err != nil {
 				return err
 			}
 		}
@@ -481,14 +524,54 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		if err != nil {
 			return err
 		}
-		if err = os.WriteFile(filepath.Join(dir, "archive.html"), []byte(page), 0600); err != nil {
+		if err = cache.Write(filepath.Join(dir, "archive.html"), []byte(page)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func stageTemplateAssets(dir, templateDir string, keepExisting bool) error {
+func renderArticlePages(items []store.Article, parallel bool, render func(store.Article) error) error {
+	if parallel {
+		seen := make(map[string]bool, len(items))
+		for _, article := range items {
+			id := strings.ToLower(article.ID)
+			if seen[id] {
+				parallel = false
+				break
+			}
+			seen[id] = true
+		}
+	}
+	if !parallel || len(items) < 8 {
+		for _, article := range items {
+			if err := render(article); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, len(items))
+	for worker := range 4 {
+		wg.Go(func() {
+			for i := worker; i < len(items); i += 4 {
+				if errs[i] = render(items[i]); errs[i] != nil {
+					break
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stageTemplateAssets(dir, templateDir string, keepExisting bool, cache *buildcache.Cache) error {
 	source := filepath.Join(templateDir, "assets")
 	info, err := os.Stat(source)
 	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
@@ -511,7 +594,7 @@ func stageTemplateAssets(dir, templateDir string, keepExisting bool) error {
 		return err
 	}
 	defer os.RemoveAll(staged)
-	if err := backup.CopyTree(source, staged); err != nil {
+	if err := backup.CopyCachedTree(source, staged, cache); err != nil {
 		return err
 	}
 	return os.Rename(staged, target)

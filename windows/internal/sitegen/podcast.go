@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"windows/internal/buildcache"
 	"windows/internal/siteimage"
 	"windows/internal/store"
 )
@@ -75,7 +76,7 @@ func audioMIME(name string) string {
 	}
 }
 
-func renderPodcast(dir string, site store.Site, articles []store.Article) (bool, error) {
+func renderPodcast(dir string, site store.Site, articles []store.Article, cache *buildcache.Cache) (bool, error) {
 	base := store.CanonicalSiteBase(site.Domain, site.IPNS)
 	language := site.PodcastLanguage
 	if language == "" {
@@ -109,12 +110,20 @@ func renderPodcast(dir string, site store.Site, articles []store.Article) (bool,
 		channel.Items = append(channel.Items, item)
 	}
 	if site.PodcastCoverPNG != "" && !site.Imported {
-		_, data, err := siteimage.DecodePNG(site.PodcastCoverPNG)
-		if err != nil {
-			return false, err
+		target := filepath.Join(dir, "podcastCoverArt.png")
+		key := ""
+		if cache != nil {
+			key = cache.Key("podcast-artwork", site.PodcastCoverPNG)
 		}
-		if err = os.WriteFile(filepath.Join(dir, "podcastCoverArt.png"), data, 0600); err != nil {
-			return false, err
+		if !cache.Restore(key, target) {
+			_, data, err := siteimage.DecodePNG(site.PodcastCoverPNG)
+			if err != nil {
+				return false, err
+			}
+			if err = os.WriteFile(target, data, 0600); err != nil {
+				return false, err
+			}
+			cache.Remember(key, target)
 		}
 		channel.Image = &podcastImage{Href: base + "podcastCoverArt.png"}
 	}
@@ -132,7 +141,7 @@ func renderPodcast(dir string, site store.Site, articles []store.Article) (bool,
 		return false, err
 	}
 	b = append([]byte(xml.Header), b...)
-	if err = os.WriteFile(filepath.Join(dir, "podcast.xml"), b, 0600); err != nil {
+	if err = cache.Write(filepath.Join(dir, "podcast.xml"), b); err != nil {
 		return false, err
 	}
 	return true, nil

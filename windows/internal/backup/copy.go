@@ -8,19 +8,30 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"windows/internal/buildcache"
 )
 
 // CopyTree copies a backup into an owned empty staging directory without its key.
 func CopyTree(source, destination string) error {
-	return copyTree(source, destination, false)
+	return CopyCachedTree(source, destination, nil)
+}
+
+func CopyCachedTree(source, destination string, cache *buildcache.Cache) error {
+	return copyTree(source, destination, false, false, cache)
 }
 
 // CopyWithKey is for a temporary private staging directory, never an archive.
 func CopyWithKey(source, destination string) error {
-	return copyTree(source, destination, true)
+	return copyTree(source, destination, true, false, nil)
 }
 
-func copyTree(source, destination string, includeKey bool) error {
+// LinkPublicTree is used for aliases of a completed, immutable public article.
+func LinkPublicTree(source, destination string) error {
+	return copyTree(source, destination, true, true, nil)
+}
+
+func copyTree(source, destination string, includeKey, link bool, cache *buildcache.Cache) error {
 	seen := map[string]bool{}
 	return filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -64,15 +75,10 @@ func copyTree(source, destination string, includeKey bool) error {
 		if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
 			return errors.New("备份文件在复制期间发生变化")
 		}
-		output, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if err != nil {
-			return err
+		if link && os.Link(path, target) == nil {
+			return nil
 		}
-		_, err = io.Copy(output, input)
-		if closeErr := output.Close(); err == nil {
-			err = closeErr
-		}
-		return err
+		return cache.Copy(target, input)
 	})
 }
 

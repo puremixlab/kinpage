@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
+	"windows/internal/buildcache"
 	"windows/internal/nativeui"
 	"windows/internal/publisher"
 	"windows/internal/services"
@@ -131,15 +134,33 @@ func (l *Library) stageRemote(root string, site store.Site, articles []store.Art
 	if err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "planet-remote-publish-")
+	cache, dir, err := newPublicationStage(root)
 	if err != nil {
 		return "", err
 	}
-	if err = publisher.StagePublicSite(dir, site, articles, templateDir, root); err != nil {
+	defer cache.Trim(1 << 30)
+	if err = publisher.StagePublicSiteCached(dir, site, articles, templateDir, root, cache); err != nil {
 		_ = os.RemoveAll(dir)
 		return "", err
 	}
 	return dir, nil
+}
+
+func newPublicationStage(root string) (*buildcache.Cache, string, error) {
+	cacheRoot := filepath.Join(root, "publication-cache")
+	var namespace = appVersion
+	if exe, err := os.Executable(); err == nil {
+		if info, err := os.Stat(exe); err == nil {
+			namespace += ":" + info.ModTime().UTC().Format(time.RFC3339Nano)
+		}
+	}
+	cache := buildcache.Open(cacheRoot, namespace)
+	tempRoot := ""
+	if cache != nil {
+		tempRoot = cacheRoot
+	}
+	dir, err := os.MkdirTemp(tempRoot, "planet-publication-")
+	return cache, dir, err
 }
 
 // DeploySite is an explicit manual deployment of the last saved snapshot.

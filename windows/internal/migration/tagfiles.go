@@ -81,7 +81,7 @@ func renderOriginalTagPages(archive, destination string, raw json.RawMessage, te
 	if json.Unmarshal(b, &selected) != nil || original.TemplateName == "" || original.TemplateName != selected.Name {
 		return errors.New("原模板与当前模板不一致")
 	}
-	return stageImportedPublic(archive, destination, raw, parsed.Site, parsed.Articles, templateDir, marker)
+	return stageImportedPublic(archive, destination, raw, parsed.Site, parsed.Articles, templateDir, marker, nil)
 }
 
 // Identical bytes can be retained without silently discarding unknown data.

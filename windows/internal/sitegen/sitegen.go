@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"windows/internal/buildcache"
 	"windows/internal/preview"
 	"windows/internal/services"
-	"windows/internal/siteimage"
 	"windows/internal/store"
 	"windows/internal/tagname"
 )
@@ -87,10 +87,27 @@ type replacedPages struct {
 }
 
 func Render(dir string, site store.Site, articles []store.Article) error {
-	return renderSite(dir, site, articles, replacedPages{}, preview.Markdown)
+	return renderSite(dir, site, articles, replacedPages{}, preview.Markdown, nil)
 }
 
-func renderSite(dir string, site store.Site, articles []store.Article, replaced replacedPages, renderMarkdown func(string) (string, error)) error {
+// RenderPublication builds a fresh snapshot with optional immutable file reuse.
+func RenderPublication(dir string, site store.Site, articles []store.Article, templateDir string, cache *buildcache.Cache) error {
+	if templateDir != "" {
+		return renderWithTemplateSettings(dir, site, articles, templateDir, site.TemplateSettings, "", false, cache)
+	}
+	return renderSite(dir, site, articles, replacedPages{}, publicationMarkdown(cache), cache)
+}
+
+func publicationMarkdown(cache *buildcache.Cache) func(string) (string, error) {
+	if cache == nil {
+		return preview.Markdown
+	}
+	return func(source string) (string, error) {
+		return cache.Text(cache.Key("markdown", source), func() (string, error) { return preview.Markdown(source) })
+	}
+}
+
+func renderSite(dir string, site store.Site, articles []store.Article, replaced replacedPages, renderMarkdown func(string) (string, error), cache *buildcache.Cache) error {
 	if !site.Imported {
 		var err error
 		site, err = normalizedSiteProfile(site)
@@ -118,7 +135,7 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		return err
 	}
 	if !site.Imported || site.AvatarPNG != "" {
-		if err := siteimage.WriteFiles(dir, site.AvatarPNG); err != nil {
+		if err := writeSiteArtwork(dir, site.AvatarPNG, cache); err != nil {
 			return fmt.Errorf("生成站点头像失败：%w", err)
 		}
 	}
@@ -126,7 +143,7 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 	if site.DoNotIndex {
 		robots = "User-agent: *\nDisallow: /"
 	}
-	if err := os.WriteFile(filepath.Join(dir, "robots.txt"), []byte(robots), 0600); err != nil {
+	if err := cache.Write(filepath.Join(dir, "robots.txt"), []byte(robots)); err != nil {
 		return err
 	}
 	if strings.TrimSpace(site.FarcasterManifestJSON) != "" {
@@ -134,7 +151,7 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		if err := os.MkdirAll(wellKnownDir, 0700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(wellKnownDir, "farcaster.json"), []byte(site.FarcasterManifestJSON), 0600); err != nil {
+		if err := cache.Write(filepath.Join(wellKnownDir, "farcaster.json"), []byte(site.FarcasterManifestJSON)); err != nil {
 			return err
 		}
 	}
@@ -218,10 +235,10 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		if err != nil {
 			return err
 		}
-		if err = os.WriteFile(filepath.Join(path, "article.json"), articleJSON, 0600); err != nil {
+		if err = cache.Write(filepath.Join(path, "article.json"), articleJSON); err != nil {
 			return err
 		}
-		if err = os.WriteFile(filepath.Join(path, "article.md"), []byte(article.Title+"\n\n"+article.Content), 0600); err != nil {
+		if err = cache.Write(filepath.Join(path, "article.md"), []byte(article.Title+"\n\n"+article.Content)); err != nil {
 			return err
 		}
 		if !site.Imported && hero != "" && (site.AcceptsDonation || site.JuiceboxEnabled) {
@@ -232,7 +249,7 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 				"external_url": store.CanonicalSiteBase(site.Domain, site.IPNS) + strings.TrimPrefix(articleLink(article), "/"),
 			}
 			if nftBytes, err := json.MarshalIndent(nftMeta, "", "  "); err == nil {
-				_ = os.WriteFile(filepath.Join(path, "nft.json"), nftBytes, 0600)
+				_ = cache.Write(filepath.Join(path, "nft.json"), nftBytes)
 			}
 		}
 		if seconds(article.Modified) > metadata.Updated {
@@ -254,7 +271,7 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 			return err
 		}
 		renderedPost := withArticleOutline(postBuf.String(), article.Title, article.Content)
-		if err = os.WriteFile(filepath.Join(path, "index.html"), []byte(renderedPost), 0600); err != nil {
+		if err = cache.Write(filepath.Join(path, "index.html"), []byte(renderedPost)); err != nil {
 			return err
 		}
 	}
@@ -262,7 +279,7 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "planet.json"), encoded, 0600); err != nil {
+	if err := cache.Write(filepath.Join(dir, "planet.json"), encoded); err != nil {
 		return err
 	}
 	type rssItem struct {
@@ -297,10 +314,10 @@ func renderSite(dir string, site store.Site, articles []store.Article, replaced 
 		return err
 	}
 	rss = append([]byte(xml.Header), rss...)
-	if err = os.WriteFile(filepath.Join(dir, "rss.xml"), rss, 0600); err != nil {
+	if err = cache.Write(filepath.Join(dir, "rss.xml"), rss); err != nil {
 		return err
 	}
-	hasPodcast, err := renderPodcast(dir, site, items)
+	hasPodcast, err := renderPodcast(dir, site, items, cache)
 	if err != nil {
 		return err
 	}

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"windows/internal/attachments"
+	"windows/internal/buildcache"
 	"windows/internal/store"
 )
 
@@ -16,6 +18,85 @@ type fakeNode struct {
 	added       bool
 	published   bool
 	failPublish bool
+}
+
+func TestCachedPublicationMatchesFreshBuildAfterEditAndRemoval(t *testing.T) {
+	root := t.TempDir()
+	cache := buildcache.Open(filepath.Join(root, "cache"), "test")
+	storeDB, err := store.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := storeDB.CreateSite("Site", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep, err := storeDB.SaveArticle(site.ID, "", "Keep", "**Same body**")
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, err := storeDB.SaveArticle(site.ID, "", "Change", "Old body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove, err := storeDB.SaveArticle(site.ID, "", "Remove", "Old post")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachment := filepath.Join(t.TempDir(), "photo.png")
+	if err := os.WriteFile(attachment, []byte("registered attachment"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	keep, err = attachments.Add(root, storeDB, site.ID, keep.ID, attachment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep, err = storeDB.UpdateArticleSettings(site.ID, keep.ID, "keep", 0, "", false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, after := t.TempDir(), t.TempDir()
+	if err := StagePublicSiteCached(before, site, []store.Article{keep, change, remove}, "", root, cache); err != nil {
+		t.Fatal(err)
+	}
+	change.Title, change.Content = "Changed", "New body"
+	if err := StagePublicSiteCached(after, site, []store.Article{keep, change}, "", root, cache); err != nil {
+		t.Fatal(err)
+	}
+	fresh := t.TempDir()
+	if err := StagePublicSite(fresh, site, []store.Article{keep, change}, "", root); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func(dir string) map[string]string {
+		t.Helper()
+		files := make(map[string]string)
+		if err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			name, err := filepath.Rel(dir, path)
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			files[name] = string(data)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	if !reflect.DeepEqual(snapshot(after), snapshot(fresh)) {
+		t.Fatal("cached build did not match a fresh publication")
+	}
+	oldFile, err := os.Stat(filepath.Join(before, keep.ID, "photo.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newFile, err := os.Stat(filepath.Join(after, "keep", "photo.png"))
+	if err != nil || !os.SameFile(oldFile, newFile) {
+		t.Fatalf("cached attachment was not reused by the alias: %v", err)
+	}
 }
 
 func TestStagedPodcastIncludesActualAudioAndEnclosureSize(t *testing.T) {

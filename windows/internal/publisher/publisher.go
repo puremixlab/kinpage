@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 
 	"windows/internal/attachments"
+	"windows/internal/buildcache"
 	"windows/internal/sitegen"
 	"windows/internal/store"
 )
@@ -67,35 +70,28 @@ func PublishWithAssets(node Node, tempParent string, site store.Site, articles [
 
 // StagePublicSite prepares the same public snapshot for every publishing target.
 func StagePublicSite(dir string, site store.Site, articles []store.Article, templateDir, attachmentRoot string) error {
+	return StagePublicSiteCached(dir, site, articles, templateDir, attachmentRoot, nil)
+}
+
+func StagePublicSiteCached(dir string, site store.Site, articles []store.Article, templateDir, attachmentRoot string, cache *buildcache.Cache) error {
 	var err error
 	if attachmentRoot != "" {
-		articles, err = attachments.EnrichMedia(attachmentRoot, site, articles)
+		articles, err = attachments.EnrichPublicationMedia(attachmentRoot, site, articles, cache)
 		if err != nil {
 			return fmt.Errorf("读取媒体附件失败：%w", err)
 		}
 	}
-	if templateDir != "" {
-		err = sitegen.RenderWithTemplate(dir, site, articles, templateDir)
-	} else {
-		err = sitegen.Render(dir, site, articles)
-	}
+	err = sitegen.RenderPublication(dir, site, articles, templateDir, cache)
 	if err != nil {
 		return fmt.Errorf("生成网站失败：%w", err)
 	}
 	if attachmentRoot != "" {
-		if err := attachments.CopyToSite(attachmentRoot, dir, articles); err != nil {
+		if err := attachments.CopyToPublication(attachmentRoot, dir, articles, cache); err != nil {
 			return fmt.Errorf("复制附件失败：%w", err)
 		}
 		needGrid := needsGridThumbnails(site.TemplateName, templateDir)
-		for _, article := range articles {
-			if err := attachments.GenerateVideoThumbnail(attachmentRoot, site, article, dir); err != nil {
-				return fmt.Errorf("生成视频缩略图失败：%w", err)
-			}
-			if needGrid {
-				if err := attachments.GenerateGridThumbnails(attachmentRoot, site, article, dir); err != nil {
-					return fmt.Errorf("生成网格缩略图失败：%w", err)
-				}
-			}
+		if err := stageThumbnails(attachmentRoot, dir, site, articles, needGrid, cache); err != nil {
+			return fmt.Errorf("生成缩略图失败：%w", err)
 		}
 	} else {
 		for _, article := range articles {
@@ -104,10 +100,49 @@ func StagePublicSite(dir string, site store.Site, articles []store.Article, temp
 			}
 		}
 	}
-	if err := sitegen.WriteAliases(dir, articles); err != nil {
+	if err := sitegen.WritePublicationAliases(dir, articles); err != nil {
 		return fmt.Errorf("生成文章自定义路径失败：%w", err)
 	}
 	return nil
+}
+
+func stageThumbnails(root, dir string, site store.Site, articles []store.Article, grid bool, cache *buildcache.Cache) error {
+	// Rendering validated identifiers, but older imports can contain duplicate
+	// article identifiers. Keep each output directory single-writer.
+	jobs := make(chan store.Article, len(articles))
+	seen := make(map[string]bool)
+	for _, article := range articles {
+		if article.VideoFilename == "" && !grid {
+			continue
+		}
+		key := strings.ToLower(article.ID)
+		if seen[key] {
+			for _, article := range articles {
+				if err := attachments.GeneratePublicationThumbnails(root, site, article, dir, grid, nil); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		seen[key] = true
+		jobs <- article
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	var first sync.Once
+	var result error
+	for range min(4, len(jobs)) {
+		wg.Go(func() {
+			for article := range jobs {
+				if err := attachments.GeneratePublicationThumbnails(root, site, article, dir, grid, cache); err != nil {
+					first.Do(func() { result = err })
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return result
 }
 
 // PublishDirectory publishes an already prepared public website after verifying its identity.

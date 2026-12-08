@@ -14,7 +14,7 @@ import (
 // iteration without rewriting articles and feeds.
 func RenderIndexOnly(dir string, site store.Site, articles []store.Article, templateDir string) error {
 	if strings.TrimSpace(templateDir) != "" {
-		return renderWithTemplateSettings(dir, site, articles, templateDir, site.TemplateSettings, "", true)
+		return renderWithTemplateSettings(dir, site, articles, templateDir, site.TemplateSettings, "", true, nil)
 	}
 	if !site.Imported {
 		var err error

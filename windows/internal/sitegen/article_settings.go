@@ -108,6 +108,14 @@ func validateArticleSettings(articles []store.Article) error {
 
 // WriteAliases is called after all article attachments and thumbnails are staged.
 func WriteAliases(dir string, articles []store.Article) error {
+	return writeAliases(dir, articles, backup.CopyWithKey)
+}
+
+func WritePublicationAliases(dir string, articles []store.Article) error {
+	return writeAliases(dir, articles, backup.LinkPublicTree)
+}
+
+func writeAliases(dir string, articles []store.Article, copyTree func(string, string) error) error {
 	if err := validateArticleSettings(articles); err != nil {
 		return err
 	}
@@ -121,7 +129,7 @@ func WriteAliases(dir string, articles []store.Article) error {
 		}
 		// This source is the already-generated public article directory, not a
 		// private backup root. A user-declared attachment may be named planet.key.
-		if err := backup.CopyWithKey(filepath.Join(dir, a.ID), dst); err != nil {
+		if err := copyTree(filepath.Join(dir, a.ID), dst); err != nil {
 			return err
 		}
 	}
