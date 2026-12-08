@@ -22,7 +22,7 @@ func (a *App) viewSidebar(c *ui.Context) {
 					return pal.secondary
 				}
 				if sidebarNavRow(c, "nav-overview", a.t("nav.overview"), a.mode == viewOverview, 0, func() {
-					smartFeedIcon(c, iconGrid, navIconColor(a.mode == viewOverview))
+					smartFeedIcon(c, lucide.LayoutGrid(), navIconColor(a.mode == viewOverview))
 				}, pal) {
 					a.guardUnsaved(func() {
 						a.mode = viewOverview
@@ -35,20 +35,20 @@ func (a *App) viewSidebar(c *ui.Context) {
 				ui.Box(c).PaddingX(6).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
 				ui.Box(c).Height(6)
 
-				// 1. Smart Feeds (阅读) — calm monochrome icons; color reserved for site avatars.
+				// 1. Smart Feeds (阅读) — unified Lucide outline icons matching the nav rail and toolbars.
 				ui.Text(c, a.t("nav.reading")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted).PaddingX(8).PaddingY(3)
 				if sidebarNavRow(c, "nav-today", a.t("nav.today"), a.mode == viewToday, a.totalTodayCount(), func() {
-					smartFeedIcon(c, iconSunSolid, navIconColor(a.mode == viewToday))
+					smartFeedIcon(c, lucide.Sun(), navIconColor(a.mode == viewToday))
 				}, pal) {
 					a.guardUnsaved(func() { a.openSubscriptionView(viewToday, "") })
 				}
 				if sidebarNavRow(c, "nav-unread", a.t("nav.unread"), a.mode == viewUnread, a.totalUnreadCount(), func() {
-					smartFeedIcon(c, iconCircleInsetSolid, navIconColor(a.mode == viewUnread))
+					smartFeedIcon(c, lucide.CircleDot(), navIconColor(a.mode == viewUnread))
 				}, pal) {
 					a.guardUnsaved(func() { a.openSubscriptionView(viewUnread, "") })
 				}
 				if sidebarNavRow(c, "nav-starred", a.t("nav.starred"), a.mode == viewStarred, a.totalStarredCount(), func() {
-					smartFeedIcon(c, iconStarSolid, navIconColor(a.mode == viewStarred))
+					smartFeedIcon(c, lucide.Star(), navIconColor(a.mode == viewStarred))
 				}, pal) {
 					a.guardUnsaved(func() { a.openSubscriptionView(viewStarred, "") })
 				}
