@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"windows/internal/attachments"
 	"windows/internal/store"
@@ -186,10 +185,8 @@ func (srv *Server) legacyMobilePublication(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	srv.backend.WakePublications()
-	ticker := time.NewTicker(200 * time.Millisecond)
-	defer ticker.Stop()
 	for {
-		job, ok := lib.PublishJob(task.TaskID)
+		job, ok, changed := lib.ObservePublishJob(task.TaskID)
 		if ok && job.Task.Result != nil && job.Task.Result.CID != "" {
 			writeJSON(w, http.StatusOK, map[string]string{"articleId": task.ArticleID, "cid": job.Task.Result.CID})
 			return
@@ -201,7 +198,7 @@ func (srv *Server) legacyMobilePublication(w http.ResponseWriter, r *http.Reques
 		select {
 		case <-r.Context().Done():
 			return
-		case <-ticker.C:
+		case <-changed:
 		}
 	}
 }

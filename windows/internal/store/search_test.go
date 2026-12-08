@@ -108,18 +108,18 @@ func TestSearchCacheRefreshesChangedDocuments(t *testing.T) {
 	if _, err := s.SaveSubscription(address, feed); err != nil {
 		t.Fatal(err)
 	}
-	first := s.collectSearchCandidates()
+	first := s.searchSnapshot().candidates
 	if err := s.SetSubscriptionRead(address, "x", true); err != nil {
 		t.Fatal(err)
 	}
-	afterRead := s.collectSearchCandidates()
+	afterRead := s.searchSnapshot().candidates
 	if afterRead[0].searchFeatures != first[0].searchFeatures || afterRead[1].searchFeatures != first[1].searchFeatures {
 		t.Fatal("changing read state rebuilt the search features")
 	}
 	if _, err := s.SaveArticle(site.ID, post.ID, "Post", "updatedarticle"); err != nil {
 		t.Fatal(err)
 	}
-	afterEdit := s.collectSearchCandidates()
+	afterEdit := s.searchSnapshot().candidates
 	if afterEdit[0].searchFeatures == first[0].searchFeatures || afterEdit[1].searchFeatures != first[1].searchFeatures {
 		t.Fatal("editing an article should rebuild only its search features")
 	}

@@ -102,7 +102,7 @@ func embedTokens(tokens []string) [vectorDim]float64 {
 	return vec
 }
 
-func cosineSim(a, b [vectorDim]float64) float64 {
+func cosineSim(a, b *[vectorDim]float64) float64 {
 	var dot float64
 	for i := 0; i < vectorDim; i++ {
 		dot += a[i] * b[i]
@@ -125,6 +125,14 @@ type searchText struct {
 	title       string
 	description string
 	content     string
+}
+
+type searchCorpus struct {
+	revision   uint64
+	stamp      libraryStamp
+	candidates []searchCandidate
+	postings   map[string][]int
+	avgLen     float64
 }
 
 type searchFeatures struct {
@@ -170,19 +178,24 @@ func makeSnippet(text string) string {
 	return string(chars)
 }
 
-func (s *Store) collectSearchCandidates() []searchCandidate {
+func (s *Store) searchSnapshot() *searchCorpus {
 	// Serialize cache refreshes so an older snapshot cannot replace a newer one.
 	s.searchMu.Lock()
 	defer s.searchMu.Unlock()
 
-	s.mu.Lock()
+	s.mu.RLock()
+	revision, stamp := s.data.JournalRevision, s.disk.stamp
+	if s.corpus != nil && s.corpus.revision == revision && s.corpus.stamp == stamp {
+		s.mu.RUnlock()
+		return s.corpus
+	}
 	articles := append([]Article(nil), s.data.Articles...)
 	sites := append([]Site(nil), s.data.Sites...)
 	subs := append([]Subscription(nil), s.data.Subscriptions...)
 	for i := range subs {
 		subs[i].Feed.Items = append(subs[i].Feed.Items[:0:0], subs[i].Feed.Items...)
 	}
-	s.mu.Unlock()
+	s.mu.RUnlock()
 
 	names := map[string]string{}
 	for _, site := range sites {
@@ -191,6 +204,8 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 		}
 	}
 	candidates := make([]searchCandidate, 0, len(s.searchCache))
+	postings := make(map[string][]int)
+	var totalLen float64
 	nextCache := make(map[searchDocumentID]*searchFeatures, len(s.searchCache))
 	add := func(id searchDocumentID, result SearchResult, text searchText) {
 		features := s.searchCache[id]
@@ -199,6 +214,10 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 		}
 		nextCache[id] = features
 		result.Snippet = features.snippet
+		for token := range features.tf {
+			postings[token] = append(postings[token], len(candidates))
+		}
+		totalLen += float64(features.tokenCount)
 		candidates = append(candidates, searchCandidate{result: result, searchFeatures: features})
 	}
 	for _, article := range articles {
@@ -232,7 +251,12 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 		}
 	}
 	s.searchCache = nextCache
-	return candidates
+	avgLen := 1.0
+	if len(candidates) > 0 {
+		avgLen = max(1, totalLen/float64(len(candidates)))
+	}
+	s.corpus = &searchCorpus{revision: revision, stamp: stamp, candidates: candidates, postings: postings, avgLen: avgLen}
+	return s.corpus
 }
 
 // SearchArticles performs BM25 + semantic vector Reciprocal Rank Fusion (RRF) search across active sites and subscriptions.
@@ -247,30 +271,20 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 	lowerQuery := strings.ToLower(query)
 	qTokens := tokenizeText(lowerQuery)
 	qVec := embedTokens(qTokens)
-	candidates := s.collectSearchCandidates()
+	corpus := s.searchSnapshot()
+	candidates := corpus.candidates
 	if len(candidates) == 0 {
 		return []SearchResult{}, nil
 	}
 
-	var totalLen float64
-	df := map[string]int{}
-	for _, c := range candidates {
-		totalLen += float64(c.tokenCount)
-		seen := map[string]bool{}
-		for _, tok := range qTokens {
-			if c.tf[tok] > 0 && !seen[tok] {
-				df[tok]++
-				seen[tok] = true
-			}
-		}
-	}
-	avgLen := totalLen / float64(len(candidates))
-	if avgLen < 1 {
-		avgLen = 1
-	}
 	const k1 = 1.2
 	const b = 0.75
 	nDocs := float64(len(candidates))
+	idf := make([]float64, len(qTokens))
+	for i, token := range qTokens {
+		docFreq := float64(len(corpus.postings[token]))
+		idf[i] = math.Log(1.0 + (nDocs-docFreq+0.5)/(docFreq+0.5))
+	}
 
 	type scoredIdx struct {
 		idx   int
@@ -284,15 +298,13 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 		substrMatch := strings.Contains(c.lowerTitle, lowerQuery) || strings.Contains(c.lowerBody, lowerQuery)
 		var bm25 float64
 		docLen := float64(c.tokenCount)
-		for _, tok := range qTokens {
+		for i, tok := range qTokens {
 			freq := float64(c.tf[tok])
 			if freq == 0 {
 				continue
 			}
-			docFreq := float64(df[tok])
-			idf := math.Log(1.0 + (nDocs-docFreq+0.5)/(docFreq+0.5))
-			tfNorm := (freq * (k1 + 1.0)) / (freq + k1*(1.0-b+b*(docLen/avgLen)))
-			bm25 += idf * tfNorm
+			tfNorm := (freq * (k1 + 1.0)) / (freq + k1*(1.0-b+b*(docLen/corpus.avgLen)))
+			bm25 += idf[i] * tfNorm
 		}
 		if substrMatch {
 			bm25 += 2.0
@@ -301,9 +313,10 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 			matchedKeyword[i] = true
 			bm25List = append(bm25List, scoredIdx{idx: i, score: bm25})
 		}
-		sim := cosineSim(qVec, c.vec)
-		if sim > 0.25 && (matchedKeyword[i] || len(qTokens) > 1) {
-			vecList = append(vecList, scoredIdx{idx: i, score: sim})
+		if matchedKeyword[i] || len(qTokens) > 1 {
+			if sim := cosineSim(&qVec, &c.vec); sim > 0.25 {
+				vecList = append(vecList, scoredIdx{idx: i, score: sim})
+			}
 		}
 	}
 
@@ -361,7 +374,8 @@ func (s *Store) RelatedArticles(siteID, articleID, subscriptionURL, itemKey stri
 	if limit <= 0 || limit > 20 {
 		limit = 5
 	}
-	candidates := s.collectSearchCandidates()
+	corpus := s.searchSnapshot()
+	candidates := corpus.candidates
 	targetIdx := -1
 	for i, c := range candidates {
 		if siteID != "" && articleID != "" && c.result.SiteID == siteID && c.result.ArticleID == articleID {
@@ -377,6 +391,14 @@ func (s *Store) RelatedArticles(siteID, articleID, subscriptionURL, itemKey stri
 		return []SearchResult{}, nil
 	}
 	target := candidates[targetIdx]
+	overlaps := make([]int, len(candidates))
+	for token := range target.tf {
+		if len(token) > 1 {
+			for _, index := range corpus.postings[token] {
+				overlaps[index]++
+			}
+		}
+	}
 	type scored struct {
 		res   SearchResult
 		score float64
@@ -386,14 +408,8 @@ func (s *Store) RelatedArticles(siteID, articleID, subscriptionURL, itemKey stri
 		if i == targetIdx {
 			continue
 		}
-		sim := cosineSim(target.vec, c.vec)
-		var overlap int
-		for tok := range target.tf {
-			if len(tok) > 1 && c.tf[tok] > 0 {
-				overlap++
-			}
-		}
-		score := sim + float64(overlap)*0.05
+		sim := cosineSim(&target.vec, &c.vec)
+		score := sim + float64(overlaps[i])*0.05
 		if score > 0.12 {
 			res := c.result
 			res.RelevanceScore = score

@@ -33,13 +33,15 @@ type data struct {
 }
 
 type Store struct {
-	mu   sync.Mutex
-	path string
-	data data
-	disk libraryDisk
+	mu                sync.RWMutex
+	path              string
+	data              data
+	disk              libraryDisk
+	publishJobChanges chan struct{}
 
 	searchMu    sync.Mutex
 	searchCache map[searchDocumentID]*searchFeatures
+	corpus      *searchCorpus
 }
 
 func (s *Store) Directory() string { return filepath.Dir(s.path) }
@@ -338,6 +340,10 @@ func (s *Store) write(next data) error {
 	}
 	if current, err := libraryFiles(s.path); err == nil {
 		s.disk.stamp = current
+	}
+	if len(s.data.PublishJobs) != len(next.PublishJobs) ||
+		len(next.PublishJobs) != 0 && &s.data.PublishJobs[0] != &next.PublishJobs[0] {
+		s.signalPublishJobChanges()
 	}
 	s.data = next
 	return nil

@@ -53,6 +53,7 @@ func (s *Store) ReloadIfExternallyModified() (bool, error) {
 	}
 	s.data = parsed
 	s.disk = disk
+	s.signalPublishJobChanges()
 	return true, nil
 }
 

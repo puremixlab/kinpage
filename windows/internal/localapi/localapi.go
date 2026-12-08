@@ -61,14 +61,18 @@ type Backend struct {
 }
 
 type Server struct {
-	mu       sync.Mutex
-	backend  Backend
-	server   *http.Server
-	listener net.Listener
-	root     string
-	running  bool
-	port     int
-	logs     []LogEntry
+	mu             sync.Mutex
+	backend        Backend
+	server         *http.Server
+	listener       net.Listener
+	root           string
+	running        bool
+	port           int
+	logs           []LogEntry
+	configMu       sync.Mutex
+	configPath     string
+	configInfo     os.FileInfo
+	configSnapshot storedConfig
 }
 
 func NewServer(backend Backend) *Server {
@@ -98,6 +102,10 @@ func loadStoredConfig(root string) (storedConfig, error) {
 	if err != nil {
 		return storedConfig{}, err
 	}
+	return parseStoredConfig(data)
+}
+
+func parseStoredConfig(data []byte) (storedConfig, error) {
 	var sc storedConfig
 	if err := json.Unmarshal(data, &sc); err != nil {
 		return storedConfig{}, errors.New("本地 API 配置无效")
@@ -109,6 +117,39 @@ func loadStoredConfig(root string) (storedConfig, error) {
 		sc.Username = "Planet"
 	}
 	return sc, nil
+}
+
+func (srv *Server) cachedStoredConfig(root string) (storedConfig, error) {
+	path := filepath.Join(root, "integrations", "localapi", "config.json")
+	srv.configMu.Lock()
+	defer srv.configMu.Unlock()
+	f, err := os.Open(path)
+	if err != nil {
+		srv.configInfo, srv.configSnapshot = nil, storedConfig{}
+		if errors.Is(err, os.ErrNotExist) {
+			return storedConfig{Port: 8086, Username: "Planet"}, nil
+		}
+		return storedConfig{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return storedConfig{}, err
+	}
+	if srv.configInfo != nil && srv.configPath == path && info.Size() == srv.configInfo.Size() &&
+		info.ModTime().Equal(srv.configInfo.ModTime()) && os.SameFile(srv.configInfo, info) {
+		return srv.configSnapshot, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+	if err != nil || len(data) > 1<<20 {
+		return storedConfig{}, errors.New("本地 API 配置无效")
+	}
+	cfg, err := parseStoredConfig(data)
+	if err != nil {
+		return storedConfig{}, err
+	}
+	srv.configPath, srv.configInfo, srv.configSnapshot = path, info, cfg
+	return cfg, nil
 }
 
 func SaveConfig(root string, enabled bool, port int, authEnabled bool, username, passcode string) (Config, error) {
@@ -286,7 +327,7 @@ func (srv *Server) buildHandler(root string) http.Handler {
 			})
 		}()
 
-		sc, err := loadStoredConfig(root)
+		sc, err := srv.cachedStoredConfig(root)
 		mobile := strings.HasPrefix(r.URL.Path, mobilePrefix)
 		if mobile {
 			rec.Header().Set("Cache-Control", "no-store")
