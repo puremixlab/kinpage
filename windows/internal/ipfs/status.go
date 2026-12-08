@@ -83,35 +83,22 @@ func postRPCAPI(api string, timeout time.Duration, endpoint string, maxBytes int
 }
 
 func postRPCAPIContext(parent context.Context, api string, timeout time.Duration, endpoint string, maxBytes int64, target any) error {
-	if !loopbackAPI.MatchString(api) {
-		return errors.New("Kubo API 地址无效")
-	}
 	if parent == nil {
 		parent = context.Background()
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	port := strings.TrimPrefix(api, "/ip4/127.0.0.1/tcp/")
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+endpoint, nil)
-	if err != nil {
-		return err
-	}
-	client := http.Client{
-		Transport:     &http.Transport{Proxy: nil},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	defer client.CloseIdleConnections()
-	response, err := client.Do(req)
+	response, err := openRPC(ctx, api, endpoint, nil, "")
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return formatRPCError(endpoint, response.StatusCode, response.Body)
-	}
 	if target == nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxBytes))
-		return nil
+		n, err := io.Copy(io.Discard, io.LimitReader(response.Body, maxBytes+1))
+		if n > maxBytes {
+			return errors.New("Kubo 响应超过大小限制")
+		}
+		return errors.Join(err, rpcStreamError(response))
 	}
 	b, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
 	if err != nil {
@@ -120,8 +107,50 @@ func postRPCAPIContext(parent context.Context, api string, timeout time.Duration
 	if int64(len(b)) > maxBytes {
 		return errors.New("Kubo 响应超过大小限制")
 	}
+	if err := rpcStreamError(response); err != nil {
+		return err
+	}
 	if err := json.Unmarshal(b, target); err != nil {
 		return fmt.Errorf("无法读取 Kubo 状态: %w", err)
+	}
+	return nil
+}
+
+var loopbackRPCClient = &http.Client{
+	Transport: &http.Transport{
+		MaxIdleConns:        32,
+		MaxIdleConnsPerHost: 8,
+		IdleConnTimeout:     30 * time.Second,
+	},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func openRPC(ctx context.Context, api, endpoint string, data io.Reader, contentType string) (*http.Response, error) {
+	if !loopbackAPI.MatchString(api) {
+		return nil, errors.New("Kubo API 地址无效")
+	}
+	port := strings.TrimPrefix(api, "/ip4/127.0.0.1/tcp/")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+endpoint, data)
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	response, err := loopbackRPCClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		defer response.Body.Close()
+		return nil, formatRPCError(endpoint, response.StatusCode, response.Body)
+	}
+	return response, nil
+}
+
+func rpcStreamError(response *http.Response) error {
+	if message := response.Trailer.Get("X-Stream-Error"); message != "" {
+		return errors.New(message)
 	}
 	return nil
 }

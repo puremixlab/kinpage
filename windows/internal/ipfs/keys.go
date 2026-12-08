@@ -29,18 +29,14 @@ type KeyInfo struct {
 func (c *Client) ListKeys() ([]KeyInfo, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out, err := c.run("key", "list", "-l")
-	if err != nil {
-		return nil, err
-	}
 	var keys []KeyInfo
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 {
-			keys = append(keys, KeyInfo{ID: fields[0], Name: fields[1]})
-		}
-	}
-	return keys, nil
+	ctx := context.Background()
+	err := c.commandAPI(ctx, func(api string) error {
+		var err error
+		keys, err = readKeys(ctx, api)
+		return err
+	})
+	return keys, err
 }
 
 func (c *Client) EnsureKey(name string) (string, error) {
@@ -53,11 +49,22 @@ func (c *Client) EnsureKeyContext(ctx context.Context, name string) (string, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key, err := c.lookupKey(ctx, name)
-	if err != nil || key != "" {
-		return key, err
-	}
-	return c.runContext(ctx, 3*time.Minute, "key", "gen", "--type=ed25519", name)
+	var result KeyInfo
+	err := c.commandAPI(ctx, func(api string) error {
+		keys, err := readKeys(ctx, api)
+		if err != nil {
+			return err
+		}
+		for _, key := range keys {
+			if key.Name == name {
+				result = key
+				return nil
+			}
+		}
+		query := url.Values{"arg": {name}, "type": {"ed25519"}}
+		return postRPCAPIContext(ctx, api, 3*time.Minute, "/api/v0/key/gen?"+query.Encode(), 64<<10, &result)
+	})
+	return result.ID, err
 }
 
 func (c *Client) LookupKey(name string) (string, error) {
@@ -411,15 +418,25 @@ func (c *Client) RemoveKeyIfMatches(name, identity string) error {
 }
 
 func (c *Client) lookupKey(ctx context.Context, name string) (string, error) {
-	list, err := c.runContext(ctx, 15*time.Second, c.ownedAPIArgs("key", "list", "-l")...)
-	if err != nil {
-		return "", err
-	}
-	for _, line := range strings.Split(list, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] == name {
-			return fields[0], nil
+	var id string
+	err := c.commandAPI(ctx, func(api string) error {
+		keys, err := readKeys(ctx, api)
+		if err != nil {
+			return err
 		}
-	}
-	return "", nil
+		for _, key := range keys {
+			if key.Name == name {
+				id = key.ID
+				break
+			}
+		}
+		return nil
+	})
+	return id, err
+}
+
+func readKeys(ctx context.Context, api string) ([]KeyInfo, error) {
+	var response struct{ Keys []KeyInfo }
+	err := postRPCAPIContext(ctx, api, 15*time.Second, "/api/v0/key/list", 8<<20, &response)
+	return response.Keys, err
 }

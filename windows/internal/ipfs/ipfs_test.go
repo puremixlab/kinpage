@@ -778,6 +778,35 @@ func TestOfflinePublishRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAddRPCMatchesPinnedKuboCLI(t *testing.T) {
+	executable := os.Getenv("PLANET_TEST_KUBO")
+	if executable == "" {
+		t.Skip("set PLANET_TEST_KUBO to check CID parity")
+	}
+	c := New(executable, filepath.Join(t.TempDir(), "repo"))
+	if err := c.Init(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"nested photos", "empty", ".ignored"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"index.html", "nested photos/内容.txt", ".ignored/extra.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := c.run("add", "-Qr", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Add(dir); err != nil || got != want {
+		t.Fatalf("HTTP add CID = %q, want %q (%v)", got, want, err)
+	}
+}
+
 func TestIsolatedDaemonStartsAndStops(t *testing.T) {
 	executable := os.Getenv("PLANET_TEST_KUBO")
 	if executable == "" {

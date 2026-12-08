@@ -51,10 +51,6 @@ func (c *Client) snapshot() daemonSnapshot {
 	}
 	select {
 	case <-c.exited:
-		c.process = nil
-		c.ownedAPI = ""
-		c.ownedGateway = ""
-		c.offline = false
 		return daemonSnapshot{}
 	default:
 		return daemonSnapshot{
@@ -67,8 +63,6 @@ func (c *Client) snapshot() daemonSnapshot {
 }
 
 func (c *Client) Alive() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	return c.snapshot().running
 }
 
@@ -80,10 +74,15 @@ func (c *Client) ensureCommandDaemon() (bool, error) {
 		return false, errors.New("Kubo 仓库不存在")
 	}
 	if c.process != nil {
-		if c.ownedAPI == "" {
-			return false, errors.New("Kubo API 身份未经核验")
+		select {
+		case <-c.exited:
+			c.clearDaemonState()
+		default:
+			if c.ownedAPI == "" {
+				return false, errors.New("Kubo API 身份未经核验")
+			}
+			return false, nil
 		}
-		return false, nil
 	}
 	if err := c.validateKeyAPI(); err != nil {
 		return false, err
