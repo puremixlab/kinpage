@@ -22,7 +22,7 @@ type Client struct {
 	executable   string
 	repo         string
 	process      *exec.Cmd
-	exited       chan error
+	exited       <-chan struct{}
 	ownedAPI     string
 	ownedGateway string
 	offline      bool
