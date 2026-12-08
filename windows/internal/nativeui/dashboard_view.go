@@ -81,7 +81,7 @@ func (a *App) dashboardInnerWidth(c *ui.Context) float32 {
 			sideW = 228
 		}
 	}
-	inner := winW - sideW - 72 // 36px left + 36px right horizontal padding
+	inner := winW - navRailWidth - sideW - 72 // 48px rail + 36px left + 36px right horizontal padding
 	if inner < 420 {
 		inner = 420
 	}
@@ -279,7 +279,7 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 			if badgesVisible {
 				hideBtn := ui.ButtonBase(c.Key("dash-badges-hide")).
 					Label(a.t("dashboard.badge.hide")).
-					Size(20, 20).Radius(10).Center().Cursor(ui.CursorPointer).
+					Size(22, 22).Radius(6).Center().Cursor(ui.CursorPointer).
 					Tooltip(a.t("dashboard.badge.hideTooltip")).
 					Transition(motionMicroTransition)
 				hideActive := hideBtn.Hovered() || hideBtn.FocusVisible()
@@ -288,12 +288,12 @@ func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 				} else if hideActive {
 					hideBtn.Background(pal.hover)
 				}
-				iconColor := pal.prefsMuted.Alpha(0.45)
+				iconColor := pal.prefsMuted.Alpha(0.55)
 				if railHovered || hideActive {
-					iconColor = pal.prefsMuted
+					iconColor = pal.prefsInk
 				}
 				hideBtn.Children(func() {
-					ui.Icon(c, lucide.X()).Size(11, 11).TextColor(iconColor)
+					ui.Icon(c, lucide.EyeOff()).Size(12.5, 12.5).TextColor(iconColor)
 				})
 				if hideBtn.Clicked() {
 					a.badgesHidden = true
@@ -740,7 +740,7 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 				a.siteBookmarkChip(c, "art-filter-all", a.t("common.all"), nil, -1, ui.Transparent, a.articleFilterSiteID == "", func() {
 					a.articleFilterSiteID = ""
 				})
-				if len(a.dashboard.RecentDrafts) > 1 {
+				if len(a.dashboard.RecentDrafts) > 0 {
 					a.draftBookmarkChip(c, a.tf("dashboard.draftsChip", len(a.dashboard.RecentDrafts)), a.articleFilterSiteID == dashboardFilterDrafts, func() {
 						if a.articleFilterSiteID == dashboardFilterDrafts {
 							a.articleFilterSiteID = ""
@@ -778,17 +778,14 @@ func (a *App) viewDashboardArticles(c *ui.Context, containerW float32) {
 			}
 		})
 
-		// Collect cards: when "全部" is active, the first draft is already showcased in the Hero Paper Sheet.
+		// Collect cards: include all recent drafts consistently under "全部" and single-site filters.
 		var items []dashboardCardItem
 		if a.articleFilterSiteID == dashboardFilterDrafts {
 			for _, d := range a.dashboard.RecentDrafts {
 				items = append(items, dashboardCardItem{entry: d, isDraft: true})
 			}
 		} else {
-			for i, d := range a.dashboard.RecentDrafts {
-				if a.articleFilterSiteID == "" && i == 0 {
-					continue
-				}
+			for _, d := range a.dashboard.RecentDrafts {
 				if a.articleFilterSiteID != "" && d.SiteID != a.articleFilterSiteID {
 					continue
 				}

@@ -145,6 +145,9 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 	}
 	var candidates []searchCandidate
 	for _, article := range articles {
+		if article.Removed {
+			continue
+		}
 		name, ok := names[article.SiteID]
 		if !ok {
 			continue

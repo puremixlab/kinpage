@@ -233,30 +233,30 @@ type App struct {
 	templatePreview templatePreviewState
 
 	// Native platform hooks (TTS, external browser preview, embedded WebView, image loader).
-	speaker          Speaker
-	openExternal     func(string) error
-	copyClipboard    func(string)
-	newWebView       WebViewFactory
-	imgLoader        *imageLoader
-	subShowWebView   bool
-	subWebView       WebViewHost
-	subWebViewURL    string
-	pal              macPalette
-	locale           Locale
-	publicGateway    atomic.Value
-	onLocaleChange   func(Locale)
-	bitmapCache      map[bitmapDataKey]*ui.Bitmap
-	settingsMenuOpen bool
-	sidebarCollapsed bool
-	postsCollapsed   bool
-	prefsPath        string
-	lastSavedPrefs   layoutPrefs
-	siteOrder        []string
-	subOrder         []string
-	appIcon          resources.AppIcon
-	appIconPreviews  map[resources.AppIcon]*ui.Bitmap
-	applyAppIcon     func(resources.AppIcon) error
-	applyShortcut    func(resources.AppIcon, bool) (bool, error)
+	speaker             Speaker
+	openExternal        func(string) error
+	copyClipboard       func(string)
+	newWebView          WebViewFactory
+	imgLoader           *imageLoader
+	subShowWebView      bool
+	subWebView          WebViewHost
+	subWebViewURL       string
+	pal                 macPalette
+	locale              Locale
+	publicGateway       atomic.Value
+	onLocaleChange      func(Locale)
+	bitmapCache         map[bitmapDataKey]*ui.Bitmap
+	settingsPopoverOpen bool
+	sidebarCollapsed    bool
+	postsCollapsed      bool
+	prefsPath           string
+	lastSavedPrefs      layoutPrefs
+	siteOrder           []string
+	subOrder            []string
+	appIcon             resources.AppIcon
+	appIconPreviews     map[resources.AppIcon]*ui.Bitmap
+	applyAppIcon        func(resources.AppIcon) error
+	applyShortcut       func(resources.AppIcon, bool) (bool, error)
 
 	desktopPetPrefs    desktopPetPrefs
 	desktopPet         *desktoppet.Window
@@ -683,8 +683,24 @@ func (a *App) saveCurrentDraft() bool {
 	return true
 }
 
+func (a *App) isCurrentArticlePublishInFlight() (store.PublishJob, bool) {
+	if !a.editing || a.selectedSiteID == "" || a.activeArticleID == "" || a.activeDraftID != "" || a.isEditorDirty() {
+		return store.PublishJob{}, false
+	}
+	return a.activeArticlePublishJob(a.selectedSiteID, a.activeArticleID)
+}
+
 func (a *App) publishCurrentDraft() {
 	if !a.editing || a.selectedSiteID == "" || a.backend == nil {
+		return
+	}
+	if strings.TrimSpace(a.editorTitle) == "" {
+		a.setError(a.t("status.publishTitleRequired"))
+		return
+	}
+	if job, ok := a.isCurrentArticlePublishInFlight(); ok {
+		a.setInfoStatus(a.tf("status.articleAlreadyPublishing", a.publishJobLabel(job)))
+		a.publicationHistory = publishHistoryState{open: true, taskID: job.Task.TaskID}
 		return
 	}
 	tagsJSON, err := a.marshalEditorTags()

@@ -90,6 +90,8 @@ type articleRowProps struct {
 	isPage      bool
 	navWeight   int // >0 when included in navigation
 	attachments int
+	statusBadge string
+	statusTone  string
 	locale      Locale
 }
 
@@ -163,12 +165,24 @@ func articleRow(c *ui.Context, p articleRowProps, pal macPalette) ui.Element {
 					}
 
 					// Row 3: Compact metadata / media / source tags (no redundant "草稿" badge).
-					hasFooter := p.isPage || p.navWeight > 0 || p.attachments > 0 || p.sourceLabel != ""
+					hasFooter := p.statusBadge != "" || p.isPage || p.navWeight > 0 || p.attachments > 0 || p.sourceLabel != ""
 					if hasFooter {
 						ui.Row(c).AlignItems(ui.Center).Gap(6).AlignSelf(ui.Stretch).Children(func() {
 							outlinedPill := func(text string) {
 								ui.Box(c).Padding(1, 5, 1, 5).Radius(4).Border(0.5, badgeBorder).Shrink(0).Children(func() {
 									ui.Text(c, text).Font(macPlanetFont).FontSize(10.5).TextColor(metaColor).NoWrap()
+								})
+							}
+							if p.statusBadge != "" {
+								fg, bg := pal.amber, pal.amber.Alpha(0.12)
+								switch p.statusTone {
+								case "publishing":
+									fg, bg = pal.accent, pal.accent.Alpha(0.12)
+								case "failed":
+									fg, bg = pal.danger, pal.danger.Alpha(0.12)
+								}
+								ui.Box(c).Padding(1, 6, 1, 6).Radius(4).Background(bg).Border(0.5, fg.Alpha(0.32)).Shrink(0).Children(func() {
+									ui.Text(c, p.statusBadge).Font(macPlanetFont).FontSize(10.5).FontWeight(600).TextColor(fg).NoWrap()
 								})
 							}
 							loc := p.locale

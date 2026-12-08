@@ -48,9 +48,6 @@ func submitDelayedFollow(t *testing.T, app *App, tt *ui.Tester, backend *waiting
 	t.Helper()
 	const address = "https://example.test/feed.xml"
 	tt.Frame()
-	if err := tt.Click("设置"); err != nil {
-		t.Fatal(err)
-	}
 	if err := tt.Click("关注站点…"); err != nil {
 		t.Fatal(err)
 	}

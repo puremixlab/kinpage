@@ -165,7 +165,7 @@ func (s *Store) AcceptDesktopPublication(siteID, articleID string) (PublishTask,
 	}
 	title := site.Name
 	if articleID != "" {
-		i := slices.IndexFunc(s.data.Articles, func(a Article) bool { return a.SiteID == site.ID && a.ID == articleID })
+		i := slices.IndexFunc(s.data.Articles, func(a Article) bool { return a.SiteID == site.ID && a.ID == articleID && !a.Removed })
 		if i == -1 {
 			return PublishTask{}, ErrInvalidPublication
 		}

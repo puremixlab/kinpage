@@ -177,7 +177,7 @@ func TestDashboardBadgesWallHideAndPersistence(t *testing.T) {
 	tt.Frame()
 	persistedPos := app.badgePositions["active_days"]
 
-	if err := tt.Click("收起徽章"); err != nil {
+	if err := tt.Click("收起全部徽章"); err != nil {
 		t.Fatalf("expected hide badges button to work: %v", err)
 	}
 	if !app.badgesHidden {
@@ -242,14 +242,14 @@ func TestBadgeShowcaseCloseClearsHiddenTitleBar(t *testing.T) {
 	app.badgeWallOpen = true
 	tt.Frame()
 
-	rect, ok := tt.Find("关闭")
+	rect, ok := tt.Find("关闭详情")
 	if !ok {
 		t.Fatal("expected badge showcase close button to render")
 	}
 	if rect.Y < 64 {
 		t.Fatalf("expected badge showcase close button below 44px caption bar with >=20px clearance, got Y=%.1f", rect.Y)
 	}
-	if err := tt.Click("关闭"); err != nil {
+	if err := tt.Click("关闭详情"); err != nil {
 		t.Fatalf("click close button: %v", err)
 	}
 	if app.badgeWallOpen {

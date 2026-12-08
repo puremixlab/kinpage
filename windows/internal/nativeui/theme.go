@@ -80,15 +80,15 @@ func paletteFor(dark bool) macPalette {
 	if dark {
 		return macPalette{
 			dark:            true,
-			sidebar:         ui.Hex("#232325"),
+			sidebar:         ui.Hex("#202126"),
 			canvas:          ui.Hex("#1c1c1e"),
 			subtle:          ui.Hex("#2c2c2e"),
 			footer:          ui.Hex("#242426"),
-			hover:           ui.RGBA(255, 255, 255, 0.07),
-			active:          ui.RGBA(255, 255, 255, 0.12),
-			sidebarSelected: ui.RGBA(255, 255, 255, 0.13),
+			hover:           ui.RGBA(255, 255, 255, 0.06),
+			active:          ui.RGBA(255, 255, 255, 0.11),
+			sidebarSelected: ui.RGBA(255, 255, 255, 0.10),
 			searchBg:        ui.RGBA(255, 255, 255, 0.06),
-			line:            ui.Hex("#343437"),
+			line:            ui.Hex("#32343a"),
 			controlLine:     ui.Hex("#48484a"),
 			ink:             ui.Hex("#f5f5f7"),
 			secondary:       ui.Hex("#c7c7cc"),
@@ -122,15 +122,15 @@ func paletteFor(dark bool) macPalette {
 	}
 	return macPalette{
 		dark:            false,
-		sidebar:         ui.Hex("#ececec"),
+		sidebar:         ui.Hex("#f4f5f8"),
 		canvas:          ui.Hex("#ffffff"),
-		subtle:          ui.Hex("#f5f5f7"),
-		footer:          ui.Hex("#f7f7f9"),
-		hover:           ui.RGBA(0, 0, 0, 0.05),
-		active:          ui.RGBA(0, 0, 0, 0.09),
-		sidebarSelected: ui.RGBA(0, 0, 0, 0.085),
-		searchBg:        ui.RGBA(0, 0, 0, 0.045),
-		line:            ui.Hex("#e2e2e5"),
+		subtle:          ui.Hex("#f5f6f9"),
+		footer:          ui.Hex("#f7f8fa"),
+		hover:           ui.RGBA(15, 23, 42, 0.045),
+		active:          ui.RGBA(15, 23, 42, 0.08),
+		sidebarSelected: ui.Hex("#ffffff"),
+		searchBg:        ui.RGBA(15, 23, 42, 0.045),
+		line:            ui.Hex("#e5e7ec"),
 		controlLine:     ui.Hex("#c7c7cc"),
 		ink:             ui.Hex("#1d1d1f"),
 		secondary:       ui.Hex("#515154"),
@@ -149,7 +149,7 @@ func paletteFor(dark bool) macPalette {
 		shadowColor:     ui.RGBA(0, 0, 0, 0.14),
 		popoverShadow:   ui.RGBA(0, 0, 0, 0.12),
 
-		prefsSidebar:         ui.Hex("#f1f2f5"),
+		prefsSidebar:         ui.Hex("#eff1f5"),
 		prefsCanvas:          ui.Hex("#f7f8fa"),
 		prefsCard:            ui.Hex("#ffffff"),
 		prefsCardBorder:      ui.RGBA(15, 23, 42, 0.08),
@@ -328,8 +328,16 @@ func sidebarNavRowWithStatusElem(c *ui.Context, key, label string, selected bool
 		rest = pal.sidebarSelected
 		hover = pal.sidebarSelected
 	}
-	return interactiveRow(c, key, label, rest, hover, active).
-		MinHeight(30).Radius(6).PaddingX(8).PaddingY(5).
+	row := interactiveRow(c, key, label, rest, hover, active).
+		MinHeight(30).Radius(7).PaddingX(8).PaddingY(5)
+	if selected {
+		if pal.dark {
+			row.Border(0.5, ui.RGBA(255, 255, 255, 0.09))
+		} else {
+			row.Border(0.5, ui.RGBA(15, 23, 42, 0.06)).Shadow(0, 1, 2, 0, ui.RGBA(15, 23, 42, 0.05))
+		}
+	}
+	return row.
 		Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Grow(1).MinWidth(0).Children(func() {
 				if leading != nil {

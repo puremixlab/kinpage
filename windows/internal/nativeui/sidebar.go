@@ -3,7 +3,6 @@ package nativeui
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
-	"github.com/lobehub/lobe-mygo/pkg/overlay"
 	"windows/internal/store"
 )
 
@@ -23,7 +22,7 @@ func (a *App) viewSidebar(c *ui.Context) {
 					return pal.secondary
 				}
 				if sidebarNavRow(c, "nav-overview", a.t("nav.overview"), a.mode == viewOverview, 0, func() {
-					smartFeedIcon(c, iconGrid, navIconColor(a.mode == viewOverview))
+					smartFeedIcon(c, lucide.LayoutGrid(), navIconColor(a.mode == viewOverview))
 				}, pal) {
 					a.guardUnsaved(func() {
 						a.mode = viewOverview
@@ -36,27 +35,49 @@ func (a *App) viewSidebar(c *ui.Context) {
 				ui.Box(c).PaddingX(6).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
 				ui.Box(c).Height(6)
 
-				// 1. Smart Feeds (阅读) — calm monochrome icons; color reserved for site avatars.
+				// 1. Smart Feeds (阅读) — unified Lucide outline icons matching the nav rail and toolbars.
 				ui.Text(c, a.t("nav.reading")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted).PaddingX(8).PaddingY(3)
 				if sidebarNavRow(c, "nav-today", a.t("nav.today"), a.mode == viewToday, a.totalTodayCount(), func() {
-					smartFeedIcon(c, iconSunSolid, navIconColor(a.mode == viewToday))
+					smartFeedIcon(c, lucide.Sun(), navIconColor(a.mode == viewToday))
 				}, pal) {
 					a.guardUnsaved(func() { a.openSubscriptionView(viewToday, "") })
 				}
 				if sidebarNavRow(c, "nav-unread", a.t("nav.unread"), a.mode == viewUnread, a.totalUnreadCount(), func() {
-					smartFeedIcon(c, iconCircleInsetSolid, navIconColor(a.mode == viewUnread))
+					smartFeedIcon(c, lucide.CircleDot(), navIconColor(a.mode == viewUnread))
 				}, pal) {
 					a.guardUnsaved(func() { a.openSubscriptionView(viewUnread, "") })
 				}
 				if sidebarNavRow(c, "nav-starred", a.t("nav.starred"), a.mode == viewStarred, a.totalStarredCount(), func() {
-					smartFeedIcon(c, iconStarSolid, navIconColor(a.mode == viewStarred))
+					smartFeedIcon(c, lucide.Star(), navIconColor(a.mode == viewStarred))
 				}, pal) {
 					a.guardUnsaved(func() { a.openSubscriptionView(viewStarred, "") })
 				}
 
-				// 2. My Planets (我的站点) — clean section header without inline '+' button.
+				// 2. My Planets (我的站点) with contextual '+' to create a site.
 				ui.Box(c).Height(12)
-				ui.Text(c, a.t("nav.mySites")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted).PaddingX(8).PaddingY(3)
+				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(3, 4, 3, 8).Children(func() {
+					ui.Text(c, a.t("nav.mySites")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted)
+					addSiteBtn := ui.ButtonBase(c.Key("sidebar-new-site")).Label(a.t("nav.newSiteEllipsis")).
+						Size(20, 20).Radius(5).Center().Cursor(ui.CursorPointer).
+						Tooltip(a.t("dashboard.newSiteTooltip")).Transition(rowHoverTransition)
+					iconColor := pal.muted
+					if addSiteBtn.Pressed() {
+						addSiteBtn.Background(pal.active)
+						iconColor = pal.ink
+					} else if addSiteBtn.Hovered() || addSiteBtn.FocusVisible() {
+						addSiteBtn.Background(pal.hover)
+						iconColor = pal.ink
+					}
+					addSiteBtn.Children(func() {
+						ui.Icon(c, lucide.Plus()).Size(12.5, 12.5).TextColor(iconColor)
+					})
+					if addSiteBtn.Clicked() {
+						a.newSiteName = ""
+						a.newSiteAbout = ""
+						a.createSiteError = ""
+						a.createSiteOpen = true
+					}
+				})
 				var activeSites, archivedSites []struct {
 					idx  int
 					site store.Site
@@ -137,9 +158,30 @@ func (a *App) viewSidebar(c *ui.Context) {
 					}
 				}
 
-				// 3. Following Planets (关注) — clean section header without inline '+' button.
+				// 3. Following Planets (关注) with contextual '+' to follow a site.
 				ui.Box(c).Height(12)
-				ui.Text(c, a.t("nav.following")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted).PaddingX(8).PaddingY(3)
+				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(3, 4, 3, 8).Children(func() {
+					ui.Text(c, a.t("nav.following")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.muted)
+					followBtn := ui.ButtonBase(c.Key("sidebar-follow-site")).Label(a.t("nav.followSiteEllipsis")).
+						Size(20, 20).Radius(5).Center().Cursor(ui.CursorPointer).
+						Tooltip(a.t("dialog.follow.title")).Transition(rowHoverTransition)
+					iconColor := pal.muted
+					if followBtn.Pressed() {
+						followBtn.Background(pal.active)
+						iconColor = pal.ink
+					} else if followBtn.Hovered() || followBtn.FocusVisible() {
+						followBtn.Background(pal.hover)
+						iconColor = pal.ink
+					}
+					followBtn.Children(func() {
+						ui.Icon(c, lucide.Plus()).Size(12.5, 12.5).TextColor(iconColor)
+					})
+					if followBtn.Clicked() {
+						a.followAddress = ""
+						a.followErr = ""
+						a.followModalOpen = true
+					}
+				})
 				if len(a.subscriptions) == 0 {
 					ui.Text(c, a.t("nav.noFollowing")).Font(macPlanetFont).FontSize(12).TextColor(pal.muted).PaddingX(8).PaddingY(4)
 				}
@@ -161,158 +203,6 @@ func (a *App) viewSidebar(c *ui.Context) {
 					}
 				}
 			})
-		})
-
-		// Sidebar bottom bar (44px):
-		// Left: Settings popover anchored cleanly above the button; Right: IPFS status popover.
-		hairlineH(c, pal)
-		ui.Row(c).Height(44).Padding(0, 10, 0, 10).AlignItems(ui.Center).Justify(ui.SpaceBetween).Background(pal.bottomBg).Shrink(0).AlignSelf(ui.Stretch).Children(func() {
-			settingsLabel := a.t("nav.settings")
-			settingsBtn := ui.ButtonBase(c.Key("sidebar-settings-menu")).Label(settingsLabel).MinHeight(30).
-				Radius(6).PaddingX(7).Cursor(ui.CursorPointer).Tooltip(settingsLabel).Transition(rowHoverTransition)
-			if a.settingsMenuOpen {
-				settingsBtn.Background(pal.active)
-			} else if settingsBtn.Hovered() {
-				settingsBtn.Background(pal.hover)
-			}
-			settingsBtn.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Icon(c, lucide.Settings()).Size(14, 14).TextColor(pal.secondary).Shrink(0)
-					ui.Text(c, settingsLabel).Font(macPlanetFont).FontSize(12.5).TextColor(pal.ink).NoWrap()
-				})
-			})
-			if settingsBtn.Clicked() {
-				a.settingsMenuOpen = !a.settingsMenuOpen
-			}
-			ui.PopoverBase(c, settingsBtn, &a.settingsMenuOpen, func(panel ui.Element) {
-				panel.AttachTo(settingsBtn, ui.AnchorTopLeft, ui.AnchorBottomLeft).Margin(0, 0, 8, 0).
-					Padding(6).Radius(10).Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
-					Shadow(0, 10, 28, 0, pal.shadowColor).
-					Children(func() {
-						a.viewSettingsPopoverContent(c)
-					})
-			})
-
-			dotColor := pal.green
-			ipfsLabel := a.t("ipfs.online")
-			st := a.ipfsModal.status
-			switch {
-			case st.Disabled:
-				dotColor = pal.muted
-				ipfsLabel = a.t("ipfs.disabled")
-			case st.Running && st.Online:
-				dotColor = pal.green
-				if st.Peers > 0 {
-					ipfsLabel = a.tf("ipfs.onlinePeers", st.Peers)
-				}
-			case st.Running:
-				dotColor = pal.amber
-				ipfsLabel = a.t("ipfs.local")
-			default:
-				dotColor = pal.danger
-				ipfsLabel = a.t("ipfs.offline")
-			}
-
-			ipfsBtn := ui.ButtonBase(c.Key("sys-ipfs")).Label(a.t("ipfs.node")).MinHeight(30).
-				Radius(6).PaddingX(6).Cursor(ui.CursorPointer).Tooltip(a.t("ipfs.viewStatus")).Transition(rowHoverTransition)
-			if a.ipfsModal.open {
-				ipfsBtn.Background(pal.active)
-			} else if ipfsBtn.Hovered() {
-				ipfsBtn.Background(pal.hover)
-			}
-			ipfsBtn.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-					ui.Box(c).Size(10, 10).Radius(5).Background(dotColor).Shrink(0)
-					ui.Text(c, ipfsLabel).Font(macPlanetFont).FontSize(12.5).TextColor(pal.ink).NoWrap()
-				})
-			})
-			wasOpen := a.ipfsModal.open
-			overlay.Popover(c, ipfsBtn, &a.ipfsModal.open, overlay.PopoverProps{Placement: overlay.Top}, func() {
-				a.viewIPFSPopoverContent(c)
-			})
-			if !wasOpen && a.ipfsModal.open {
-				a.refreshIPFSModal()
-			}
-		})
-	})
-}
-
-// viewSettingsPopoverContent renders the ChatGPT-style compact Settings popover
-// anchored cleanly above the bottom-left Settings button without covering it.
-func (a *App) viewSettingsPopoverContent(c *ui.Context) {
-	pal := a.pal
-	popRow := func(key string, icon *ui.SVG, label, shortcut string, onClick func()) {
-		row := interactiveRow(c, key, label, ui.Transparent, pal.hover, pal.active).
-			MinHeight(30).Radius(6).Padding(4, 10, 4, 10).
-			Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Grow(1).MinWidth(0).Children(func() {
-					if icon != nil {
-						ui.Icon(c, icon).Size(14, 14).TextColor(pal.secondary).Shrink(0)
-					}
-					ui.Text(c, label).Font(macPlanetFont).FontSize(12.5).TextColor(pal.ink).Grow(1).NoWrap()
-					if shortcut != "" {
-						ui.Text(c, shortcut).Font(macPlanetFont).FontSize(11).TextColor(pal.muted).NoWrap().Shrink(0)
-					}
-				})
-			})
-		if row.Clicked() {
-			a.settingsMenuOpen = false
-			onClick()
-		}
-	}
-
-	ui.Column(c).Width(244).Padding(4).Gap(3).Children(func() {
-		popRow("sm-new-site", lucide.Plus(), a.t("nav.newSiteEllipsis"), "", func() {
-			a.newSiteName = ""
-			a.newSiteAbout = ""
-			a.createSiteError = ""
-			a.createSiteOpen = true
-		})
-		popRow("sm-follow-site", lucide.Rss(), a.t("nav.followSiteEllipsis"), "", func() {
-			a.followAddress = ""
-			a.followErr = ""
-			a.followModalOpen = true
-		})
-
-		ui.Box(c).PaddingY(2).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
-
-		popRow("sm-quick-post", lucide.MessageSquarePlus(), a.t("menu.quickPost"), "Ctrl+D", func() {
-			a.openQuickPost()
-		})
-		popRow("sm-open-ipfs", lucide.Globe(), a.t("menu.openIPFS"), "Ctrl+O", func() {
-			a.openIPFSResourceModal()
-		})
-
-		ui.Box(c).PaddingY(2).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
-
-		// Inline language quick switcher.
-		ui.Column(c).Padding(4, 8, 4, 8).Gap(6).AlignSelf(ui.Stretch).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Icon(c, lucide.Globe()).Size(13, 13).TextColor(pal.muted).Shrink(0)
-				ui.Text(c, a.t("menu.language")).Font(macPlanetFont).FontSize(11.5).FontWeight(500).TextColor(pal.muted)
-			})
-			locales := SupportedLocales()
-			labels := make([]string, len(locales))
-			curIdx := 0
-			for i, loc := range locales {
-				labels[i] = LocaleDisplayName(loc)
-				if a.Locale() == loc {
-					curIdx = i
-				}
-			}
-			prevIdx := curIdx
-			macSegmented(c, "sm-locale-seg", &curIdx, labels, pal)
-			if curIdx != prevIdx && curIdx >= 0 && curIdx < len(locales) {
-				chosen := locales[curIdx]
-				a.SetLocale(chosen)
-				a.setStatus(a.tf("status.languageSwitched", LocaleDisplayName(chosen)))
-			}
-		})
-
-		ui.Box(c).PaddingY(2).AlignSelf(ui.Stretch).Children(func() { hairlineH(c, pal) })
-
-		popRow("sm-more-settings", lucide.Settings(), a.t("menu.moreSettings"), "Ctrl+,", func() {
-			a.openToolsModal(toolsTabGeneral)
 		})
 	})
 }

@@ -26,33 +26,34 @@ import (
 )
 
 type fakeBackend struct {
-	sites         []store.Site
-	removedSites  []store.Site
-	articles      []store.Article
-	drafts        []store.Draft
-	activity      []store.DailyActivity
-	subsMu        sync.Mutex
-	subscriptions []store.Subscription
-	folders       []store.PublishedFolder
-	ipfsStatus    ipfs.KuboStatus
-	ipfsRepoSize  int64
-	offlineUsage  offline.Usage
-	gcCount       int
-	preventSleep  bool
-	rebuildCalls  []string
-	deployCalls   []string
-	publishJobs   []store.PublishJob
-	holdPublishes bool
-	xConfigured   bool
-	tgConfigured  bool
-	aggSynced     int
-	aiConfig      services.AIConfig
-	apiStatus     localapi.Status
-	ipnsKeys      []ipfs.KeyInfo
-	deployInfos   map[string]DeploymentSummary
-	appLogs       []applog.Entry
-	nextID        int
-	nextFile      string
+	sites           []store.Site
+	removedSites    []store.Site
+	removedArticles []store.Article
+	articles        []store.Article
+	drafts          []store.Draft
+	activity        []store.DailyActivity
+	subsMu          sync.Mutex
+	subscriptions   []store.Subscription
+	folders         []store.PublishedFolder
+	ipfsStatus      ipfs.KuboStatus
+	ipfsRepoSize    int64
+	offlineUsage    offline.Usage
+	gcCount         int
+	preventSleep    bool
+	rebuildCalls    []string
+	deployCalls     []string
+	publishJobs     []store.PublishJob
+	holdPublishes   bool
+	xConfigured     bool
+	tgConfigured    bool
+	aggSynced       int
+	aiConfig        services.AIConfig
+	apiStatus       localapi.Status
+	ipnsKeys        []ipfs.KeyInfo
+	deployInfos     map[string]DeploymentSummary
+	appLogs         []applog.Entry
+	nextID          int
+	nextFile        string
 }
 
 func (f *fakeBackend) Dashboard() (store.DashboardSnapshot, error) {
@@ -729,11 +730,44 @@ func (f *fakeBackend) UpdateArticleSettings(siteID, articleID, slug string, arti
 func (f *fakeBackend) DeleteArticle(siteID, articleID string) error {
 	for i := range f.articles {
 		if f.articles[i].SiteID == siteID && f.articles[i].ID == articleID {
+			art := f.articles[i]
+			now := time.Now().UTC()
+			art.Removed = true
+			art.RemovedAt = &now
+			f.removedArticles = append(f.removedArticles, art)
 			f.articles = append(f.articles[:i], f.articles[i+1:]...)
 			return nil
 		}
 	}
 	return nil
+}
+
+func (f *fakeBackend) RemovedArticles() ([]store.Article, error) {
+	return append([]store.Article(nil), f.removedArticles...), nil
+}
+
+func (f *fakeBackend) RestoreArticle(siteID, articleID string) (store.Article, error) {
+	for i := range f.removedArticles {
+		if f.removedArticles[i].SiteID == siteID && f.removedArticles[i].ID == articleID {
+			art := f.removedArticles[i]
+			art.Removed = false
+			art.RemovedAt = nil
+			f.removedArticles = append(f.removedArticles[:i], f.removedArticles[i+1:]...)
+			f.articles = append(f.articles, art)
+			return art, nil
+		}
+	}
+	return store.Article{}, fmt.Errorf("removed article not found")
+}
+
+func (f *fakeBackend) PermanentlyDeleteArticle(siteID, articleID string) error {
+	for i := range f.removedArticles {
+		if f.removedArticles[i].SiteID == siteID && f.removedArticles[i].ID == articleID {
+			f.removedArticles = append(f.removedArticles[:i], f.removedArticles[i+1:]...)
+			return nil
+		}
+	}
+	return fmt.Errorf("removed article not found")
 }
 
 func (f *fakeBackend) SetSiteArchived(siteID string, archived bool) (store.Site, error) {
@@ -1127,10 +1161,7 @@ func TestNativeUIUnsavedGuardAndArticleActions(t *testing.T) {
 	tt := ui.NewTester(app.View, 1280, 820)
 	tt.Frame()
 
-	// Quick Post via sidebar bottom-left Settings popover.
-	if err := tt.Click("设置"); err != nil {
-		t.Fatalf("failed to open settings popover: %v", err)
-	}
+	// Quick Post directly from Dashboard toolbar.
 	if err := tt.Click("快捷发文"); err != nil {
 		t.Fatalf("failed to open quick post: %v", err)
 	}

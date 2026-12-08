@@ -150,6 +150,13 @@ func (a *App) refreshToolsTab(tab int) {
 		} else {
 			a.removedSites.sites = list
 		}
+		if arts, err := a.backend.RemovedArticles(); err != nil {
+			if m.err == "" {
+				m.err = err.Error()
+			}
+		} else {
+			a.removedSites.articles = arts
+		}
 	}
 }
 
@@ -638,39 +645,79 @@ func (a *App) viewToolsTrash(c *ui.Context) {
 	pal := a.pal
 	m := &a.toolsModal
 	sites := a.removedSites.sites
-	if len(sites) == 0 {
+	articles := a.removedSites.articles
+	if len(sites) == 0 && len(articles) == 0 {
 		settingsEmptyState(c, "trash-empty-state", lucide.Trash2(), a.t("dialog.removedSites.empty"), "", pal)
 		return
 	}
-	macInsetCard(c, pal, func() {
-		for i, s := range sites {
-			sid := s.ID
-			if i > 0 {
-				prefsHairlineH(c, pal)
+	if len(sites) > 0 {
+		ui.Text(c, a.t("trash.sitesHeading")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.prefsMuted).Padding(0, 4, 2, 4)
+		macInsetCard(c, pal, func() {
+			for i, s := range sites {
+				sid := s.ID
+				if i > 0 {
+					prefsHairlineH(c, pal)
+				}
+				ui.Row(c.Key("settings-rm-site-" + sid)).PaddingY(4).Gap(8).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
+					ui.Text(c, a.fallbackTitle(s.Name)).Font(macPlanetFont).FontSize(13).FontWeight(500).TextColor(pal.prefsInk).Grow(1)
+					if macPrimaryButtonSmall(c, "settings-restore-site-"+sid, a.t("common.restore"), pal) {
+						if _, err := a.backend.RestoreSite(sid); err != nil {
+							m.err = err.Error()
+						} else {
+							m.err = ""
+							a.Reload()
+							a.refreshToolsTab(toolsTabTrash)
+							a.setStatus(a.t("status.siteRestored"))
+						}
+					}
+					if macSecondaryButton(c, "settings-purge-site-"+sid, a.t("dialog.removedSites.purgeBtn"), pal) {
+						if err := a.backend.PermanentlyDeleteSite(sid); err != nil {
+							m.err = err.Error()
+						} else {
+							m.err = ""
+							a.refreshToolsTab(toolsTabTrash)
+						}
+					}
+				})
 			}
-			ui.Row(c.Key("settings-rm-site-" + sid)).PaddingY(4).Gap(8).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
-				ui.Text(c, a.fallbackTitle(s.Name)).Font(macPlanetFont).FontSize(13).FontWeight(500).TextColor(pal.prefsInk).Grow(1)
-				if macPrimaryButtonSmall(c, "settings-restore-site-"+sid, a.t("common.restore"), pal) {
-					if _, err := a.backend.RestoreSite(sid); err != nil {
-						m.err = err.Error()
-					} else {
-						m.err = ""
-						a.Reload()
-						a.refreshToolsTab(toolsTabTrash)
-						a.setStatus(a.t("status.siteRestored"))
-					}
+		})
+	}
+	if len(articles) > 0 {
+		ui.Text(c, a.t("trash.articlesHeading")).Font(macPlanetFont).FontSize(11).FontWeight(600).TextColor(pal.prefsMuted).Padding(6, 4, 2, 4)
+		macInsetCard(c, pal, func() {
+			for i, art := range articles {
+				aid, sid := art.ID, art.SiteID
+				if i > 0 {
+					prefsHairlineH(c, pal)
 				}
-				if macSecondaryButton(c, "settings-purge-site-"+sid, a.t("dialog.removedSites.purgeBtn"), pal) {
-					if err := a.backend.PermanentlyDeleteSite(sid); err != nil {
-						m.err = err.Error()
-					} else {
-						m.err = ""
-						a.refreshToolsTab(toolsTabTrash)
+				ui.Row(c.Key("settings-rm-art-" + aid)).PaddingY(4).Gap(8).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
+					ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, a.fallbackTitle(art.Title)).Font(macPlanetFont).FontSize(13).FontWeight(500).TextColor(pal.prefsInk).MaxLines(1).Ellipsis("…")
+						ui.Text(c, a.trashSiteName(sid)).Font(macPlanetFont).FontSize(11).TextColor(pal.prefsMuted).MaxLines(1).Ellipsis("…")
+					})
+					if macPrimaryButtonSmall(c, "settings-restore-art-"+aid, a.t("common.restore"), pal) {
+						if _, err := a.backend.RestoreArticle(sid, aid); err != nil {
+							m.err = err.Error()
+						} else {
+							m.err = ""
+							a.Reload()
+							a.refreshToolsTab(toolsTabTrash)
+							a.setStatus(a.t("status.artRestored"))
+						}
 					}
-				}
-			})
-		}
-	})
+					if macSecondaryButton(c, "settings-purge-art-"+aid, a.t("dialog.removedSites.purgeBtn"), pal) {
+						if err := a.backend.PermanentlyDeleteArticle(sid, aid); err != nil {
+							m.err = err.Error()
+						} else {
+							m.err = ""
+							a.refreshToolsTab(toolsTabTrash)
+							a.setStatus(a.t("status.artPurged"))
+						}
+					}
+				})
+			}
+		})
+	}
 }
 
 func (a *App) viewToolsTip(c *ui.Context) {

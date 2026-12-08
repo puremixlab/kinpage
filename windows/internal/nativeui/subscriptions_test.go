@@ -17,10 +17,7 @@ func TestNativeUISubscriptionsFollowStarEditAndUnfollow(t *testing.T) {
 	complete := monitorSubscriptionTasks(t, app, tt)
 	tt.Frame()
 
-	// Follow a new subscription via bottom-left Settings popover.
-	if err := tt.Click("设置"); err != nil {
-		t.Fatalf("failed to open settings popover: %v", err)
-	}
+	// Follow a new subscription via contextual '+' button on Following header.
 	if err := tt.Click("关注站点…"); err != nil {
 		t.Fatalf("failed to open follow modal: %v", err)
 	}

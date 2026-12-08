@@ -371,6 +371,13 @@ func (a *App) viewCompactBadgePill(c *ui.Context, unlockedCount, totalCount int)
 	}
 	pill.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+			if a.badgesHidden && unlockedCount > 0 {
+				ui.Icon(c, lucide.Eye()).Size(12.5, 12.5).TextColor(pal.prefsSecondary)
+				ui.Text(c, a.t("dashboard.badge.expandAll")).
+					Font(macPlanetFont).FontSize(11.5).FontWeight(500).
+					TextColor(pal.prefsSecondary).NoWrap()
+				return
+			}
 			tierKey, _, hasAny := writingTrophyRank(a.writingBadges())
 			if bmp := trophyBitmapFor(tierKey); bmp != nil {
 				img := ui.Image(c, bmp).Size(16, 16)
@@ -654,11 +661,12 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 				closeTop = a.topBarHeight(c) + 20
 			}
 			closeBg := pal.prefsCard.Alpha(0.85)
+			closeLabel := a.t("dashboard.badge.closeDetail")
 			closeBtn := ui.ButtonBase(c.Key("badge-showcase-close")).
-				Label(a.t("common.close")).
-				Absolute().Top(closeTop).Right(24).Size(34, 34).Radius(8).Center().
+				Label(closeLabel).
+				Absolute().Top(closeTop).Right(24).Height(32).Padding(0, 12, 0, 10).Radius(8).Center().
 				Border(0.5, pal.prefsCardBorder).Cursor(ui.CursorPointer).
-				Tooltip(a.t("common.close")).Transition(motionMicroTransition)
+				Tooltip(closeLabel).Transition(motionMicroTransition)
 			switch {
 			case closeBtn.Pressed():
 				closeBtn.Background(pal.active)
@@ -668,7 +676,10 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 				closeBtn.Background(closeBg)
 			}
 			closeBtn.Children(func() {
-				ui.Icon(c, lucide.X()).Size(15, 15).TextColor(pal.prefsInk)
+				ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+					ui.Icon(c, lucide.X()).Size(14, 14).TextColor(pal.prefsInk)
+					ui.Text(c, closeLabel).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.prefsInk).NoWrap()
+				})
 			})
 			if closeBtn.Clicked() {
 				a.badgeWallOpen = false
@@ -1045,7 +1056,26 @@ func (a *App) viewBadgeWallModal(c *ui.Context) {
 							toggleLabel = a.t("dashboard.badge.showOnDesk")
 							toggleIcon = lucide.Eye()
 						}
-						if renderCircleAction("badge-wall-toggle", toggleLabel, toggleIcon, false) {
+						toggleBtn := ui.ButtonBase(c.Key("badge-wall-toggle")).Label(toggleLabel).
+							Height(36).Padding(0, 12, 0, 10).Radius(18).Center().
+							Border(0.5, pal.prefsCardBorder).
+							Cursor(ui.CursorPointer).Tooltip(toggleLabel).
+							Transition(motionMicroTransition)
+						switch {
+						case toggleBtn.Pressed():
+							toggleBtn.Background(pal.active)
+						case toggleBtn.Hovered() || toggleBtn.FocusVisible():
+							toggleBtn.Background(pal.hover)
+						default:
+							toggleBtn.Background(pal.prefsCard)
+						}
+						toggleBtn.Children(func() {
+							ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+								ui.Icon(c, toggleIcon).Size(15, 15).TextColor(pal.prefsInk).Shrink(0)
+								ui.Text(c, toggleLabel).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.prefsInk).NoWrap()
+							})
+						})
+						if toggleBtn.Clicked() {
 							a.badgesHidden = !a.badgesHidden
 						}
 						if a.hasCustomBadgePositions() {
