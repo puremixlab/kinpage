@@ -88,10 +88,8 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 			return err
 		}
 	}
-	if !site.Imported {
-		if err := validateArticleSettings(articles); err != nil {
-			return err
-		}
+	if err := validateRenderableArticles(site, articles); err != nil {
+		return err
 	}
 	var err error
 	site, err = prepareTags(site, articles)
@@ -99,20 +97,12 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		return err
 	}
 	site = store.ApplyPlausibleOverride(site)
+	origin, err := validatePlausible(site)
+	if err != nil {
+		return err
+	}
 	if site.PlausibleEnabled {
-		origin, err := services.PlausibleServerOrigin(site.PlausibleAPIServer)
-		if err != nil {
-			return err
-		}
 		site.PlausibleAPIServer = strings.TrimPrefix(origin, "https://")
-	}
-	if !store.ValidPlausibleScriptID(site.PlausibleScriptID) {
-		return fmt.Errorf("Plausible 脚本 ID 无效")
-	}
-	for _, article := range articles {
-		if article.SiteID != site.ID || !safeID.MatchString(article.ID) {
-			return fmt.Errorf("invalid article ID or site: %q", article.ID)
-		}
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -365,6 +355,35 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		err = closeErr
 	}
 	return err
+}
+
+func validateRenderableArticles(site store.Site, articles []store.Article) error {
+	if !site.Imported {
+		if err := validateArticleSettings(articles); err != nil {
+			return err
+		}
+	}
+	for _, article := range articles {
+		if article.SiteID != site.ID || !safeID.MatchString(article.ID) {
+			return fmt.Errorf("invalid article ID or site: %q", article.ID)
+		}
+	}
+	return nil
+}
+
+func validatePlausible(site store.Site) (string, error) {
+	var origin string
+	if site.PlausibleEnabled {
+		var err error
+		origin, err = services.PlausibleServerOrigin(site.PlausibleAPIServer)
+		if err != nil {
+			return "", err
+		}
+	}
+	if !store.ValidPlausibleScriptID(site.PlausibleScriptID) {
+		return "", fmt.Errorf("Plausible 脚本 ID 无效")
+	}
+	return origin, nil
 }
 
 func prepareTags(site store.Site, articles []store.Article) (store.Site, error) {

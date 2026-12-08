@@ -18,6 +18,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Fixed
 
+- Quick Rebuild updates the homepage and pagination of sites that use templates, including when the site has already been built.
 - Share published articles through the site's IPNS address when available, including after Kinpin verifies the publication.
 - Generated `_grid.jpg` / `_grid.png` thumbnails (including WebP and derived hero images) during site publication so Grid homepage photo tiles render instead of appearing blank.
 - Moved deleted site articles to Trash so they can be restored with their body and attachments or permanently deleted, instead of hard-deleting immediately.

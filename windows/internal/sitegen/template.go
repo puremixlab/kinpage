@@ -80,16 +80,16 @@ func RenderWithTemplate(dir string, site store.Site, articles []store.Article, t
 }
 
 func RenderWithTemplateSettings(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string) error {
-	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, "")
+	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, "", false)
 }
 
 // RenderWithTemplateSettingsForOwnership supplies a private comparison marker;
 // its output is evidence only and must never be published.
 func RenderWithTemplateSettingsForOwnership(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string, marker string) error {
-	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, marker)
+	return renderWithTemplateSettings(dir, site, articles, templateDir, settings, marker, false)
 }
 
-func renderWithTemplateSettings(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string, buildTimestamp string) error {
+func renderWithTemplateSettings(dir string, site store.Site, articles []store.Article, templateDir string, settings map[string]string, buildTimestamp string, indexOnly bool) error {
 	site = store.ApplyPlausibleOverride(site)
 	var err error
 	if !site.Imported {
@@ -134,29 +134,33 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if err != nil {
 		return err
 	}
-	if err := Render(dir, site, articles); err != nil {
+	if indexOnly {
+		if err := validateRenderableArticles(site, articles); err != nil {
+			return err
+		}
+		if _, err := validatePlausible(site); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+	} else if err := Render(dir, site, articles); err != nil {
 		return err
 	}
 	if metadata.Name == "Sepia" {
-		b, err := json.MarshalIndent(userSettings, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(dir, "templateSettings.json"), append(b, '\n'), 0600); err != nil {
-			return err
+		if !indexOnly {
+			b, err := json.MarshalIndent(userSettings, "", "  ")
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, "templateSettings.json"), append(b, '\n'), 0600); err != nil {
+				return err
+			}
 		}
 		userSettings["highlightColorFilter"] = "url(#planet-highlight-filter)"
 		userSettings["foregroundSecondaryColorFilter"] = "url(#planet-secondary-filter)"
 	}
-	assets := filepath.Join(templateDir, "assets")
-	if info, err := os.Stat(assets); err == nil && info.IsDir() {
-		if err := os.Mkdir(filepath.Join(dir, "assets"), 0700); err != nil {
-			return err
-		}
-		if err := backup.CopyTree(assets, filepath.Join(dir, "assets")); err != nil {
-			return err
-		}
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := stageTemplateAssets(dir, templateDir, indexOnly); err != nil {
 		return err
 	}
 	cssHash := ""
@@ -181,6 +185,9 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	sections := []string{}
 	tagArticles := map[string][]map[string]any{}
 	for _, a := range items {
+		if indexOnly && a.ArticleType == 1 {
+			continue
+		}
 		html, err := preview.Markdown(a.Content)
 		if err != nil {
 			return err
@@ -222,11 +229,13 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		for key := range a.Tags {
 			tagArticles[key] = append(tagArticles[key], row)
 		}
-		month := a.Created.In(time.Local).Format("January 2006")
-		if _, ok := archive[month]; !ok {
-			sections = append(sections, month)
+		if metadata.Archive && !indexOnly {
+			month := a.Created.In(time.Local).Format("January 2006")
+			if _, ok := archive[month]; !ok {
+				sections = append(sections, month)
+			}
+			archive[month] = append(archive[month], row)
 		}
-		archive[month] = append(archive[month], row)
 	}
 	aboutHTML, err := preview.Markdown(site.About)
 	if err != nil {
@@ -310,6 +319,9 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 				return err
 			}
 		}
+	}
+	if indexOnly {
+		return nil
 	}
 	for _, a := range items {
 		ctx := map[string]any{}
@@ -445,6 +457,35 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		}
 	}
 	return nil
+}
+
+func stageTemplateAssets(dir, templateDir string, keepExisting bool) error {
+	source := filepath.Join(templateDir, "assets")
+	info, err := os.Stat(source)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(dir, "assets")
+	if info, err := os.Lstat(target); err == nil {
+		if keepExisting && info.IsDir() {
+			return nil
+		}
+		return &os.PathError{Op: "stage", Path: target, Err: os.ErrExist}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	staged, err := os.MkdirTemp(dir, ".template-assets-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(staged)
+	if err := backup.CopyTree(source, staged); err != nil {
+		return err
+	}
+	return os.Rename(staged, target)
 }
 
 func escapedTags(tags map[string]string) map[string]string {
