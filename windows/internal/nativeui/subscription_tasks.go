@@ -88,9 +88,23 @@ func (a *App) finishSubscriptionTask() {
 }
 
 func (a *App) reloadSubscriptions() {
-	if subs, err := a.backend.Subscriptions(); err == nil {
-		a.subscriptions = subs
+	subs, err := a.backend.Subscriptions()
+	if err != nil {
+		return
 	}
+	if len(a.subExcerpts) > 0 {
+		retained := make(map[string]string)
+		for _, sub := range subs {
+			for _, item := range sub.Feed.Items {
+				source := subscriptionExcerptSource(item)
+				if summary, ok := a.subExcerpts[source]; ok {
+					retained[source] = summary
+				}
+			}
+		}
+		a.subExcerpts = retained
+	}
+	a.subscriptions = subs
 }
 
 func (a *App) loadSubscriptionIcon(load feeds.IconLoader) {

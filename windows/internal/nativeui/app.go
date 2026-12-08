@@ -56,6 +56,7 @@ type App struct {
 	drafts            []store.Draft
 	articles          []store.Article
 	subscriptions     []store.Subscription
+	subExcerpts       map[string]string
 	articleExcerpts   map[string]string
 	articleWordCounts map[string]int
 	articleCovers     map[string]*ui.Bitmap

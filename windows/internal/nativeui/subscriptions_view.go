@@ -46,6 +46,26 @@ func feedItemKey(item feeds.Item) string {
 	return item.Title
 }
 
+func subscriptionExcerptSource(item feeds.Item) string {
+	if strings.TrimSpace(item.Content) != "" {
+		return item.Content
+	}
+	return item.Description
+}
+
+func (a *App) subscriptionExcerpt(item feeds.Item) string {
+	source := subscriptionExcerptSource(item)
+	if summary, ok := a.subExcerpts[source]; ok {
+		return summary
+	}
+	summary := excerptText(htmlToReadableMarkdown(source), 80)
+	if a.subExcerpts == nil {
+		a.subExcerpts = make(map[string]string)
+	}
+	a.subExcerpts[source] = summary
+	return summary
+}
+
 func (a *App) totalTodayCount() int {
 	now := time.Now()
 	n := 0
@@ -282,10 +302,6 @@ func (a *App) viewSubscriptionItemsList(c *ui.Context) {
 					subURL, key := entry.subURL, entry.effective
 					title := a.fallbackTitle(entry.item.Title)
 					selected := a.selectedSubItemSubURL == subURL && a.selectedSubItemKey == key
-					rawBody := entry.item.Content
-					if strings.TrimSpace(rawBody) == "" {
-						rawBody = entry.item.Description
-					}
 					sourceLabel := ""
 					if a.mode != viewSubscription {
 						sourceLabel = entry.subTitle
@@ -294,7 +310,7 @@ func (a *App) viewSubscriptionItemsList(c *ui.Context) {
 						key:         "subitem-" + subURL + "-" + key,
 						ariaLabel:   title,
 						title:       title,
-						summary:     excerptText(htmlToReadableMarkdown(rawBody), 80),
+						summary:     a.subscriptionExcerpt(entry.item),
 						dateText:    a.formatFeedDate(entry.item.Published),
 						sourceLabel: sourceLabel,
 						selected:    selected,
