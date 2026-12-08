@@ -4,6 +4,8 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
 - Attach one photo to a mobile draft and publish it with the article. The desktop includes the confirmed image in the site's verified snapshot.
