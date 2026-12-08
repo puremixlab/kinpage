@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,38 +90,10 @@ func (l *Library) RebuildSite(siteID string, quick bool) (int, error) {
 	if err := sitegen.WriteAliases(output, enriched); err != nil {
 		return 0, err
 	}
-	if err := installGeneratedSite(output, outDir); err != nil {
+	if err := backup.InstallGeneratedTree(output, outDir); err != nil {
 		return 0, err
 	}
 	return len(enriched), nil
-}
-
-func installGeneratedSite(source, target string) error {
-	info, err := os.Lstat(target)
-	if errors.Is(err, os.ErrNotExist) {
-		return os.Rename(source, target)
-	}
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return errors.New("站点输出目录无效")
-	}
-	rollback, err := os.MkdirTemp(filepath.Dir(target), ".rebuild-previous-")
-	if err != nil {
-		return err
-	}
-	previous := filepath.Join(rollback, "output")
-	if err := os.Rename(target, previous); err != nil {
-		_ = os.Remove(rollback)
-		return err
-	}
-	if err := os.Rename(source, target); err != nil {
-		if restoreErr := os.Rename(previous, target); restoreErr != nil {
-			return errors.Join(err, fmt.Errorf("无法自动恢复原生成目录 %s：%w", previous, restoreErr))
-		}
-		_ = os.Remove(rollback)
-		return err
-	}
-	_ = os.RemoveAll(rollback)
-	return nil
 }
 
 func (l *Library) ExportArticle(ctx context.Context, siteID, articleID string) (string, error) {

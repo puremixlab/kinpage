@@ -40,10 +40,11 @@ func TestRenderIndexOnlyWithTemplateUpdatesPaginationAndPreservesArticles(t *tes
 		}
 	}
 	for name, content := range map[string]string{
-		"template.json":        `{"name":"Quick","generateIndexPagination":true,"idealItemsPerPage":1}`,
+		"template.json":        `{"name":"Sepia","generateIndexPagination":true,"idealItemsPerPage":1}`,
 		"templates/index.html": `{% for article in articles %}{{ article.title }} {{ article.contentRendered|safe }}{% endfor %}`,
 		"templates/blog.html":  `{{ article.title }} {{ content_html|safe }}`,
 		"assets/style.css":     `body { color: black }`,
+		"assets/obsolete.css":  `body { color: teal }`,
 	} {
 		if err := os.WriteFile(filepath.Join(templateDir, name), []byte(content), 0600); err != nil {
 			t.Fatal(err)
@@ -68,7 +69,7 @@ func TestRenderIndexOnlyWithTemplateUpdatesPaginationAndPreservesArticles(t *tes
 		return string(data)
 	}
 	preserved := map[string]string{}
-	for _, name := range []string{"POST-1/index.html", "POST-1/article.json", "assets/style.css", "planet.json", "rss.xml"} {
+	for _, name := range []string{"POST-1/index.html", "POST-1/article.json", "assets/style.css", "planet.json", "rss.xml", "templateSettings.json"} {
 		preserved[name] = read(name)
 	}
 	articles[0].Title, articles[0].Content = "Updated newer", "**Updated body**"
@@ -90,11 +91,40 @@ func TestRenderIndexOnlyWithTemplateUpdatesPaginationAndPreservesArticles(t *tes
 		}
 	}
 
+	const newStyle = `body { color: white }`
+	if err := os.WriteFile(filepath.Join(templateDir, "assets", "style.css"), []byte(newStyle), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(templateDir, "assets", "obsolete.css")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.html"), []byte("Notes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	site.TemplateSettings = map[string]string{"highlightColor": "#445566"}
+	if err := RenderIndexOnly(dir, site, articles[:1], templateDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"page2.html", "assets/obsolete.css"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Errorf("obsolete generated file %s still exists: %v", name, err)
+		}
+	}
+	if got := read("assets/style.css"); got != newStyle {
+		t.Errorf("stylesheet contains old content: %s", got)
+	}
+	if got := read("templateSettings.json"); !strings.Contains(got, "#445566") {
+		t.Errorf("settings do not contain the new highlight color: %s", got)
+	}
+	if read("notes.html") != "Notes" || read("POST-1/index.html") != preserved["POST-1/index.html"] {
+		t.Error("unrelated page or article changed during a homepage rebuild")
+	}
+
 	dir = t.TempDir()
 	if err := RenderIndexOnly(dir, site, articles, templateDir); err != nil {
 		t.Fatal(err)
 	}
-	if got := read("assets/style.css"); got != preserved["assets/style.css"] {
+	if got := read("assets/style.css"); got != newStyle {
 		t.Fatalf("first rebuild did not stage the template stylesheet: %s", got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "POST-1")); !os.IsNotExist(err) {

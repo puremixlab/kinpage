@@ -31,6 +31,35 @@ func LinkPublicTree(source, destination string) error {
 	return copyTree(source, destination, true, true, nil)
 }
 
+// InstallGeneratedTree replaces an owned output directory with a staged tree.
+func InstallGeneratedTree(source, target string) error {
+	info, err := os.Lstat(target)
+	if errors.Is(err, os.ErrNotExist) {
+		return os.Rename(source, target)
+	}
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("生成目录无效")
+	}
+	rollback, err := os.MkdirTemp(filepath.Dir(target), ".generated-previous-")
+	if err != nil {
+		return err
+	}
+	previous := filepath.Join(rollback, "output")
+	if err := os.Rename(target, previous); err != nil {
+		_ = os.Remove(rollback)
+		return err
+	}
+	if err := os.Rename(source, target); err != nil {
+		if restoreErr := os.Rename(previous, target); restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("无法自动恢复原生成目录 %s：%w", previous, restoreErr))
+		}
+		_ = os.Remove(rollback)
+		return err
+	}
+	_ = os.RemoveAll(rollback)
+	return nil
+}
+
 func copyTree(source, destination string, includeKey, link bool, cache *buildcache.Cache) error {
 	seen := map[string]bool{}
 	return filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {

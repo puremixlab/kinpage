@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -182,14 +183,12 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		return err
 	}
 	if metadata.Name == "Sepia" {
-		if !indexOnly {
-			b, err := json.MarshalIndent(userSettings, "", "  ")
-			if err != nil {
-				return err
-			}
-			if err := cache.Write(filepath.Join(dir, "templateSettings.json"), append(b, '\n')); err != nil {
-				return err
-			}
+		b, err := json.MarshalIndent(userSettings, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := cache.Write(filepath.Join(dir, "templateSettings.json"), append(b, '\n')); err != nil {
+			return err
 		}
 		userSettings["highlightColorFilter"] = "url(#planet-highlight-filter)"
 		userSettings["foregroundSecondaryColorFilter"] = "url(#planet-secondary-filter)"
@@ -381,7 +380,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		}
 	}
 	if indexOnly {
-		return nil
+		return removeOldPagination(dir, totalPages)
 	}
 	renderArticle := func(a store.Article) (string, error) {
 		ctx := map[string]any{}
@@ -567,33 +566,26 @@ func renderArticlePages(items []store.Article, parallel bool, render func(int, s
 	return nil
 }
 
-func stageTemplateAssets(dir, templateDir string, keepExisting bool, cache *buildcache.Cache) error {
-	source := filepath.Join(templateDir, "assets")
-	info, err := os.Stat(source)
-	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
-		return nil
-	}
+func removeOldPagination(dir string, totalPages int) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	target := filepath.Join(dir, "assets")
-	if info, err := os.Lstat(target); err == nil {
-		if keepExisting && info.IsDir() {
-			return nil
+	for _, entry := range entries {
+		name := strings.ToLower(entry.Name())
+		if !entry.Type().IsRegular() || !strings.HasPrefix(name, "page") || !strings.HasSuffix(name, ".html") {
+			continue
 		}
-		return &os.PathError{Op: "stage", Path: target, Err: os.ErrExist}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		number, err := strconv.Atoi(name[len("page") : len(name)-len(".html")])
+		if err != nil || number <= totalPages || name != fmt.Sprintf("page%d.html", number) {
+			continue
+		}
+		// Numbered page names are reserved for generated pagination.
+		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
 	}
-	staged, err := os.MkdirTemp(dir, ".template-assets-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(staged)
-	if err := backup.CopyCachedTree(source, staged, cache); err != nil {
-		return err
-	}
-	return os.Rename(staged, target)
+	return nil
 }
 
 func escapedTags(tags map[string]string) map[string]string {
