@@ -114,10 +114,11 @@ func (l *Library) follow(ctx context.Context, address string, requireExisting bo
 		}
 		sub := results[0]
 		if sub.URL == "" {
-			if _, found := s.Subscription(address); !found {
+			current, found := s.Subscription(address)
+			if !found {
 				return nativeui.SubscriptionUpdate{}, errSubscriptionMissing
 			}
-			return nativeui.SubscriptionUpdate{}, errSubscriptionNotDue
+			return subscriptionUpdate(s, current, nil), nil
 		}
 		if refresh.Error != nil {
 			return nativeui.SubscriptionUpdate{}, refresh.Error
@@ -125,8 +126,8 @@ func (l *Library) follow(ctx context.Context, address string, requireExisting bo
 		snapshot = ""
 		return subscriptionUpdate(s, sub, loadIcon), nil
 	}
-	if _, found := s.Subscription(address); found {
-		return nativeui.SubscriptionUpdate{}, errSubscriptionNotDue
+	if current, found := s.Subscription(address); found {
+		return subscriptionUpdate(s, current, nil), nil
 	}
 	if refresh.Error != nil {
 		return nativeui.SubscriptionUpdate{}, recordSubscriptionError(ctx, s, address, refresh.Error)
@@ -168,10 +169,7 @@ func recordSubscriptionError(ctx context.Context, s *store.Store, address string
 	return err
 }
 
-var (
-	errSubscriptionMissing = errors.New("订阅不存在")
-	errSubscriptionNotDue  = errors.New("订阅暂不需要自动刷新")
-)
+var errSubscriptionMissing = errors.New("订阅不存在")
 
 func isHTTPAddress(address string) bool {
 	lower := strings.ToLower(address)
