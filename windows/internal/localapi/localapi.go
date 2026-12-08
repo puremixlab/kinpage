@@ -183,7 +183,19 @@ func SaveConfig(root string, enabled bool, port int, authEnabled bool, username,
 	if err != nil {
 		return Config{}, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "config.json"), raw, 0600); err != nil {
+	file, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
+		return Config{}, err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(raw)
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return Config{}, err
+	}
+	if err := os.Rename(file.Name(), filepath.Join(dir, "config.json")); err != nil {
 		return Config{}, err
 	}
 	return Config{
@@ -235,6 +247,9 @@ func (srv *Server) appendLog(entry LogEntry) {
 
 func (srv *Server) Sync(root string) error {
 	sc, err := loadStoredConfig(root)
+	srv.configMu.Lock()
+	srv.configPath, srv.configInfo, srv.configSnapshot = "", nil, storedConfig{}
+	srv.configMu.Unlock()
 	if err != nil {
 		applog.Global.Append(applog.CategoryAPI, "读取本地 API 配置失败："+err.Error())
 		return err

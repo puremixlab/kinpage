@@ -6,11 +6,60 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"windows/internal/applog"
 	"windows/internal/store"
 )
+
+func TestSaveAndSyncRefreshCachedLocalAPIConfig(t *testing.T) {
+	root := t.TempDir()
+	const port = 8086
+	if _, err := SaveConfig(root, false, port, false, "First", ""); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(Backend{})
+	checkUser := func(want string) {
+		t.Helper()
+		cfg, err := server.cachedStoredConfig(root)
+		if err != nil || cfg.Username != want {
+			t.Fatalf("cached username = %q, %v, want %q", cfg.Username, err, want)
+		}
+	}
+	checkUser("First")
+	path := filepath.Join(root, "integrations", "localapi", "config.json")
+	stamp, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveConfig(root, false, port, false, "Other", ""); err != nil {
+		t.Fatal(err)
+	}
+	restoreTime := func() {
+		t.Helper()
+		if err := os.Chtimes(path, stamp.ModTime(), stamp.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restoreTime()
+	checkUser("Other")
+
+	// A hand-edited file can retain its identity, size and timestamp.
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.Replace(raw, []byte("Other"), []byte("Third"), 1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	restoreTime()
+	if err := server.Sync(root); err != nil {
+		t.Fatal(err)
+	}
+	checkUser("Third")
+}
 
 func freePort(t *testing.T) int {
 	t.Helper()
