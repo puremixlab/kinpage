@@ -38,6 +38,9 @@ type Store struct {
 	data        data
 	lastModTime time.Time
 	lastSize    int64
+
+	searchMu    sync.Mutex
+	searchCache map[searchDocumentID]*searchFeatures
 }
 
 func (s *Store) Directory() string { return filepath.Dir(s.path) }

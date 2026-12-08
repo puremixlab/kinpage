@@ -90,6 +90,64 @@ func TestHybridSearchAndRelatedArticles(t *testing.T) {
 	}
 }
 
+func TestSearchCacheRefreshesChangedDocuments(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := s.CreateSite("Home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := s.SaveArticle(site.ID, "", "Post", "initialarticle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const address = "https://example.test/feed"
+	feed := feeds.Feed{Title: "Feed", Items: []feeds.Item{{ID: "x", Title: "Item", Description: "initialdescription"}}}
+	if _, err := s.SaveSubscription(address, feed); err != nil {
+		t.Fatal(err)
+	}
+	first := s.collectSearchCandidates()
+	if err := s.SetSubscriptionRead(address, "x", true); err != nil {
+		t.Fatal(err)
+	}
+	afterRead := s.collectSearchCandidates()
+	if afterRead[0].searchFeatures != first[0].searchFeatures || afterRead[1].searchFeatures != first[1].searchFeatures {
+		t.Fatal("changing read state rebuilt the search features")
+	}
+	if _, err := s.SaveArticle(site.ID, post.ID, "Post", "updatedarticle"); err != nil {
+		t.Fatal(err)
+	}
+	afterEdit := s.collectSearchCandidates()
+	if afterEdit[0].searchFeatures == first[0].searchFeatures || afterEdit[1].searchFeatures != first[1].searchFeatures {
+		t.Fatal("editing an article should rebuild only its search features")
+	}
+	updatedFeed := feeds.Feed{Title: "Refreshed feed", Items: []feeds.Item{{ID: "x", Title: "Item", Description: "updateddescription"}}}
+	if _, err := s.SaveSubscription(address, updatedFeed); err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string]string{
+		"initialarticle": "", "initialdescription": "",
+		"updatedarticle": "updatedarticle", "updateddescription": "updateddescription",
+	} {
+		hits, err := s.SearchArticles(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && len(hits) != 0 || want != "" && (len(hits) != 1 || hits[0].Snippet != want) {
+			t.Errorf("search %q returned %+v, want snippet %q", query, hits, want)
+		}
+	}
+	if err := s.RemoveSubscription(address); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := s.SearchArticles("updateddescription")
+	if err != nil || len(hits) != 0 || len(s.searchCache) != 1 {
+		t.Fatalf("removed subscription remained in search or cache: %+v, %v", hits, err)
+	}
+}
+
 func TestImportedSiteSettingsAndArticleSettingsAreEditable(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {

@@ -112,11 +112,54 @@ func cosineSim(a, b [vectorDim]float64) float64 {
 
 type searchCandidate struct {
 	result SearchResult
-	title  string
-	body   string
-	tokens []string
-	tf     map[string]int
-	vec    [vectorDim]float64
+	*searchFeatures
+}
+
+type searchDocumentID struct {
+	source       string
+	item         string
+	subscription bool
+}
+
+type searchText struct {
+	title       string
+	description string
+	content     string
+}
+
+type searchFeatures struct {
+	text       searchText
+	lowerTitle string
+	lowerBody  string
+	snippet    string
+	tokenCount int
+	tf         map[string]int
+	vec        [vectorDim]float64
+}
+
+func parseSearchText(text searchText, subscription bool) *searchFeatures {
+	body := text.content
+	snippetSource := body
+	if subscription {
+		body = text.description + " " + text.content
+		if text.description != "" {
+			snippetSource = text.description
+		}
+	}
+	tokens := tokenizeText(text.title + " " + text.title + " " + body)
+	tf := make(map[string]int)
+	for _, token := range tokens {
+		tf[token]++
+	}
+	return &searchFeatures{
+		text:       text,
+		lowerTitle: strings.ToLower(text.title),
+		lowerBody:  strings.ToLower(body),
+		snippet:    makeSnippet(snippetSource),
+		tokenCount: len(tokens),
+		tf:         tf,
+		vec:        embedTokens(tokens),
+	}
 }
 
 func makeSnippet(text string) string {
@@ -128,6 +171,10 @@ func makeSnippet(text string) string {
 }
 
 func (s *Store) collectSearchCandidates() []searchCandidate {
+	// Serialize cache refreshes so an older snapshot cannot replace a newer one.
+	s.searchMu.Lock()
+	defer s.searchMu.Unlock()
+
 	s.mu.Lock()
 	articles := append([]Article(nil), s.data.Articles...)
 	sites := append([]Site(nil), s.data.Sites...)
@@ -143,7 +190,17 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 			names[site.ID] = site.Name
 		}
 	}
-	var candidates []searchCandidate
+	candidates := make([]searchCandidate, 0, len(s.searchCache))
+	nextCache := make(map[searchDocumentID]*searchFeatures, len(s.searchCache))
+	add := func(id searchDocumentID, result SearchResult, text searchText) {
+		features := s.searchCache[id]
+		if features == nil || features.text != text {
+			features = parseSearchText(text, id.subscription)
+		}
+		nextCache[id] = features
+		result.Snippet = features.snippet
+		candidates = append(candidates, searchCandidate{result: result, searchFeatures: features})
+	}
 	for _, article := range articles {
 		if article.Removed {
 			continue
@@ -152,26 +209,12 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 		if !ok {
 			continue
 		}
-		full := article.Title + " " + article.Title + " " + article.Content
-		tokens := tokenizeText(full)
-		tf := make(map[string]int, len(tokens))
-		for _, tok := range tokens {
-			tf[tok]++
-		}
-		candidates = append(candidates, searchCandidate{
-			result: SearchResult{
-				Title:      article.Title,
-				SourceName: name,
-				Snippet:    makeSnippet(article.Content),
-				SiteID:     article.SiteID,
-				ArticleID:  article.ID,
-			},
-			title:  article.Title,
-			body:   article.Content,
-			tokens: tokens,
-			tf:     tf,
-			vec:    embedTokens(tokens),
-		})
+		add(searchDocumentID{source: article.SiteID, item: article.ID}, SearchResult{
+			Title:      article.Title,
+			SourceName: name,
+			SiteID:     article.SiteID,
+			ArticleID:  article.ID,
+		}, searchText{title: article.Title, content: article.Content})
 	}
 	for _, sub := range subs {
 		source := sub.CustomTitle
@@ -179,32 +222,16 @@ func (s *Store) collectSearchCandidates() []searchCandidate {
 			source = sub.Feed.Title
 		}
 		for _, item := range sub.Feed.Items {
-			body := item.Description
-			if body == "" {
-				body = item.Content
-			}
-			full := item.Title + " " + item.Title + " " + item.Description + " " + item.Content
-			tokens := tokenizeText(full)
-			tf := make(map[string]int, len(tokens))
-			for _, tok := range tokens {
-				tf[tok]++
-			}
-			candidates = append(candidates, searchCandidate{
-				result: SearchResult{
-					Title:           item.Title,
-					SourceName:      source,
-					Snippet:         makeSnippet(body),
-					SubscriptionURL: sub.URL,
-					ItemKey:         feeds.ItemKey(item),
-				},
-				title:  item.Title,
-				body:   item.Description + " " + item.Content,
-				tokens: tokens,
-				tf:     tf,
-				vec:    embedTokens(tokens),
-			})
+			key := feeds.ItemKey(item)
+			add(searchDocumentID{source: sub.URL, item: key, subscription: true}, SearchResult{
+				Title:           item.Title,
+				SourceName:      source,
+				SubscriptionURL: sub.URL,
+				ItemKey:         key,
+			}, searchText{title: item.Title, description: item.Description, content: item.Content})
 		}
 	}
+	s.searchCache = nextCache
 	return candidates
 }
 
@@ -228,7 +255,7 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 	var totalLen float64
 	df := map[string]int{}
 	for _, c := range candidates {
-		totalLen += float64(len(c.tokens))
+		totalLen += float64(c.tokenCount)
 		seen := map[string]bool{}
 		for _, tok := range qTokens {
 			if c.tf[tok] > 0 && !seen[tok] {
@@ -254,9 +281,9 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 	matchedKeyword := make([]bool, len(candidates))
 
 	for i, c := range candidates {
-		substrMatch := strings.Contains(strings.ToLower(c.title), lowerQuery) || strings.Contains(strings.ToLower(c.body), lowerQuery)
+		substrMatch := strings.Contains(c.lowerTitle, lowerQuery) || strings.Contains(c.lowerBody, lowerQuery)
 		var bm25 float64
-		docLen := float64(len(c.tokens))
+		docLen := float64(c.tokenCount)
 		for _, tok := range qTokens {
 			freq := float64(c.tf[tok])
 			if freq == 0 {
