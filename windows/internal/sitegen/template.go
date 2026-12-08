@@ -383,17 +383,7 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 	if indexOnly {
 		return nil
 	}
-	renderArticle := func(_ int, a store.Article) error {
-		target := filepath.Join(dir, a.ID, "index.html")
-		var pageKey string
-		if articlePageBase != "" {
-			if articleJSON, err := json.Marshal(a); err == nil {
-				pageKey = cache.Key(articlePageBase, string(articleJSON))
-				if cache.Restore(pageKey, target) {
-					return nil
-				}
-			}
-		}
+	renderArticle := func(a store.Article) (string, error) {
 		ctx := map[string]any{}
 		for k, v := range context {
 			ctx[k] = v
@@ -426,12 +416,12 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		}
 		page, err := renderSiteTemplate(renderer, "blog.html", ctx, site)
 		if err != nil {
-			return fmt.Errorf("模板文章渲染失败：%w", err)
+			return "", fmt.Errorf("模板文章渲染失败：%w", err)
 		}
 		if a.ExternalLink != "" && metadata.Name != "Plain" && metadata.Name != "Platinum" {
 			target, marshalErr := json.Marshal(a.ExternalLink)
 			if marshalErr != nil {
-				return marshalErr
+				return "", marshalErr
 			}
 			redirect := `<script>if(!/Planet\/\S*/.test(navigator.userAgent)){window.location.href=` + string(target) + `;}</script>`
 			if pos := strings.Index(strings.ToLower(page), "</head>"); pos >= 0 {
@@ -445,18 +435,24 @@ func renderWithTemplateSettings(dir string, site store.Site, articles []store.Ar
 		}
 		page, err = withPlausibleScript(page, site)
 		if err != nil {
-			return err
+			return "", err
 		}
-		page = withArticleOutline(page, a.Title, a.Content)
-		if err = cache.Write(target, []byte(page)); err != nil {
-			return err
-		}
-		if pageKey != "" {
-			cache.Remember(pageKey, target)
-		}
-		return nil
+		return withArticleOutline(page, a.Title, a.Content), nil
 	}
-	if err := renderArticlePages(items, articlePageBase != "", renderArticle); err != nil {
+	writeArticle := func(_ int, a store.Article) error {
+		var key string
+		if articlePageBase != "" {
+			if articleJSON, err := json.Marshal(a); err == nil {
+				key = cache.Key(articlePageBase, string(articleJSON))
+			}
+		}
+		page, err := cache.RenderedText(key, func() (string, error) { return renderArticle(a) })
+		if err != nil {
+			return err
+		}
+		return cache.Write(filepath.Join(dir, a.ID, "index.html"), []byte(page))
+	}
+	if err := renderArticlePages(items, articlePageBase != "", writeArticle); err != nil {
 		return err
 	}
 	if metadata.Tags {

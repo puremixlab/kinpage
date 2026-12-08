@@ -103,7 +103,7 @@ func publicationMarkdown(cache *buildcache.Cache) func(string) (string, error) {
 		return preview.Markdown
 	}
 	return func(source string) (string, error) {
-		return cache.Text(cache.Key("markdown", source), func() (string, error) { return preview.Markdown(source) })
+		return cache.RenderedText(cache.Key("markdown", source), func() (string, error) { return preview.Markdown(source) })
 	}
 }
 
