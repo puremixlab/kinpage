@@ -85,8 +85,8 @@ func (a *App) articlePublishStateFor(site store.Site, art store.Article) article
 	published := false
 	if art.ContentRevision > 0 {
 		published = site.PublishedRevision >= art.ContentRevision
-	} else {
-		published = site.LastPublishedCID != "" && !site.PublishPending && site.PublishedRevision >= site.ContentRevision
+	} else if site.LastPublishedCID != "" {
+		published = site.LastPublished == nil || !art.Modified.After(*site.LastPublished)
 	}
 	if published {
 		return articlePublishState{published: true}

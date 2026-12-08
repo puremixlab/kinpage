@@ -136,11 +136,19 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	savePNG(t, outDir, "06-sheet-create-site.png", tt)
 	app.createSiteOpen = false
 
-	// IPFS status popover snapshot.
+	// IPFS status popover snapshot (realistic online Kubo metrics).
+	backend.ipfsStatus = ipfs.KuboStatus{
+		Running: true, Online: true, Peers: 56,
+		Version: "0.43.2", Gateway: "http://127.0.0.1:61976",
+		RateIn: 65466.5, RateOut: 2311.7,
+	}
+	backend.ipfsRepoSize = 49859789
 	app.openIPFSModal()
 	tt.Frame()
 	savePNG(t, outDir, "07-ipfs-popover.png", tt)
 	app.ipfsModal.open = false
+	backend.ipfsStatus = ipfs.KuboStatus{}
+	backend.ipfsRepoSize = 0
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 

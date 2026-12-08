@@ -177,23 +177,64 @@ func (a *App) viewIPFSPopoverContent(c *ui.Context) {
 		})
 
 		stateText := a.t("ipfs.stateNotRunning")
+		dotColor := pal.danger
 		if m.status.Disabled {
 			stateText = a.t("ipfs.stateDisabled")
+			dotColor = pal.muted
 		} else if m.status.Running && m.status.Online {
 			stateText = a.t("ipfs.stateOnline")
+			dotColor = pal.green
 		} else if m.status.Running {
 			stateText = a.t("ipfs.stateLocal")
+			dotColor = pal.amber
 		}
 
-		ui.Column(c).Padding(8).Gap(4).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
-			ui.Text(c, a.tf("ipfs.statusLine", stateText, m.status.Peers)).Font(macPlanetFont).FontSize(11.5).TextColor(pal.ink)
+		ui.Column(c).Padding(8, 10, 8, 10).Gap(5).Background(pal.subtle).Border(0.5, pal.line).Radius(6).AlignSelf(ui.Stretch).Children(func() {
+			// Row 1: Status dot + state | Users icon + peer count.
+			ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {
+					ui.Box(c).Size(7, 7).Radius(3.5).Background(dotColor).Shrink(0)
+					ui.Text(c, stateText).Font(macPlanetFont).FontSize(11.5).FontWeight(600).TextColor(pal.ink).MaxLines(1).Ellipsis("…")
+				})
+				ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Tooltip(a.tf("ipfs.statusLine", stateText, m.status.Peers)).Children(func() {
+					ui.Icon(c, lucide.Users()).Size(11.5, 11.5).TextColor(pal.muted).Shrink(0)
+					ui.Text(c, fmt.Sprintf("%d", m.status.Peers)).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").TextColor(pal.secondary).NoWrap()
+				})
+			})
+			// Row 2: Kubo version.
 			if m.status.Version != "" {
-				ui.Text(c, a.tf("ipfs.kuboVersion", m.status.Version)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
+				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Tooltip(a.tf("ipfs.kuboVersion", m.status.Version)).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(5).Shrink(0).Children(func() {
+						ui.Icon(c, lucide.Box()).Size(11.5, 11.5).TextColor(pal.muted).Shrink(0)
+						ui.Text(c, "Kubo").Font(macPlanetFont).FontSize(11).TextColor(pal.muted).NoWrap()
+					})
+					ui.Text(c, m.status.Version).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").TextColor(pal.secondary).NoWrap()
+				})
 			}
+			// Row 3: Local gateway.
 			if m.status.Gateway != "" {
-				ui.Text(c, a.tf("ipfs.localGateway", m.status.Gateway)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
+				gwDisplay := strings.TrimPrefix(strings.TrimPrefix(m.status.Gateway, "http://"), "https://")
+				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Tooltip(a.tf("ipfs.localGateway", m.status.Gateway)).Children(func() {
+					ui.Icon(c, lucide.Link()).Size(11.5, 11.5).TextColor(pal.muted).Shrink(0)
+					ui.Text(c, gwDisplay).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").TextColor(pal.secondary).MaxLines(1).Ellipsis("…")
+				})
 			}
-			ui.Text(c, a.tf("ipfs.repoSizeLine", formatBytes(m.repoSize), m.status.RateIn, m.status.RateOut)).Font(macPlanetFont).FontSize(11).TextColor(pal.muted)
+			// Row 4: Repo size.
+			ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Tooltip(a.tf("ipfs.repoSizeLine", formatBytes(m.repoSize), m.status.RateIn, m.status.RateOut)).Children(func() {
+				ui.Icon(c, lucide.HardDrive()).Size(11.5, 11.5).TextColor(pal.muted).Shrink(0)
+				ui.Text(c, formatBytes(m.repoSize)).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").TextColor(pal.secondary).NoWrap()
+			})
+			// Row 5: Down / Up bandwidth rates.
+			ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
+					ui.Icon(c, lucide.ArrowDown()).Size(11, 11).TextColor(pal.muted).Shrink(0)
+					ui.Text(c, formatByteRate(m.status.RateIn)).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").TextColor(pal.muted).NoWrap()
+				})
+				ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
+					ui.Icon(c, lucide.ArrowUp()).Size(11, 11).TextColor(pal.muted).Shrink(0)
+					ui.Text(c, formatByteRate(m.status.RateOut)).Font(macPlanetFont).FontSize(11).FontFeatures("tnum").TextColor(pal.muted).NoWrap()
+				})
+			})
 		})
 
 		if m.err != "" {
@@ -474,6 +515,17 @@ func (a *App) viewRemovedSitesModal(c *ui.Context) {
 			})
 		})
 	})
+}
+
+func formatByteRate(bps float64) string {
+	switch {
+	case bps >= 1<<20:
+		return fmt.Sprintf("%.1f MB/s", bps/(1<<20))
+	case bps >= 1<<10:
+		return fmt.Sprintf("%.1f KB/s", bps/(1<<10))
+	default:
+		return fmt.Sprintf("%.0f B/s", bps)
+	}
 }
 
 func formatBytes(n int64) string {

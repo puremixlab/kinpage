@@ -99,6 +99,22 @@ func TestBug017ArticleListReflectsActualPublishStatus(t *testing.T) {
 	if tt.HasText("待发布 (1)") {
 		t.Fatal("expected article to leave pending section once its revision is published")
 	}
+
+	// Editing one article must not turn untouched legacy (ContentRevision==0) published articles into pending.
+	lastPub := now.Add(-10 * time.Minute)
+	legacyArt := store.Article{ID: "a-legacy", SiteID: "s1", Title: "历史已发布文章", Content: "旧内容", ContentRevision: 0, Created: lastPub.Add(-time.Hour), Modified: lastPub.Add(-time.Minute)}
+	editedArt := store.Article{ID: "a-edited", SiteID: "s1", Title: "刚修改的文章", Content: "新内容", ContentRevision: 3, Created: lastPub, Modified: now}
+	backend.sites[0].LastPublished = &lastPub
+	backend.sites[0].ContentRevision = 3
+	backend.sites[0].PublishPending = true
+	backend.articles = []store.Article{legacyArt, editedArt}
+	app.Reload()
+	if st := app.articlePublishStateFor(backend.sites[0], legacyArt); !st.published {
+		t.Fatalf("expected untouched legacy article to remain published, got %+v", st)
+	}
+	if st := app.articlePublishStateFor(backend.sites[0], editedArt); st.published {
+		t.Fatalf("expected newly edited article to be pending, got %+v", st)
+	}
 }
 
 func TestBug018PreventDuplicatePublishOfUnmodifiedInFlightArticle(t *testing.T) {
