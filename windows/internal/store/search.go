@@ -290,9 +290,12 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 		idx   int
 		score float64
 	}
+	type documentScore struct {
+		fused, bm25, vector float64
+	}
+	scores := make([]documentScore, len(candidates))
 	var bm25List []scoredIdx
 	var vecList []scoredIdx
-	matchedKeyword := make([]bool, len(candidates))
 
 	for i, c := range candidates {
 		substrMatch := strings.Contains(c.lowerTitle, lowerQuery) || strings.Contains(c.lowerBody, lowerQuery)
@@ -310,10 +313,10 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 			bm25 += 2.0
 		}
 		if bm25 > 0 {
-			matchedKeyword[i] = true
+			scores[i].bm25 = bm25
 			bm25List = append(bm25List, scoredIdx{idx: i, score: bm25})
 		}
-		if matchedKeyword[i] || len(qTokens) > 1 {
+		if bm25 > 0 || len(qTokens) > 1 {
 			if sim := cosineSim(&qVec, &c.vec); sim > 0.25 {
 				vecList = append(vecList, scoredIdx{idx: i, score: sim})
 			}
@@ -327,27 +330,25 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 	const bm25Weight = 1.5
 	const vectorWeight = 1.0
 
-	fusedScores := map[int]float64{}
-	bm25Scores := map[int]float64{}
-	vecScores := map[int]float64{}
-
 	for rank, item := range bm25List {
 		contrib := bm25Weight / (rrfK + float64(rank+1))
-		fusedScores[item.idx] += contrib
-		bm25Scores[item.idx] = item.score
+		scores[item.idx].fused += contrib
 	}
 	for rank, item := range vecList {
-		if !matchedKeyword[item.idx] && item.score < 0.55 {
+		score := &scores[item.idx]
+		if score.bm25 == 0 && item.score < 0.55 {
 			continue
 		}
 		contrib := vectorWeight / (rrfK + float64(rank+1))
-		fusedScores[item.idx] += contrib
-		vecScores[item.idx] = item.score
+		score.fused += contrib
+		score.vector = item.score
 	}
 
 	var fused []scoredIdx
-	for idx, score := range fusedScores {
-		fused = append(fused, scoredIdx{idx: idx, score: score})
+	for idx, score := range scores {
+		if score.fused != 0 {
+			fused = append(fused, scoredIdx{idx: idx, score: score.fused})
+		}
 	}
 	sort.SliceStable(fused, func(i, j int) bool {
 		if fused[i].score != fused[j].score {
@@ -362,8 +363,8 @@ func (s *Store) SearchArticles(query string) ([]SearchResult, error) {
 	for _, item := range fused {
 		res := candidates[item.idx].result
 		res.RelevanceScore = item.score
-		res.BM25Score = bm25Scores[item.idx]
-		res.VectorScore = vecScores[item.idx]
+		res.BM25Score = scores[item.idx].bm25
+		res.VectorScore = scores[item.idx].vector
 		results = append(results, res)
 	}
 	return results, nil
@@ -400,30 +401,33 @@ func (s *Store) RelatedArticles(siteID, articleID, subscriptionURL, itemKey stri
 		}
 	}
 	type scored struct {
-		res   SearchResult
-		score float64
+		index      int
+		score, sim float64
 	}
-	var matches []scored
+	matches := make([]scored, 0, limit)
 	for i, c := range candidates {
 		if i == targetIdx {
 			continue
 		}
 		sim := cosineSim(&target.vec, &c.vec)
 		score := sim + float64(overlaps[i])*0.05
-		if score > 0.12 {
-			res := c.result
-			res.RelevanceScore = score
-			res.VectorScore = sim
-			matches = append(matches, scored{res: res, score: score})
+		if score <= 0.12 || len(matches) == limit && score <= matches[len(matches)-1].score {
+			continue
 		}
-	}
-	sort.SliceStable(matches, func(i, j int) bool { return matches[i].score > matches[j].score })
-	if len(matches) > limit {
-		matches = matches[:limit]
+		// Insert after equally scored results, preserving the corpus order.
+		at := sort.Search(len(matches), func(i int) bool { return matches[i].score < score })
+		if len(matches) < limit {
+			matches = append(matches, scored{})
+		}
+		copy(matches[at+1:], matches[at:])
+		matches[at] = scored{index: i, score: score, sim: sim}
 	}
 	out := make([]SearchResult, 0, len(matches))
-	for _, m := range matches {
-		out = append(out, m.res)
+	for _, match := range matches {
+		result := candidates[match.index].result
+		result.RelevanceScore = match.score
+		result.VectorScore = match.sim
+		out = append(out, result)
 	}
 	return out, nil
 }
