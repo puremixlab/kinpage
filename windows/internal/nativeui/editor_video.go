@@ -2,23 +2,30 @@ package nativeui
 
 import (
 	"context"
+	"strings"
 
 	"windows/internal/store"
 )
 
-type videoCompressionResult struct {
-	name, label string
-	err         error
+type videoCompressionTask struct {
+	siteID, draftID string
+	name, label     string
+	cancel          context.CancelFunc
+	done            chan error
 }
 
 func (a *App) compressDraftVideo(name, preset, label string) {
 	if a.videoCompression != nil {
 		return
 	}
-	ctx, invalidate := a.taskContext(), a.invalidateWindow
+	ctx, cancel := context.WithCancel(a.taskContext())
+	invalidate := a.invalidateWindow
 	backend, siteID, draftID := a.backend, a.selectedSiteID, a.activeDraftID
-	done := make(chan videoCompressionResult, 1)
-	a.videoCompression = done
+	task := &videoCompressionTask{
+		siteID: siteID, draftID: draftID, name: name, label: label,
+		cancel: cancel, done: make(chan error, 1),
+	}
+	a.videoCompression = task
 	a.setInfoStatus(a.tf("status.compressWorking", name))
 	go func() {
 		var err error
@@ -29,21 +36,40 @@ func (a *App) compressDraftVideo(name, preset, label string) {
 		} else {
 			_, err = backend.CompressDraftVideo(siteID, draftID, name, preset)
 		}
-		done <- videoCompressionResult{name, label, err}
+		task.done <- err
 		if invalidate != nil && ctx.Err() == nil {
 			invalidate()
 		}
 	}()
 }
 
-func (a *App) finishVideoCompression() {
-	select {
-	case result := <-a.videoCompression:
+func (a *App) cancelVideoCompression() {
+	if task := a.videoCompression; task != nil {
+		task.cancel()
 		a.videoCompression = nil
-		if result.err != nil {
-			a.setError(a.tf("status.compressErr", result.err.Error()))
+	}
+}
+
+func (a *App) cancelDraftVideoCompression(siteID, draftID, name string) {
+	task := a.videoCompression
+	if task != nil && task.siteID == siteID && task.draftID == draftID &&
+		(name == "" || strings.EqualFold(task.name, name)) {
+		a.cancelVideoCompression()
+	}
+}
+
+func (a *App) finishVideoCompression() {
+	task := a.videoCompression
+	if task == nil {
+		return
+	}
+	select {
+	case err := <-task.done:
+		a.cancelVideoCompression()
+		if err != nil {
+			a.setError(a.tf("status.compressErr", err.Error()))
 		} else {
-			a.setStatus(a.tf("status.compressDone", result.name, result.label))
+			a.setStatus(a.tf("status.compressDone", task.name, task.label))
 		}
 	default:
 	}

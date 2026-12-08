@@ -241,6 +241,7 @@ func (a *App) draftContextMenu(draft store.Draft) func(m *ui.Menu) {
 				if err := a.backend.DeleteDraft(draft.SiteID, draft.ID); err != nil {
 					a.setError(a.tf("status.deleteDraftErr", err.Error()))
 				} else {
+					a.cancelDraftVideoCompression(draft.SiteID, draft.ID, "")
 					if a.editing && a.activeDraftID == draft.ID {
 						a.editing = false
 						a.activeDraftID = ""

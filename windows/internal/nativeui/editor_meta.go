@@ -189,6 +189,7 @@ func (a *App) removeDraftAttachment(name string) {
 		a.setError(a.tf("status.removeAttErr", err.Error()))
 		return
 	}
+	a.cancelDraftVideoCompression(a.selectedSiteID, a.activeDraftID, name)
 	a.editorAttachments = append([]string(nil), draft.Attachments...)
 	a.editorHeroImage = draft.HeroImage
 	a.Reload()

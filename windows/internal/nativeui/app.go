@@ -86,7 +86,7 @@ type App struct {
 	editorAttachments    []string
 	editorHeroImage      string
 	editorState          *editor.State
-	videoCompression     <-chan videoCompressionResult
+	videoCompression     *videoCompressionTask
 	editorBuffer         *editor.Buffer
 	editorInspiration    editorInspiration
 	markdownOpts         markdown.Options
@@ -381,6 +381,7 @@ func (a *App) InitialLoad(ctx context.Context, dispatch func(func())) func() {
 
 // Close stops any active native background playback and releases embedded WebViews.
 func (a *App) Close() {
+	a.cancelVideoCompression()
 	_ = a.maybeSaveLayoutPrefs()
 	if a.speaker != nil {
 		a.speaker.Stop()
@@ -818,6 +819,7 @@ func (a *App) publishCurrentDraft() {
 		a.setError(a.tf("status.publishErr", err.Error()))
 		return
 	}
+	a.cancelDraftVideoCompression(a.selectedSiteID, a.activeDraftID, "")
 	a.editing = false
 	a.activeDraftID = ""
 	a.activeArticleID = ""
@@ -842,6 +844,7 @@ func (a *App) deleteCurrentDraft() {
 		a.setError(a.tf("status.deleteDraftErr", err.Error()))
 		return
 	}
+	a.cancelDraftVideoCompression(a.selectedSiteID, a.activeDraftID, "")
 	a.editing = false
 	a.activeDraftID = ""
 	a.activeArticleID = ""
