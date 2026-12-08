@@ -26,6 +26,7 @@ type Client struct {
 	ownedAPI     string
 	ownedGateway string
 	offline      bool
+	version      string
 }
 
 func New(executable, repo string) *Client { return &Client{executable: executable, repo: repo} }

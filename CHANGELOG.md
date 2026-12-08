@@ -12,6 +12,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Changed
 
+- Reuse unchanged pages, template assets, attachments, and generated thumbnails across site publications.
+- Show the desktop window while the library loads, render only visible subscription rows, and compress draft videos in the background.
+- Search a reusable article index and update subscription reading state without refreshing the full workspace.
+- Reduce local Kubo processes and publish task polling. Cloudflare Pages uploads read file contents into memory only for missing assets.
 - Persist library edits with a durable incremental journal between full snapshots.
 - Refresh subscriptions in parallel, reuse unchanged feeds, and let users unfollow while the network request runs.
 - Speed up site builds by reusing templates across pages within a build.
@@ -25,6 +29,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Fixed
 
+- Full site rebuilds replace the generated output after a successful build, clearing obsolete articles and template assets.
 - Quick Rebuild updates the homepage and pagination of sites that use templates, including when the site has already been built.
 - Share published articles through the site's IPNS address when available, including after Kinpin verifies the publication.
 - Generated `_grid.jpg` / `_grid.png` thumbnails (including WebP and derived hero images) during site publication so Grid homepage photo tiles render instead of appearing blank.

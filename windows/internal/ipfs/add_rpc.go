@@ -59,8 +59,13 @@ func addDirectoryRPC(parent context.Context, api, source string) (string, error)
 	if err := rpcStreamError(response); err != nil {
 		return "", err
 	}
-	if err := <-sent; err != nil {
-		return "", err
+	select {
+	case err := <-sent:
+		if err != nil {
+			return "", err
+		}
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
 	if !safeName.MatchString(rootCID) {
 		return "", errors.New("Kubo 未返回根 CID")

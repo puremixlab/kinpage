@@ -22,6 +22,8 @@ type daemonSnapshot struct {
 	online  bool
 	api     string
 	gateway string
+	exited  <-chan error
+	version string
 }
 
 func (c *Client) clearDaemonState() {
@@ -30,6 +32,7 @@ func (c *Client) clearDaemonState() {
 	c.ownedAPI = ""
 	c.ownedGateway = ""
 	c.offline = false
+	c.version = ""
 	c.stateMu.Unlock()
 }
 
@@ -40,6 +43,7 @@ func (c *Client) setDaemonState(process *exec.Cmd, exited chan error, offline bo
 	c.offline = offline
 	c.ownedAPI = api
 	c.ownedGateway = gateway
+	c.version = ""
 	c.stateMu.Unlock()
 }
 
@@ -58,6 +62,8 @@ func (c *Client) snapshot() daemonSnapshot {
 			online:  !c.offline,
 			api:     c.ownedAPI,
 			gateway: c.ownedGateway,
+			exited:  c.exited,
+			version: c.version,
 		}
 	}
 }
@@ -67,12 +73,6 @@ func (c *Client) Alive() bool {
 }
 
 func (c *Client) ensureCommandDaemon() (bool, error) {
-	if present, err := sitecleanup.KuboRepoPresent(c.repo); err != nil || !present {
-		if err != nil {
-			return false, err
-		}
-		return false, errors.New("Kubo 仓库不存在")
-	}
 	if c.process != nil {
 		select {
 		case <-c.exited:
@@ -83,6 +83,12 @@ func (c *Client) ensureCommandDaemon() (bool, error) {
 			}
 			return false, nil
 		}
+	}
+	if present, err := sitecleanup.KuboRepoPresent(c.repo); err != nil || !present {
+		if err != nil {
+			return false, err
+		}
+		return false, errors.New("Kubo 仓库不存在")
 	}
 	if err := c.validateKeyAPI(); err != nil {
 		return false, err

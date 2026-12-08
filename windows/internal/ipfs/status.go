@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,18 +35,38 @@ func (c *Client) Status() (KuboStatus, error) {
 	if !snap.running {
 		return KuboStatus{}, nil
 	}
-	status := KuboStatus{Running: true, Online: snap.online, Gateway: snap.gateway}
-	var version struct{ Version string }
-	if err := postRPCAPI(snap.api, 3*time.Second, "/api/v0/version", 64*1024, &version); err != nil {
-		return status, err
+	status := KuboStatus{Running: true, Online: snap.online, Gateway: snap.gateway, Version: snap.version}
+	if status.Version == "" {
+		var version struct{ Version string }
+		if err := postRPCAPI(snap.api, 3*time.Second, "/api/v0/version", 64*1024, &version); err != nil {
+			return status, err
+		}
+		status.Version = version.Version
+		c.stateMu.Lock()
+		if c.exited == snap.exited && c.ownedAPI == snap.api {
+			c.version = version.Version
+		}
+		c.stateMu.Unlock()
 	}
-	status.Version = version.Version
 	if !status.Online {
 		return status, nil
 	}
 	var peers struct{ Peers []struct{ Peer string } }
-	if err := postRPCAPI(snap.api, 3*time.Second, "/api/v0/swarm/peers", 4<<20, &peers); err != nil {
-		return status, err
+	var bandwidth struct {
+		TotalIn, TotalOut int64
+		RateIn, RateOut   float64
+	}
+	var identity struct {
+		Addresses []string `json:"Addresses"`
+	}
+	var peerErr, bandwidthErr, identityErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { peerErr = postRPCAPI(snap.api, 3*time.Second, "/api/v0/swarm/peers", 4<<20, &peers) })
+	wg.Go(func() { bandwidthErr = postRPCAPI(snap.api, 3*time.Second, "/api/v0/stats/bw", 64*1024, &bandwidth) })
+	wg.Go(func() { identityErr = postRPCAPI(snap.api, 3*time.Second, "/api/v0/id", 256*1024, &identity) })
+	wg.Wait()
+	if peerErr != nil {
+		return status, peerErr
 	}
 	uniquePeers := make(map[string]struct{}, len(peers.Peers))
 	for _, peer := range peers.Peers {
@@ -54,19 +75,12 @@ func (c *Client) Status() (KuboStatus, error) {
 		}
 	}
 	status.Peers = len(uniquePeers)
-	var bandwidth struct {
-		TotalIn, TotalOut int64
-		RateIn, RateOut   float64
-	}
-	if err := postRPCAPI(snap.api, 3*time.Second, "/api/v0/stats/bw", 64*1024, &bandwidth); err != nil {
-		return status, err
+	if bandwidthErr != nil {
+		return status, bandwidthErr
 	}
 	status.TotalIn, status.TotalOut = bandwidth.TotalIn, bandwidth.TotalOut
 	status.RateIn, status.RateOut = bandwidth.RateIn, bandwidth.RateOut
-	var identity struct {
-		Addresses []string `json:"Addresses"`
-	}
-	if err := postRPCAPI(snap.api, 3*time.Second, "/api/v0/id", 256*1024, &identity); err == nil {
+	if identityErr == nil {
 		status.Reachability, status.RelayPeers = inspectReachability(identity.Addresses)
 	}
 	return status, nil
