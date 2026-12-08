@@ -146,18 +146,7 @@ func buildMedalExtrusionBitmaps(raw []byte) (rimBmp, backLightBmp, backDarkBmp *
 		}
 	}
 
-	encode := func(img image.Image) *ui.Bitmap {
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, img); err != nil {
-			return nil
-		}
-		bmp, err := ui.DecodeBitmapScaled(buf.Bytes(), 256)
-		if err != nil {
-			return nil
-		}
-		return bmp
-	}
-	return encode(rimImg), encode(backLight), encode(backDark)
+	return ui.NewBitmap(rimImg), ui.NewBitmap(backLight), ui.NewBitmap(backDark)
 }
 
 func clampByte(v float32) uint8 {

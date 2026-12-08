@@ -26,6 +26,7 @@ type Library struct {
 	publicMu            sync.Mutex
 	publishMu           sync.Mutex
 	feedMu              sync.Mutex
+	feedSnapshots       sync.RWMutex
 	nodeMu              sync.RWMutex
 	node                *ipfs.Client
 	provideMu           sync.Mutex

@@ -135,7 +135,10 @@ func init() {
 	}
 }
 
-type loader struct{ root string }
+type loader struct {
+	root  string
+	reads map[string]string
+}
 
 func (l loader) Abs(_ string, name string) string {
 	if filepath.IsAbs(name) {
@@ -162,6 +165,9 @@ func (l loader) Get(path string) (io.Reader, error) {
 	b, err := os.ReadFile(real)
 	if err != nil {
 		return nil, err
+	}
+	if l.reads != nil {
+		l.reads[rel] = string(b)
 	}
 	return bytes.NewBufferString(rewrite(string(b))), nil
 }
@@ -238,23 +244,72 @@ func rewrite(source string) string {
 	return out.String()
 }
 
-func Render(dir, name string, context map[string]any) (string, error) {
+// Renderer reuses compiled templates for the lifetime of one site build.
+type Renderer struct {
+	set    *pongo2.TemplateSet
+	loader *loader
+}
+
+func NewRenderer(dir string) (*Renderer, error) {
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	set := pongo2.NewSet("planet", loader{root: root})
+	source := &loader{root: root}
+	set := pongo2.NewSet("planet", source)
 	// SSI can read arbitrary files through its own implementation, so it is unavailable.
 	if err := set.BanTag("ssi"); err != nil {
-		return "", err
+		return nil, err
 	}
-	tpl, err := set.FromFile(name)
+	return &Renderer{set: set, loader: source}, nil
+}
+
+// StaticSources records the files parsed for an entry template before its
+// first execution. Dynamic includes and time-dependent directives disable
+// cross-build caching for the entry.
+func (r *Renderer) StaticSources(name string) (map[string]string, bool, error) {
+	sources := make(map[string]string)
+	r.loader.reads = sources
+	_, err := r.set.FromCache(name)
+	r.loader.reads = nil
+	if err != nil || len(sources) == 0 {
+		return nil, false, err
+	}
+	for _, source := range sources {
+		for _, tag := range templateExpressions.FindAllString(source, -1) {
+			if unstableExpression.MatchString(tag) {
+				return nil, false, nil
+			}
+			if strings.HasPrefix(tag, "{%") {
+				parts := strings.Fields(strings.Trim(tag, "{}% -\t\r\n"))
+				if len(parts) >= 2 && parts[0] == "include" && !strings.HasPrefix(parts[1], "'") && !strings.HasPrefix(parts[1], "\"") {
+					return nil, false, nil
+				}
+			}
+		}
+	}
+	return sources, true, nil
+}
+
+var templateExpressions = regexp.MustCompile(`(?s)\{\{.*?\}\}|\{%.*?%\}`)
+var unstableExpression = regexp.MustCompile(`\b(now|random|lorem|timesince|timeuntil|ssi)\b`)
+
+func (r *Renderer) Render(name string, context map[string]any) (string, error) {
+	tpl, err := r.set.FromCache(name)
 	if err != nil {
 		return "", err
 	}
 	return tpl.Execute(pongo2.Context(context))
+}
+
+func Render(dir, name string, context map[string]any) (string, error) {
+	renderer, err := NewRenderer(dir)
+	if err != nil {
+		return "", err
+	}
+	return renderer.Render(name, context)
 }

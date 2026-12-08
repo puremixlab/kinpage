@@ -12,12 +12,29 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Changed
 
+- Reuse unchanged pages, template assets, attachments, and generated thumbnails across site publications.
+- Show the desktop window while the library loads, render only visible subscription rows, and compress draft videos in the background.
+- Search a reusable article index and update subscription reading state without refreshing the full workspace.
+- Reduce local Kubo processes and publish task polling. Cloudflare Pages uploads read file contents into memory only for missing assets.
+- Persist library edits with a durable incremental journal between full snapshots.
+- Refresh subscriptions in parallel, reuse unchanged feeds, and let users unfollow while the network request runs.
+- Speed up site builds by reusing templates across pages within a build.
+- Avoid rendering the same article twice in themed site builds and reuse navigation across article pages.
+- Speed up repeated searches and related article lookups by reusing processed article text.
+- Reuse article summaries when redrawing subscription lists so scrolling through many entries is lighter.
+- Reuse document parsing while reading or previewing Markdown, and save split widths after the resize settles.
 - Moved the remote publishing relay and its Docker deployment configuration to the standalone [kin-remote](https://github.com/puremixlab/kin-remote).
 - Redesigned the eight Kinpage built-in templates (v2: Gazette, Folio, Notebook, Dispatch, Revision, Airwaves, Waypoint, and Linkshelf) with distinct headers and list layouts, and refined shared typography, code blocks, tables, pagination, archive/topic views, dark mode, and print styles. Existing sites keep their installed v1 template until re-applied.
 - Polished the five upstream built-in templates (Plain, 8-bit, Grid, Platinum, and Sepia) for dark mode, code/table readability, keyboard focus rings, mobile layout, and link wrapping while preserving their original designs and verification compatibility.
 
 ### Fixed
 
+- Full site rebuilds replace the generated output after a successful build, clearing obsolete articles and template assets.
+- Quick Rebuild updates the homepage, pagination, template assets, and Sepia settings, and removes obsolete pagination files.
+- Recover the local Kubo daemon after it exits unexpectedly and close the desktop without waiting on a consumed exit notification.
+- Verify that library journal entries belong to the current snapshot, and recover interrupted appends when reopening.
+- Use the latest Local API settings after saving credentials and show the current subscription when a manual refresh overlaps with a newer update.
+- Preserve the last workspace selection while the library loads, apply the saved subscription order immediately, and cancel background video compression when its attachment or draft is removed or published.
 - Share published articles through the site's IPNS address when available, including after Kinpin verifies the publication.
 - Generated `_grid.jpg` / `_grid.png` thumbnails (including WebP and derived hero images) during site publication so Grid homepage photo tiles render instead of appearing blank.
 - Moved deleted site articles to Trash so they can be restored with their body and attachments or permanently deleted, instead of hard-deleting immediately.

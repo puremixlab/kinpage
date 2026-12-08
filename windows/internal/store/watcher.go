@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
-	"os"
 	"strings"
 	"time"
 )
@@ -27,29 +25,25 @@ func (s *Store) SetPreventSleep(enabled bool) error {
 	return s.write(next)
 }
 
-// ReloadIfExternallyModified checks whether the backing library.json was
+// ReloadIfExternallyModified checks whether the checkpoint or journal was
 // modified by an external process since the last load/write and reloads it
 // atomically if valid. Returns true when an external change was applied.
 func (s *Store) ReloadIfExternallyModified() (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	info, err := os.Stat(s.path)
+	stamp, err := libraryFiles(s.path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
 		return false, err
 	}
-	if !s.lastModTime.IsZero() && info.ModTime().Equal(s.lastModTime) && info.Size() == s.lastSize {
+	if !stamp.checkpoint.exists && !stamp.journal.exists || !s.disk.needsReload && stamp == s.disk.stamp {
 		return false, nil
 	}
-	raw, err := os.ReadFile(s.path)
+	raw, parsed, disk, err := s.readDisk()
 	if err != nil {
 		return false, err
 	}
-	var parsed data
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return false, err
+	if raw == nil {
+		return false, nil
 	}
 	if parsed.Version == 0 {
 		parsed.Version = 1
@@ -58,12 +52,12 @@ func (s *Store) ReloadIfExternallyModified() (bool, error) {
 		return false, ErrPublishDesktopMismatch
 	}
 	s.data = parsed
-	s.lastModTime = info.ModTime()
-	s.lastSize = info.Size()
+	s.disk = disk
+	s.signalPublishJobChanges()
 	return true, nil
 }
 
-// WatchExternalChanges polls library.json at the given interval and invokes
+// WatchExternalChanges checks the library files at the given interval and invokes
 // onChange whenever an external modification is detected and loaded.
 func (s *Store) WatchExternalChanges(ctx context.Context, interval time.Duration, onChange func()) {
 	if interval <= 0 {

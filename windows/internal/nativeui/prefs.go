@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"windows/internal/publicgateway"
@@ -66,6 +67,9 @@ func layoutPrefsEqual(a, b layoutPrefs) bool {
 // sidebar ordering, and last active selection from path (if present), and
 // persists subsequent changes whenever state updates.
 func (a *App) EnablePrefsPersistence(path string) {
+	if a.prefsTimer != nil {
+		_ = a.maybeSaveLayoutPrefs()
+	}
 	a.prefsPath = path
 	if path == "" {
 		return
@@ -96,6 +100,7 @@ func (a *App) EnablePrefsPersistence(path string) {
 	a.postsCollapsed = p.PostsCollapsed
 	a.siteOrder = append([]string(nil), p.SiteOrder...)
 	a.subOrder = append([]string(nil), p.SubOrder...)
+	a.sortedSubs = nil
 	a.badgesHidden = p.BadgesHidden
 	a.desktopPetPrefs = p.DesktopPet
 	if p.ActivityMode >= activityModeDaily && p.ActivityMode <= activityModeMonthly {
@@ -111,7 +116,11 @@ func (a *App) EnablePrefsPersistence(path string) {
 			a.badgeDragOffsets[id] = &live
 		}
 	}
-	a.restoreLastSelection(p)
+	if a.loadingInitial {
+		a.initialSelection = &p
+	} else {
+		a.restoreLastSelection(p)
+	}
 	a.lastSavedPrefs = a.currentLayoutPrefs()
 }
 
@@ -167,7 +176,7 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 			}
 		}
 	}
-	return layoutPrefs{
+	prefs := layoutPrefs{
 		Locale:           string(a.Locale()),
 		PublicGateway:    a.PublicGateway(),
 		AppIcon:          a.AppIcon(),
@@ -187,6 +196,14 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 		ActivityMode:     a.activityMode,
 		DesktopPet:       a.desktopPetPrefs,
 	}
+	if pending := a.initialSelection; pending != nil {
+		prefs.LastMode = pending.LastMode
+		prefs.LastSiteID = pending.LastSiteID
+		prefs.LastArticleID = pending.LastArticleID
+		prefs.LastSubURL = pending.LastSubURL
+		prefs.LastSubItemKey = pending.LastSubItemKey
+	}
+	return prefs
 }
 
 func (a *App) maybeSaveLayoutPrefs() error {
@@ -194,14 +211,59 @@ func (a *App) maybeSaveLayoutPrefs() error {
 		return nil
 	}
 	cur := a.currentLayoutPrefs()
-	if layoutPrefsEqual(cur, a.lastSavedPrefs) {
+	if a.prefsTimer == nil && !a.prefsWriteFailed.Load() && layoutPrefsEqual(cur, a.lastSavedPrefs) {
 		return nil
 	}
-	data, err := json.MarshalIndent(cur, "", "  ")
+	a.prefsEpoch.Add(1)
+	if a.prefsTimer != nil {
+		a.prefsTimer.Stop()
+		a.prefsTimer = nil
+	}
+	a.prefsWriteMu.Lock()
+	defer a.prefsWriteMu.Unlock()
+	err := writeLayoutPrefs(a.prefsPath, cur)
+	a.prefsWriteFailed.Store(err != nil)
+	if err == nil {
+		a.lastSavedPrefs = cur
+	}
+	return err
+}
+
+func (a *App) scheduleLayoutPrefsSave() {
+	path := a.prefsPath
+	if path == "" {
+		return
+	}
+	cur := a.currentLayoutPrefs()
+	previous := a.lastSavedPrefs
+	previous.SidebarWidth, previous.PostsPanelWidth = cur.SidebarWidth, cur.PostsPanelWidth
+	if !layoutPrefsEqual(cur, previous) {
+		_ = a.maybeSaveLayoutPrefs()
+		return
+	}
+	if !a.prefsWriteFailed.Swap(false) && layoutPrefsEqual(cur, a.lastSavedPrefs) {
+		return
+	}
+	a.lastSavedPrefs = cur
+	epoch := a.prefsEpoch.Add(1)
+	if a.prefsTimer != nil {
+		a.prefsTimer.Stop()
+	}
+	a.prefsTimer = time.AfterFunc(300*time.Millisecond, func() {
+		a.prefsWriteMu.Lock()
+		defer a.prefsWriteMu.Unlock()
+		if a.prefsEpoch.Load() == epoch {
+			a.prefsWriteFailed.Store(writeLayoutPrefs(path, cur) != nil)
+		}
+	})
+}
+
+func writeLayoutPrefs(path string, prefs layoutPrefs) error {
+	data, err := json.MarshalIndent(prefs, "", "  ")
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(a.prefsPath)
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -214,11 +276,7 @@ func (a *App) maybeSaveLayoutPrefs() error {
 	if err := errors.Join(writeErr, tmp.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), a.prefsPath); err != nil {
-		return err
-	}
-	a.lastSavedPrefs = cur
-	return nil
+	return os.Rename(tmp.Name(), path)
 }
 
 func (a *App) orderedSites() []store.Site {
@@ -248,6 +306,9 @@ func (a *App) orderedSubscriptions() []store.Subscription {
 	if len(a.subOrder) == 0 {
 		return a.subscriptions
 	}
+	if a.sortedSubs != nil {
+		return a.sortedSubs
+	}
 	rank := make(map[string]int, len(a.subOrder))
 	for i, u := range a.subOrder {
 		rank[u] = i
@@ -264,6 +325,7 @@ func (a *App) orderedSubscriptions() []store.Subscription {
 		}
 		return rx - ry
 	})
+	a.sortedSubs = out
 	return out
 }
 
@@ -301,4 +363,5 @@ func (a *App) moveSubOrder(subURL string, delta int) {
 	}
 	urls[idx], urls[target] = urls[target], urls[idx]
 	a.subOrder = urls
+	a.sortedSubs = nil
 }

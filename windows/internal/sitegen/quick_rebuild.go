@@ -10,9 +10,12 @@ import (
 	"windows/internal/store"
 )
 
-// RenderIndexOnly regenerates only index.html for fast homepage/SPA template
-// iteration without rewriting every individual article directory.
+// RenderIndexOnly regenerates the homepage and its pagination for fast template
+// iteration without rewriting articles and feeds.
 func RenderIndexOnly(dir string, site store.Site, articles []store.Article, templateDir string) error {
+	if strings.TrimSpace(templateDir) != "" {
+		return renderWithTemplateSettings(dir, site, articles, templateDir, site.TemplateSettings, "", true, nil)
+	}
 	if !site.Imported {
 		var err error
 		site, err = normalizedSiteProfile(site)
@@ -30,14 +33,6 @@ func RenderIndexOnly(dir string, site store.Site, articles []store.Article, temp
 	}
 	items := append([]store.Article(nil), articles...)
 	sortSiteArticles(items)
-
-	if strings.TrimSpace(templateDir) != "" {
-		// Delegate to full template index render if a template directory is configured.
-		// RenderWithTemplateSettings already writes index.html and assets; for quick
-		// rebuilds when no article directories need rewriting we fall back cleanly
-		// if index.html exists or render via template.
-		return RenderWithTemplate(dir, site, items, templateDir)
-	}
 
 	var blogItems []store.Article
 	for _, a := range items {

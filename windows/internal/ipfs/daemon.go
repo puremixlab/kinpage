@@ -22,24 +22,29 @@ type daemonSnapshot struct {
 	online  bool
 	api     string
 	gateway string
+	exited  <-chan struct{}
+	version string
 }
 
 func (c *Client) clearDaemonState() {
 	c.stateMu.Lock()
 	c.process = nil
+	c.exited = nil
 	c.ownedAPI = ""
 	c.ownedGateway = ""
 	c.offline = false
+	c.version = ""
 	c.stateMu.Unlock()
 }
 
-func (c *Client) setDaemonState(process *exec.Cmd, exited chan error, offline bool, api, gateway string) {
+func (c *Client) setDaemonState(process *exec.Cmd, exited <-chan struct{}, offline bool, api, gateway string) {
 	c.stateMu.Lock()
 	c.process = process
 	c.exited = exited
 	c.offline = offline
 	c.ownedAPI = api
 	c.ownedGateway = gateway
+	c.version = ""
 	c.stateMu.Unlock()
 }
 
@@ -51,10 +56,6 @@ func (c *Client) snapshot() daemonSnapshot {
 	}
 	select {
 	case <-c.exited:
-		c.process = nil
-		c.ownedAPI = ""
-		c.ownedGateway = ""
-		c.offline = false
 		return daemonSnapshot{}
 	default:
 		return daemonSnapshot{
@@ -62,28 +63,33 @@ func (c *Client) snapshot() daemonSnapshot {
 			online:  !c.offline,
 			api:     c.ownedAPI,
 			gateway: c.ownedGateway,
+			exited:  c.exited,
+			version: c.version,
 		}
 	}
 }
 
 func (c *Client) Alive() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	return c.snapshot().running
 }
 
 func (c *Client) ensureCommandDaemon() (bool, error) {
+	if c.process != nil {
+		select {
+		case <-c.exited:
+			c.clearDaemonState()
+		default:
+			if c.ownedAPI == "" {
+				return false, errors.New("Kubo API 身份未经核验")
+			}
+			return false, nil
+		}
+	}
 	if present, err := sitecleanup.KuboRepoPresent(c.repo); err != nil || !present {
 		if err != nil {
 			return false, err
 		}
 		return false, errors.New("Kubo 仓库不存在")
-	}
-	if c.process != nil {
-		if c.ownedAPI == "" {
-			return false, errors.New("Kubo API 身份未经核验")
-		}
-		return false, nil
 	}
 	if err := c.validateKeyAPI(); err != nil {
 		return false, err
@@ -403,7 +409,7 @@ func (c *Client) startLocked(offline bool) error {
 		return err
 	}
 	assignDaemonJob(cmd.Process.Pid)
-	exited := make(chan error, 1)
+	exited := make(chan struct{})
 	go func() {
 		scanner := bufio.NewScanner(stdout)
 		announcedAPI := ""
@@ -424,9 +430,18 @@ func (c *Client) startLocked(offline bool) error {
 			}
 		}
 	}()
-	go func() { exited <- cmd.Wait() }()
+	var waitErr error
+	go func() {
+		waitErr = cmd.Wait()
+		close(exited)
+	}()
 	select {
 	case announced := <-ready:
+		select {
+		case <-exited:
+			return fmt.Errorf("Kubo daemon exited before startup: %v", waitErr)
+		default:
+		}
 		api := ""
 		gateway := ""
 		if b, err := os.ReadFile(filepath.Join(c.repo, "api")); err == nil && len(b) <= 512 && loopbackAPI.MatchString(announced.api) && strings.TrimSpace(string(b)) == announced.api {
@@ -443,8 +458,8 @@ func (c *Client) startLocked(offline bool) error {
 		}
 		c.setDaemonState(cmd, exited, offline, api, gateway)
 		return nil
-	case err := <-exited:
-		return fmt.Errorf("Kubo daemon exited before startup: %v", err)
+	case <-exited:
+		return fmt.Errorf("Kubo daemon exited before startup: %v", waitErr)
 	case <-time.After(45 * time.Second):
 		_ = cmd.Process.Kill()
 		<-exited
@@ -462,36 +477,41 @@ func (c *Client) closeLocked() error {
 	if c.process == nil {
 		return nil
 	}
+	proc, exited := c.process.Process, c.exited
+	defer c.clearDaemonState()
 	select {
-	case <-c.exited:
-		c.clearDaemonState()
+	case <-exited:
 		return nil
 	default:
 	}
 	if err := c.validateKeyAPI(); err != nil {
+		select {
+		case <-exited:
+			return nil
+		default:
+		}
 		// Never send shutdown to an API address we did not start. Terminate only
 		// our own child process if the repository's API file was redirected.
-		if c.process != nil {
-			_ = c.process.Process.Kill()
-			<-c.exited
-		}
-		c.clearDaemonState()
+		_ = proc.Kill()
+		<-exited
 		return fmt.Errorf("Kubo API 无法验证，已停止本程序的 Kubo 进程：%w", err)
 	}
-	if c.process == nil {
-		c.clearDaemonState()
-		return nil
-	}
-	_, err := c.runTimeout(5*time.Second, c.ownedAPIArgs("shutdown")...)
 	select {
-	case <-c.exited:
+	case <-exited:
+		return nil
+	default:
+	}
+	// A command that ensures a daemon could start a replacement during shutdown.
+	err := postRPCAPI(c.ownedAPI, 5*time.Second, "/api/v0/shutdown", 64<<10, nil)
+	select {
+	case <-exited:
+		return nil
 	case <-time.After(10 * time.Second):
-		_ = c.process.Process.Kill()
-		<-c.exited
+		_ = proc.Kill()
+		<-exited
 		if err == nil {
 			err = errors.New("Kubo did not shut down cleanly")
 		}
+		return err
 	}
-	c.clearDaemonState()
-	return err
 }

@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
+	"windows/internal/buildcache"
 	"windows/internal/mediainfo"
 	"windows/internal/store"
 )
@@ -59,6 +61,10 @@ func readPreviewImage(f *os.File) ([]byte, string, error) {
 
 // EnrichMedia derives optional audio metadata from the current registered file.
 func EnrichMedia(root string, site store.Site, articles []store.Article) ([]store.Article, error) {
+	return EnrichPublicationMedia(root, site, articles, nil)
+}
+
+func EnrichPublicationMedia(root string, site store.Site, articles []store.Article, cache *buildcache.Cache) ([]store.Article, error) {
 	out := append([]store.Article(nil), articles...)
 	for i := range out {
 		article := &out[i]
@@ -78,14 +84,40 @@ func EnrichMedia(root string, site store.Site, articles []store.Article) ([]stor
 		size := info.Size()
 		article.AudioByteLength = &size
 		if article.AudioDuration == nil {
-			article.AudioDuration = mediainfo.Duration(path)
+			article.AudioDuration = publicationAudioDuration(cache, path, info)
 		}
 	}
 	return out, nil
 }
 
+func publicationAudioDuration(cache *buildcache.Cache, path string, before os.FileInfo) *int {
+	key := cache.FileKey("audio-duration:"+filepath.Ext(path), path)
+	if key == "" {
+		return mediainfo.Duration(path)
+	}
+	value, err := cache.Text(key, func() (string, error) {
+		duration := mediainfo.Duration(path)
+		after, err := os.Lstat(path)
+		if duration == nil || err != nil || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+			return "", errors.New("音频时长无法读取或文件已变化")
+		}
+		return strconv.Itoa(*duration), nil
+	})
+	if err != nil {
+		return nil
+	}
+	if duration, err := strconv.Atoi(value); err == nil && duration >= 0 {
+		return &duration
+	}
+	return nil
+}
+
 // GenerateVideoThumbnail creates a public poster if the system can extract one.
 func GenerateVideoThumbnail(root string, site store.Site, article store.Article, destination string) error {
+	return generateVideoThumbnail(root, site, article, destination, false)
+}
+
+func generateVideoThumbnail(root string, site store.Site, article store.Article, destination string, staged bool) error {
 	if article.VideoFilename == "" {
 		return nil
 	}
@@ -98,12 +130,15 @@ func GenerateVideoThumbnail(root string, site store.Site, article store.Article,
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	file, err := OpenRegistered(root, site, article, article.VideoFilename)
-	if err != nil {
-		return err
+	path := filepath.Join(destination, article.ID, article.VideoFilename)
+	if !staged {
+		file, err := OpenRegistered(root, site, article, article.VideoFilename)
+		if err != nil {
+			return err
+		}
+		path = file.Name()
+		file.Close()
 	}
-	path := file.Name()
-	file.Close()
 	data, err := mediainfo.VideoThumbnail(path)
 	if err != nil {
 		return nil

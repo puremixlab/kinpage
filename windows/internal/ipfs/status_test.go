@@ -72,7 +72,7 @@ func TestStatusAndRepoSizeDoNotBlockOnCommandMutex(t *testing.T) {
 
 	port := strings.TrimPrefix(server.URL, "http://127.0.0.1:")
 	c := &Client{}
-	c.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	c.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 
 	// Simulate an active long-running publish/resolve holding c.mu.
 	c.mu.Lock()
@@ -85,6 +85,43 @@ func TestStatusAndRepoSizeDoNotBlockOnCommandMutex(t *testing.T) {
 	size, err := c.RepoSize()
 	if err != nil || size != 8192 {
 		t.Fatalf("RepoSize blocked or failed while c.mu held: %d %v", size, err)
+	}
+}
+
+func TestDaemonRemainsStoppedForEveryObserverAfterExit(t *testing.T) {
+	exe := os.Getenv("PLANET_TEST_KUBO")
+	if exe == "" {
+		t.Skip("Kubo required")
+	}
+	c := New(exe, filepath.Join(t.TempDir(), "repo"))
+	if err := c.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	for range 2 {
+		if err := c.Start(true); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.process.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-c.exited:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Kubo did not exit")
+		}
+		if c.Alive() {
+			t.Fatal("exited Kubo was reported as alive")
+		}
+		if status, err := c.Status(); err != nil || status.Running {
+			t.Fatalf("status after exit: %+v, %v", status, err)
+		}
+		if _, err := c.RepoSize(); err == nil {
+			t.Fatal("an exited daemon was used for repository stats")
+		}
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

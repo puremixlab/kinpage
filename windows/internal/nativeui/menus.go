@@ -114,7 +114,7 @@ func (a *App) sidebarSubContextMenu(sub store.Subscription) func(m *ui.Menu) {
 			if err := a.backend.MarkSubscriptionRead(sub.URL); err != nil {
 				a.setError(a.tf("status.markReadErr", err.Error()))
 			} else {
-				a.Reload()
+				a.reloadSubscriptions()
 				a.setStatus(a.t("status.markedAllRead"))
 			}
 		}
@@ -241,6 +241,7 @@ func (a *App) draftContextMenu(draft store.Draft) func(m *ui.Menu) {
 				if err := a.backend.DeleteDraft(draft.SiteID, draft.ID); err != nil {
 					a.setError(a.tf("status.deleteDraftErr", err.Error()))
 				} else {
+					a.cancelDraftVideoCompression(draft.SiteID, draft.ID, "")
 					if a.editing && a.activeDraftID == draft.ID {
 						a.editing = false
 						a.activeDraftID = ""
@@ -261,10 +262,8 @@ func (a *App) subItemContextMenu(entry subItemEntry) func(m *ui.Menu) {
 			readLabel = a.t("menu.subMarkRead")
 		}
 		if m.Item(readLabel).Chosen() {
-			if err := a.backend.SetSubscriptionRead(entry.subURL, entry.effective, !entry.item.Read); err != nil {
+			if err := a.setSubscriptionRead(entry.subURL, entry.effective, !entry.item.Read); err != nil {
 				a.setError(a.tf("status.readStateErr", err.Error()))
-			} else {
-				a.Reload()
 			}
 		}
 		starLabel := a.t("menu.artAddStar")
@@ -272,29 +271,23 @@ func (a *App) subItemContextMenu(entry subItemEntry) func(m *ui.Menu) {
 			starLabel = a.t("menu.artRemoveStar")
 		}
 		if m.Item(starLabel).Chosen() {
-			if err := a.backend.StarSubscription(entry.subURL, entry.effective, !entry.item.Starred); err != nil {
+			if err := a.setSubscriptionStar(entry.subURL, entry.effective, !entry.item.Starred, store.StarTypeDefault); err != nil {
 				a.setError(a.tf("status.starErr", err.Error()))
-			} else {
-				a.Reload()
 			}
 		}
 		m.Submenu(a.t("menu.artStarAs"), func(sm *ui.Menu) {
 			for _, opt := range allStarTypes {
 				if sm.Item(a.t(opt.key)).Radio(entry.item.Starred && entry.item.StarType == opt.id).Chosen() {
-					if err := a.backend.SetSubscriptionStar(entry.subURL, entry.effective, true, opt.id); err != nil {
+					if err := a.setSubscriptionStar(entry.subURL, entry.effective, true, opt.id); err != nil {
 						a.setError(a.tf("status.starErr", err.Error()))
-					} else {
-						a.Reload()
 					}
 				}
 			}
 			if entry.item.Starred {
 				sm.Separator()
 				if sm.Item(a.t("menu.artRemoveStar")).Chosen() {
-					if err := a.backend.SetSubscriptionStar(entry.subURL, entry.effective, false, store.StarTypeDefault); err != nil {
+					if err := a.setSubscriptionStar(entry.subURL, entry.effective, false, store.StarTypeDefault); err != nil {
 						a.setError(a.tf("status.unstarErr", err.Error()))
-					} else {
-						a.Reload()
 					}
 				}
 			}

@@ -341,6 +341,29 @@ func (s *Store) PublishJobs() []PublishJob {
 func (s *Store) PublishJob(taskID string) (PublishJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.publishJob(taskID)
+}
+
+// ObservePublishJob returns the state and the notification for a later update
+// under one lock so a waiting caller does not miss a fast completion.
+func (s *Store) ObservePublishJob(taskID string) (PublishJob, bool, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.publishJobChanges == nil {
+		s.publishJobChanges = make(chan struct{})
+	}
+	job, ok := s.publishJob(taskID)
+	return job, ok, s.publishJobChanges
+}
+
+func (s *Store) signalPublishJobChanges() {
+	if s.publishJobChanges != nil {
+		close(s.publishJobChanges)
+		s.publishJobChanges = nil
+	}
+}
+
+func (s *Store) publishJob(taskID string) (PublishJob, bool) {
 	for _, job := range s.data.PublishJobs {
 		if strings.EqualFold(job.Task.TaskID, taskID) {
 			return clonePublishJob(job), true

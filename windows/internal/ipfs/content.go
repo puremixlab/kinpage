@@ -4,10 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 )
@@ -19,7 +18,13 @@ func (c *Client) Add(dir string) (string, error) {
 func (c *Client) AddContext(ctx context.Context, dir string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.runContext(ctx, 3*time.Minute, "add", "-Qr", dir)
+	var cid string
+	err := c.commandAPI(ctx, func(api string) error {
+		var err error
+		cid, err = addDirectoryRPC(ctx, api, dir)
+		return err
+	})
+	return cid, err
 }
 
 // Read fetches a bounded public file without using an HTTP gateway.
@@ -31,50 +36,11 @@ func (c *Client) ReadContext(parent context.Context, cid, path string) ([]byte, 
 	if !validContentPath(cid, path) {
 		return nil, errors.New("IPFS 内容路径无效")
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := parent.Err(); err != nil {
+	var data bytes.Buffer
+	if err := c.cat(parent, cid, path, &data, 90*time.Second, 16<<20, "站点元数据超过 16 MB"); err != nil {
 		return nil, err
 	}
-	temporary, err := c.ensureCommandDaemon()
-	if err != nil {
-		return nil, err
-	}
-	if temporary {
-		defer func() { _ = c.closeLocked() }()
-	}
-	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, c.executable, "--api="+c.ownedAPI, "cat", "/ipfs/"+cid+"/"+path)
-	c.configure(cmd)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err = cmd.Start(); err != nil {
-		return nil, err
-	}
-	const limit = 16 << 20
-	data, readErr := io.ReadAll(io.LimitReader(stdout, limit+1))
-	if len(data) > limit {
-		_ = cmd.Process.Kill()
-	}
-	waitErr := cmd.Wait()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if len(data) > limit {
-		return nil, errors.New("站点元数据超过 16 MB")
-	}
-	if readErr != nil {
-		return nil, readErr
-	}
-	if waitErr != nil {
-		return nil, fmt.Errorf("Kubo: %s: %w", strings.TrimSpace(stderr.String()), waitErr)
-	}
-	return data, nil
+	return data.Bytes(), nil
 }
 
 // Pin stores a full immutable site in the local repository for offline use.
@@ -88,8 +54,10 @@ func (c *Client) PinContext(ctx context.Context, cid string) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, err := c.runContext(ctx, 3*time.Minute, "pin", "add", "--progress=false", "/ipfs/"+cid)
-	return err
+	query := url.Values{"arg": {"/ipfs/" + cid}, "progress": {"false"}}
+	return c.commandAPI(ctx, func(api string) error {
+		return postRPCAPIContext(ctx, api, 3*time.Minute, "/api/v0/pin/add?"+query.Encode(), 64<<10, nil)
+	})
 }
 
 func validContentPath(cid, path string) bool {
@@ -109,42 +77,23 @@ func (c *Client) CopyContent(cid, path string, out *os.File) error {
 	if !validContentPath(cid, path) || out == nil {
 		return errors.New("IPFS 内容路径无效")
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	temporary, err := c.ensureCommandDaemon()
-	if err != nil {
-		return err
-	}
-	if temporary {
-		defer func() { _ = c.closeLocked() }()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, c.executable, "--api="+c.ownedAPI, "cat", "/ipfs/"+cid+"/"+path)
-	c.configure(cmd)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err = cmd.Start(); err != nil {
-		return err
-	}
-	const maxBytes int64 = 1 << 30
-	n, copyErr := io.Copy(out, io.LimitReader(stdout, maxBytes+1))
-	if n > maxBytes || copyErr != nil {
-		_ = cmd.Process.Kill()
-	}
-	waitErr := cmd.Wait()
-	if n > maxBytes {
-		return errors.New("音频文件超过 1 GiB")
-	}
-	if copyErr != nil {
-		return copyErr
-	}
-	if waitErr != nil {
-		return fmt.Errorf("Kubo: %s: %w", strings.TrimSpace(stderr.String()), waitErr)
-	}
-	return nil
+	return c.cat(context.Background(), cid, path, out, 3*time.Minute, 1<<30, "音频文件超过 1 GiB")
+}
+
+func (c *Client) cat(parent context.Context, cid, path string, out io.Writer, timeout time.Duration, limit int64, limitMessage string) error {
+	return c.readAPI(parent, func(api string) error {
+		ctx, cancel := context.WithTimeout(parent, timeout)
+		defer cancel()
+		query := url.Values{"arg": {"/ipfs/" + cid + "/" + path}}
+		response, err := openRPC(ctx, api, "/api/v0/cat?"+query.Encode(), nil, "")
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		n, err := io.Copy(out, io.LimitReader(response.Body, limit+1))
+		if n > limit {
+			return errors.New(limitMessage)
+		}
+		return errors.Join(err, rpcStreamError(response))
+	})
 }

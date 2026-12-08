@@ -8,19 +8,59 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"windows/internal/buildcache"
 )
 
 // CopyTree copies a backup into an owned empty staging directory without its key.
 func CopyTree(source, destination string) error {
-	return copyTree(source, destination, false)
+	return CopyCachedTree(source, destination, nil)
+}
+
+func CopyCachedTree(source, destination string, cache *buildcache.Cache) error {
+	return copyTree(source, destination, false, false, cache)
 }
 
 // CopyWithKey is for a temporary private staging directory, never an archive.
 func CopyWithKey(source, destination string) error {
-	return copyTree(source, destination, true)
+	return copyTree(source, destination, true, false, nil)
 }
 
-func copyTree(source, destination string, includeKey bool) error {
+// LinkPublicTree is used for aliases of a completed, immutable public article.
+func LinkPublicTree(source, destination string) error {
+	return copyTree(source, destination, true, true, nil)
+}
+
+// InstallGeneratedTree replaces an owned output directory with a staged tree.
+func InstallGeneratedTree(source, target string) error {
+	info, err := os.Lstat(target)
+	if errors.Is(err, os.ErrNotExist) {
+		return os.Rename(source, target)
+	}
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("生成目录无效")
+	}
+	rollback, err := os.MkdirTemp(filepath.Dir(target), ".generated-previous-")
+	if err != nil {
+		return err
+	}
+	previous := filepath.Join(rollback, "output")
+	if err := os.Rename(target, previous); err != nil {
+		_ = os.Remove(rollback)
+		return err
+	}
+	if err := os.Rename(source, target); err != nil {
+		if restoreErr := os.Rename(previous, target); restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("无法自动恢复原生成目录 %s：%w", previous, restoreErr))
+		}
+		_ = os.Remove(rollback)
+		return err
+	}
+	_ = os.RemoveAll(rollback)
+	return nil
+}
+
+func copyTree(source, destination string, includeKey, link bool, cache *buildcache.Cache) error {
 	seen := map[string]bool{}
 	return filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -64,15 +104,10 @@ func copyTree(source, destination string, includeKey bool) error {
 		if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
 			return errors.New("备份文件在复制期间发生变化")
 		}
-		output, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if err != nil {
-			return err
+		if link && os.Link(path, target) == nil {
+			return nil
 		}
-		_, err = io.Copy(output, input)
-		if closeErr := output.Close(); err == nil {
-			err = closeErr
-		}
-		return err
+		return cache.Copy(target, input)
 	})
 }
 

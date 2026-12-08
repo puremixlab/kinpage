@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -138,14 +139,18 @@ func loadStoredAIConfig(root string) (storedAIConfig, error) {
 func ProbeAIEndpoints(root, baseURL string) (AIProbeResult, error) {
 	client := &http.Client{Timeout: 2 * time.Second}
 	var out AIProbeResult
-	if resp, err := client.Get("http://127.0.0.1:11434/api/tags"); err == nil {
+	probe := func(addr string) bool {
+		resp, err := client.Get(addr)
+		if err != nil {
+			return false
+		}
 		_ = resp.Body.Close()
-		out.OllamaDetected = resp.StatusCode == http.StatusOK
+		return resp.StatusCode == http.StatusOK
 	}
-	if resp, err := client.Get("http://127.0.0.1:1234/v1/models"); err == nil {
-		_ = resp.Body.Close()
-		out.LMStudioDetected = resp.StatusCode == http.StatusOK
-	}
+	var probes sync.WaitGroup
+	probes.Go(func() { out.OllamaDetected = probe("http://127.0.0.1:11434/api/tags") })
+	probes.Go(func() { out.LMStudioDetected = probe("http://127.0.0.1:1234/v1/models") })
+	probes.Wait()
 	stored, _ := loadStoredAIConfig(root)
 	targetBase := strings.TrimSpace(baseURL)
 	if targetBase == "" {

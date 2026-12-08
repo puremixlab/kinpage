@@ -1,6 +1,7 @@
 package nativeui
 
 var i18nEn = map[string]string{
+	"workspace.loading": "Loading library…",
 	// Common
 	"common.cancel":    "Cancel",
 	"common.close":     "Close",
@@ -442,6 +443,7 @@ var i18nEn = map[string]string{
 	"status.attInserted":              "Inserted reference: %s",
 	"status.attDropped":               "Uploaded and inserted %d attachment(s)",
 	"status.compressErr":              "Video compression failed: %s",
+	"status.compressWorking":          "Compressing video: %s",
 	"status.compressDone":             "Compressed video: %s (%s)",
 	"status.artSettingsUpdated":       "Article settings updated",
 	"status.artMoved":                 "Moved article to \"%s\"",

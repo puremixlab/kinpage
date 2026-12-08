@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -416,7 +417,7 @@ func TestUnfollowRemovesSubscriptionAndQueuedRefreshCannotRestoreIt(t *testing.T
 	}
 }
 
-func TestUnfollowWaitsForOngoingRefresh(t *testing.T) {
+func TestUnfollowCompletesWhileRefreshIsFetching(t *testing.T) {
 	root := t.TempDir()
 	mygo.App.SetPath(mygo.PathUserData, root)
 	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
@@ -450,15 +451,15 @@ func TestUnfollowWaitsForOngoingRefresh(t *testing.T) {
 	select {
 	case err := <-removed:
 		close(release)
-		t.Fatalf("removed during refresh: %v", err)
-	case <-time.After(100 * time.Millisecond):
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("unfollow waited for the feed request")
 	}
-	close(release)
-	if err := <-refreshed; err != nil {
-		t.Fatal(err)
-	}
-	if err := <-removed; err != nil {
-		t.Fatal(err)
+	if err := <-refreshed; !errors.Is(err, errSubscriptionMissing) {
+		t.Fatalf("refresh after removal returned %v", err)
 	}
 	subs, err := lib.Subscriptions()
 	if err != nil || len(subs) != 0 {

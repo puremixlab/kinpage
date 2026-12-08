@@ -125,23 +125,9 @@ func (l *Library) draftPreviewImages(siteID, draftID string) (func(string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	site, articles, _, err := s.PublicationSnapshot(siteID)
+	site, draft, article, err := s.DraftSnapshot(siteID, draftID)
 	if err != nil {
 		return nil, err
-	}
-	drafts, err := s.ListDrafts(siteID)
-	if err != nil {
-		return nil, err
-	}
-	var draft *store.Draft
-	for i := range drafts {
-		if drafts[i].ID == draftID {
-			draft = &drafts[i]
-			break
-		}
-	}
-	if draft == nil {
-		return nil, errors.New("草稿不存在")
 	}
 	root, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
@@ -150,18 +136,16 @@ func (l *Library) draftPreviewImages(siteID, draftID string) (func(string) ([]by
 	return func(name string) ([]byte, string, error) {
 		for _, item := range draft.Attachments {
 			if item == name {
-				return attachments.ReadDraftPreviewImage(root, *draft, name)
+				return attachments.ReadDraftPreviewImage(root, draft, name)
 			}
 		}
-		for _, article := range articles {
-			if article.ID == draft.ArticleID {
-				for _, removed := range draft.RemovedAttachments {
-					if removed == name {
-						return nil, "", errors.New("草稿中已移除该附件")
-					}
+		if article.ID != "" {
+			for _, removed := range draft.RemovedAttachments {
+				if removed == name {
+					return nil, "", errors.New("草稿中已移除该附件")
 				}
-				return attachments.ReadPreviewImage(root, site, article, name)
 			}
+			return attachments.ReadPreviewImage(root, site, article, name)
 		}
 		return nil, "", errors.New("草稿附件不存在")
 	}, nil
@@ -253,26 +237,16 @@ func (l *Library) articlePreviewImages(siteID, articleID string) (func(string) (
 	if err != nil {
 		return nil, err
 	}
-	site, articles, _, err := s.PublicationSnapshot(siteID)
+	site, article, err := s.ArticleSnapshot(siteID, articleID)
 	if err != nil {
 		return nil, err
-	}
-	var article *store.Article
-	for i := range articles {
-		if articles[i].ID == articleID {
-			article = &articles[i]
-			break
-		}
-	}
-	if article == nil {
-		return nil, errors.New("文章不存在")
 	}
 	root, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return nil, err
 	}
 	return func(name string) ([]byte, string, error) {
-		return attachments.ReadPreviewImage(root, site, *article, name)
+		return attachments.ReadPreviewImage(root, site, article, name)
 	}, nil
 }
 

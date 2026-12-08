@@ -169,9 +169,12 @@ func (c *Client) ResolveContext(ctx context.Context, name string) (string, error
 		}
 	}
 	if value == "" {
-		c.mu.Lock()
-		value, err = c.runContext(ctx, 90*time.Second, "name", "resolve", "--nocache", target)
-		c.mu.Unlock()
+		var result struct{ Path string }
+		query := url.Values{"arg": {target}, "nocache": {"true"}}
+		err = c.readAPI(ctx, func(api string) error {
+			return postRPCAPIContext(ctx, api, 90*time.Second, "/api/v0/name/resolve?"+query.Encode(), 64<<10, &result)
+		})
+		value = result.Path
 	}
 	if err != nil {
 		return "", err

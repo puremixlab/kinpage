@@ -299,17 +299,9 @@ func (s *Store) FinalizeSiteDeletion(siteID string) error {
 
 // PublicationSnapshot reads a consistent site, article list and backup metadata.
 func (s *Store) PublicationSnapshot(siteID string) (Site, []Article, json.RawMessage, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var site Site
-	found := false
-	for _, item := range s.data.Sites {
-		if item.ID == siteID && !item.Removed {
-			site = cloneSite(item)
-			found = true
-			break
-		}
-	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	site, found := s.activeSite(siteID)
 	if !found {
 		return Site{}, nil, nil, errors.New("站点不存在")
 	}
@@ -319,7 +311,16 @@ func (s *Store) PublicationSnapshot(siteID string) (Site, []Article, json.RawMes
 			articles = append(articles, cloneArticle(item))
 		}
 	}
-	return site, articles, append(json.RawMessage(nil), s.data.BackupMetadata[siteID]...), nil
+	return cloneSite(site), articles, append(json.RawMessage(nil), s.data.BackupMetadata[siteID]...), nil
+}
+
+func (s *Store) activeSite(siteID string) (Site, bool) {
+	for _, site := range s.data.Sites {
+		if site.ID == siteID && !site.Removed {
+			return site, true
+		}
+	}
+	return Site{}, false
 }
 
 // markContentChange is called under the store lock on a detached next snapshot

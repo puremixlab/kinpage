@@ -116,11 +116,13 @@ func (l *Library) prepareSitePublication(ctx context.Context, s *store.Store, si
 	if templateDir == "" {
 		return preparedPublication{}, errors.New("发布导入站点前，请先选择已验证的模板")
 	}
-	p.dir, err = os.MkdirTemp("", "planet-import-publish-")
+	cache, dir, err := newPublicationStage(root)
 	if err != nil {
 		return preparedPublication{}, err
 	}
-	err = migration.StageImportedPublic(filepath.Join(root, "imports", siteID), p.dir, raw, p.site, articles, templateDir)
+	p.dir = dir
+	defer cache.Trim(1 << 30)
+	err = migration.StageImportedPublicCached(filepath.Join(root, "imports", siteID), p.dir, raw, p.site, articles, templateDir, cache)
 	if err != nil {
 		_ = os.RemoveAll(p.dir)
 		return preparedPublication{}, fmt.Errorf("无法发布原版备份：%w", err)

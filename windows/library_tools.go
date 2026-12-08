@@ -323,6 +323,10 @@ func (l *Library) OfflineMediaUsage() (offline.Usage, error) { return l.collectO
 func (l *Library) CleanupOfflineMedia() (offline.Usage, error) { return l.collectOfflineMedia(true) }
 
 func (l *Library) collectOfflineMedia(clean bool) (offline.Usage, error) {
+	if clean {
+		l.feedSnapshots.Lock()
+		defer l.feedSnapshots.Unlock()
+	}
 	l.feedMu.Lock()
 	defer l.feedMu.Unlock()
 	s, err := l.open()

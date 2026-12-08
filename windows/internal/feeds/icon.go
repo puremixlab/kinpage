@@ -232,6 +232,8 @@ func newIconHTTPTransport() *http.Transport {
 	return transport
 }
 
+var iconTransport = newIconHTTPTransport()
+
 func fetchSiteIcon(parent context.Context, sourceURL, feedURL *url.URL, siteLink string, feedIcons, pageIcons []*url.URL, candidateTime time.Duration) string {
 	ctx, cancel := context.WithTimeout(parent, iconFetchTimeout)
 	defer cancel()
@@ -242,9 +244,8 @@ func fetchSiteIcon(parent context.Context, sourceURL, feedURL *url.URL, siteLink
 	if feedURL != nil {
 		allowedHosts[strings.ToLower(feedURL.Hostname())] = true
 	}
-	transport := newIconHTTPTransport()
 	client := &http.Client{
-		Transport: transport,
+		Transport: iconTransport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("too many icon redirects")
@@ -252,14 +253,14 @@ func fetchSiteIcon(parent context.Context, sourceURL, feedURL *url.URL, siteLink
 			return allowedIconURL(req.Context(), allowedHosts, req.URL)
 		},
 	}
-	defer transport.CloseIdleConnections()
 
 	seen := map[string]bool{}
 	attempts := 0
 	tryList := func(urls []*url.URL) string {
+		var pending []*url.URL
 		for _, target := range urls {
 			if target == nil || ctx.Err() != nil || attempts >= maxIconAttempts {
-				return ""
+				break
 			}
 			key := target.String()
 			if seen[key] {
@@ -270,15 +271,16 @@ func fetchSiteIcon(parent context.Context, sourceURL, feedURL *url.URL, siteLink
 				continue
 			}
 			attempts++
-			candidateCtx, cancel := context.WithTimeout(ctx, candidateTime)
-			data, err := fetchBounded(candidateCtx, client, target, maxIconFetchBytes)
-			cancel()
-			if err != nil {
-				continue
-			}
-			if encoded, err := siteimage.NormalizeIcon(data); err == nil && encoded != "" {
+			pending = append(pending, target)
+		}
+		// Overlap backup requests within a group while keeping the template's
+		// preferred icon first when several candidates are valid.
+		for len(pending) > 0 && ctx.Err() == nil {
+			n := min(3, len(pending))
+			if encoded := fetchIconGroup(ctx, client, pending[:n], candidateTime); encoded != "" {
 				return encoded
 			}
+			pending = pending[n:]
 		}
 		return ""
 	}
@@ -350,6 +352,38 @@ func fetchSiteIcon(parent context.Context, sourceURL, feedURL *url.URL, siteLink
 		)
 	}
 	return tryList(fallbacks)
+}
+
+func fetchIconGroup(ctx context.Context, client *http.Client, targets []*url.URL, timeout time.Duration) string {
+	groupCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make([]chan string, len(targets))
+	for i, target := range targets {
+		result := make(chan string, 1)
+		results[i] = result
+		go func() {
+			candidateCtx, cancel := context.WithTimeout(groupCtx, timeout)
+			defer cancel()
+			data, err := fetchBounded(candidateCtx, client, target, maxIconFetchBytes)
+			if err != nil {
+				result <- ""
+				return
+			}
+			encoded, _ := siteimage.NormalizeIcon(data)
+			result <- encoded
+		}()
+	}
+	for _, result := range results {
+		select {
+		case encoded := <-result:
+			if encoded != "" {
+				return encoded
+			}
+		case <-ctx.Done():
+			return ""
+		}
+	}
+	return ""
 }
 
 func resolveDirURL(u *url.URL) *url.URL {

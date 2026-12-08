@@ -10,6 +10,35 @@ import (
 	"windows/internal/store"
 )
 
+func TestSubscriptionExcerptsFollowReloadedContent(t *testing.T) {
+	const firstBody = "<p>Original body</p>"
+	backend := &fakeBackend{subscriptions: []store.Subscription{{
+		URL: "https://example.test/feed",
+		Feed: feeds.Feed{Items: []feeds.Item{
+			{ID: "item", Content: firstBody, Description: "<p>Unused description</p>"},
+		}},
+	}}}
+	app := New(backend)
+	if got := app.subscriptionExcerpt(app.subscriptions[0].Feed.Items[0]); got != "Original body" {
+		t.Fatalf("original excerpt = %q", got)
+	}
+	backend.subscriptions[0].Feed.Items[0].Read = true
+	app.reloadSubscriptions()
+	if got := app.subExcerpts[firstBody]; got != "Original body" {
+		t.Fatalf("read-state refresh lost the excerpt: %q", got)
+	}
+	backend.subscriptions[0].Feed.Items[0] = feeds.Item{
+		ID: "item", Content: "  ", Description: "<p>Updated description</p>",
+	}
+	app.reloadSubscriptions()
+	if _, ok := app.subExcerpts[firstBody]; ok {
+		t.Fatal("previous content remained in the excerpt cache")
+	}
+	if got := app.subscriptionExcerpt(app.subscriptions[0].Feed.Items[0]); got != "Updated description" {
+		t.Fatalf("updated excerpt = %q", got)
+	}
+}
+
 func TestNativeUISubscriptionsFollowStarEditAndUnfollow(t *testing.T) {
 	backend := &fakeBackend{}
 	app := New(backend)

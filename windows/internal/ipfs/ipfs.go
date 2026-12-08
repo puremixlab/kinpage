@@ -22,16 +22,41 @@ type Client struct {
 	executable   string
 	repo         string
 	process      *exec.Cmd
-	exited       chan error
+	exited       <-chan struct{}
 	ownedAPI     string
 	ownedGateway string
 	offline      bool
+	version      string
 }
 
 func New(executable, repo string) *Client { return &Client{executable: executable, repo: repo} }
 
 func (c *Client) run(args ...string) (string, error) {
 	return c.runTimeout(3*time.Minute, args...)
+}
+
+// commandAPI is called with mu held while a command owns the daemon's lifetime.
+func (c *Client) commandAPI(ctx context.Context, fn func(api string) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	temporary, err := c.ensureCommandDaemon()
+	if err != nil {
+		return err
+	}
+	if temporary {
+		defer func() { _ = c.closeLocked() }()
+	}
+	return fn(c.ownedAPI)
+}
+
+func (c *Client) readAPI(ctx context.Context, fn func(api string) error) error {
+	if state := c.snapshot(); state.online {
+		return fn(state.api)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.commandAPI(ctx, fn)
 }
 
 func (c *Client) runTimeout(timeout time.Duration, args ...string) (string, error) {

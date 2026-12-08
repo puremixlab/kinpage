@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"windows/internal/buildcache"
 	"windows/internal/preview"
 	"windows/internal/services"
-	"windows/internal/siteimage"
 	"windows/internal/store"
 	"windows/internal/tagname"
 )
@@ -80,7 +80,34 @@ var postTemplate = template.Must(template.New("post").Funcs(baseTemplateFuncs).P
 var tagIndexTemplate = template.Must(template.New("tag-index").Funcs(baseTemplateFuncs).Parse(header + `<header><a href="./">{{.Site.Name}}</a></header><main><h1>标签</h1>{{range $key,$label:=.Site.Tags}}<p><a href="{{$key}}.html">{{$label}}</a></p>{{end}}</main>` + footer))
 var tagPageTemplate = template.Must(template.New("tag-page").Funcs(baseTemplateFuncs).Parse(header + `<header><a href="./">{{.Site.Name}}</a> · <a href="tags.html">标签</a></header><main><h1>{{.Label}}</h1>{{range .Articles}}<article><h2><a href="{{articleHref .}}">{{.Title}}</a></h2><time>{{.Created.Format "2006-01-02"}}</time></article>{{end}}</main>` + footer))
 
+type replacedPages struct {
+	indexAndPosts bool
+	tagIndex      bool
+	tags          map[string]bool
+}
+
 func Render(dir string, site store.Site, articles []store.Article) error {
+	return renderSite(dir, site, articles, replacedPages{}, preview.Markdown, nil)
+}
+
+// RenderPublication builds a fresh snapshot with optional immutable file reuse.
+func RenderPublication(dir string, site store.Site, articles []store.Article, templateDir string, cache *buildcache.Cache) error {
+	if templateDir != "" {
+		return renderWithTemplateSettings(dir, site, articles, templateDir, site.TemplateSettings, "", false, cache)
+	}
+	return renderSite(dir, site, articles, replacedPages{}, publicationMarkdown(cache), cache)
+}
+
+func publicationMarkdown(cache *buildcache.Cache) func(string) (string, error) {
+	if cache == nil {
+		return preview.Markdown
+	}
+	return func(source string) (string, error) {
+		return cache.RenderedText(cache.Key("markdown", source), func() (string, error) { return preview.Markdown(source) })
+	}
+}
+
+func renderSite(dir string, site store.Site, articles []store.Article, replaced replacedPages, renderMarkdown func(string) (string, error), cache *buildcache.Cache) error {
 	if !site.Imported {
 		var err error
 		site, err = normalizedSiteProfile(site)
@@ -88,10 +115,8 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 			return err
 		}
 	}
-	if !site.Imported {
-		if err := validateArticleSettings(articles); err != nil {
-			return err
-		}
+	if err := validateRenderableArticles(site, articles); err != nil {
+		return err
 	}
 	var err error
 	site, err = prepareTags(site, articles)
@@ -99,26 +124,18 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		return err
 	}
 	site = store.ApplyPlausibleOverride(site)
+	origin, err := validatePlausible(site)
+	if err != nil {
+		return err
+	}
 	if site.PlausibleEnabled {
-		origin, err := services.PlausibleServerOrigin(site.PlausibleAPIServer)
-		if err != nil {
-			return err
-		}
 		site.PlausibleAPIServer = strings.TrimPrefix(origin, "https://")
-	}
-	if !store.ValidPlausibleScriptID(site.PlausibleScriptID) {
-		return fmt.Errorf("Plausible 脚本 ID 无效")
-	}
-	for _, article := range articles {
-		if article.SiteID != site.ID || !safeID.MatchString(article.ID) {
-			return fmt.Errorf("invalid article ID or site: %q", article.ID)
-		}
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	if !site.Imported || site.AvatarPNG != "" {
-		if err := siteimage.WriteFiles(dir, site.AvatarPNG); err != nil {
+		if err := writeSiteArtwork(dir, site.AvatarPNG, cache); err != nil {
 			return fmt.Errorf("生成站点头像失败：%w", err)
 		}
 	}
@@ -126,7 +143,7 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 	if site.DoNotIndex {
 		robots = "User-agent: *\nDisallow: /"
 	}
-	if err := os.WriteFile(filepath.Join(dir, "robots.txt"), []byte(robots), 0600); err != nil {
+	if err := cache.Write(filepath.Join(dir, "robots.txt"), []byte(robots)); err != nil {
 		return err
 	}
 	if strings.TrimSpace(site.FarcasterManifestJSON) != "" {
@@ -134,12 +151,16 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		if err := os.MkdirAll(wellKnownDir, 0700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(wellKnownDir, "farcaster.json"), []byte(site.FarcasterManifestJSON), 0600); err != nil {
+		if err := cache.Write(filepath.Join(wellKnownDir, "farcaster.json"), []byte(site.FarcasterManifestJSON)); err != nil {
 			return err
 		}
 	}
 	items := append([]store.Article{}, articles...)
 	sortSiteArticles(items)
+	var postNavigation []navigationItem
+	if !replaced.indexAndPosts {
+		postNavigation = navigationItems(items, "../")
+	}
 	type publicArticle struct {
 		ID               string            `json:"id"`
 		Link             string            `json:"link"`
@@ -189,12 +210,9 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		Tags               map[string]string   `json:"tags,omitempty"`
 		Articles           []publicArticle     `json:"articles"`
 	}{ID: site.ID, Name: site.Name, About: site.About, Slug: site.Slug, AuthorName: site.AuthorName, Domain: site.Domain, TwitterUsername: site.TwitterUsername, GithubUsername: site.GithubUsername, TelegramUsername: site.TelegramUsername, MastodonUsername: site.MastodonUsername, DiscordLink: site.DiscordLink, PodcastLanguage: site.PodcastLanguage, PodcastExplicit: site.PodcastExplicit, PodcastCategories: podcastCategoryMap(site.PodcastCategories), IPNS: site.IPNS, Created: seconds(site.Created), Updated: seconds(site.Created), PlausibleEnabled: site.PlausibleEnabled, PlausibleDomain: site.PlausibleDomain, PlausibleAPIServer: site.PlausibleAPIServer, Tags: site.Tags, Articles: []publicArticle{}}
-	for _, article := range items {
-		path := filepath.Join(dir, article.ID)
-		if err := os.MkdirAll(path, 0700); err != nil {
-			return err
-		}
-		html, err := preview.Markdown(article.Content)
+	output := make([]publicArticle, len(items))
+	for i, article := range items {
+		html, err := renderMarkdown(article.Content)
 		if err != nil {
 			return err
 		}
@@ -210,29 +228,40 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		if article.ArticleType != 1 {
 			metadata.Articles = append(metadata.Articles, public)
 		}
+		if public.Modified > metadata.Updated {
+			metadata.Updated = public.Modified
+		}
+		output[i] = public
+	}
+	writeArticle := func(i int, article store.Article) error {
+		path := filepath.Join(dir, article.ID)
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return err
+		}
+		public := output[i]
 		articleJSON, err := json.MarshalIndent(public, "", "  ")
 		if err != nil {
 			return err
 		}
-		if err = os.WriteFile(filepath.Join(path, "article.json"), articleJSON, 0600); err != nil {
+		if err = cache.Write(filepath.Join(path, "article.json"), articleJSON); err != nil {
 			return err
 		}
-		if err = os.WriteFile(filepath.Join(path, "article.md"), []byte(article.Title+"\n\n"+article.Content), 0600); err != nil {
+		if err = cache.Write(filepath.Join(path, "article.md"), []byte(article.Title+"\n\n"+article.Content)); err != nil {
 			return err
 		}
-		if !site.Imported && hero != "" && (site.AcceptsDonation || site.JuiceboxEnabled) {
+		if !site.Imported && public.HeroImage != "" && (site.AcceptsDonation || site.JuiceboxEnabled) {
 			nftMeta := map[string]any{
 				"name":         article.Title,
 				"description":  site.About,
-				"image":        hero,
+				"image":        public.HeroImage,
 				"external_url": store.CanonicalSiteBase(site.Domain, site.IPNS) + strings.TrimPrefix(articleLink(article), "/"),
 			}
 			if nftBytes, err := json.MarshalIndent(nftMeta, "", "  "); err == nil {
-				_ = os.WriteFile(filepath.Join(path, "nft.json"), nftBytes, 0600)
+				_ = cache.Write(filepath.Join(path, "nft.json"), nftBytes)
 			}
 		}
-		if seconds(article.Modified) > metadata.Updated {
-			metadata.Updated = seconds(article.Modified)
+		if replaced.indexAndPosts {
+			return nil
 		}
 		var postBuf bytes.Buffer
 		err = postTemplate.Execute(&postBuf, struct {
@@ -242,20 +271,21 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 			HTML       template.HTML
 			Navigation []navigationItem
 			IconPrefix string
-		}{article.Title, site, article, template.HTML(html), navigationItems(items, "../"), "../"})
+		}{article.Title, site, article, template.HTML(public.ContentRendered), postNavigation, "../"})
 		if err != nil {
 			return err
 		}
 		renderedPost := withArticleOutline(postBuf.String(), article.Title, article.Content)
-		if err = os.WriteFile(filepath.Join(path, "index.html"), []byte(renderedPost), 0600); err != nil {
-			return err
-		}
+		return cache.Write(filepath.Join(path, "index.html"), []byte(renderedPost))
+	}
+	if err := renderArticlePages(items, cache != nil, writeArticle); err != nil {
+		return err
 	}
 	encoded, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "planet.json"), encoded, 0600); err != nil {
+	if err := cache.Write(filepath.Join(dir, "planet.json"), encoded); err != nil {
 		return err
 	}
 	type rssItem struct {
@@ -290,38 +320,45 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		return err
 	}
 	rss = append([]byte(xml.Header), rss...)
-	if err = os.WriteFile(filepath.Join(dir, "rss.xml"), rss, 0600); err != nil {
+	if err = cache.Write(filepath.Join(dir, "rss.xml"), rss); err != nil {
 		return err
 	}
-	hasPodcast, err := renderPodcast(dir, site, items)
+	hasPodcast, err := renderPodcast(dir, site, items, cache)
 	if err != nil {
 		return err
 	}
 	if len(site.Tags) > 0 {
-		index, err := os.Create(filepath.Join(dir, "tags.html"))
-		if err != nil {
-			return err
+		if !replaced.tagIndex {
+			index, err := os.Create(filepath.Join(dir, "tags.html"))
+			if err != nil {
+				return err
+			}
+			err = tagIndexTemplate.Execute(index, struct {
+				Title      string
+				Site       store.Site
+				IconPrefix string
+			}{site.Name + " - 标签", site, ""})
+			if closeErr := index.Close(); err == nil {
+				err = closeErr
+			}
+			if err != nil {
+				return err
+			}
 		}
-		err = tagIndexTemplate.Execute(index, struct {
-			Title      string
-			Site       store.Site
-			IconPrefix string
-		}{site.Name + " - 标签", site, ""})
-		if closeErr := index.Close(); err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			return err
+		articlesByTag := make(map[string][]store.Article)
+		for _, article := range items {
+			if article.ArticleType == 1 {
+				continue
+			}
+			for key := range article.Tags {
+				if !replaced.tags[key] {
+					articlesByTag[key] = append(articlesByTag[key], article)
+				}
+			}
 		}
 		for key, label := range site.Tags {
-			var tagged []store.Article
-			for _, article := range items {
-				if article.ArticleType == 1 {
-					continue
-				}
-				if _, ok := article.Tags[key]; ok {
-					tagged = append(tagged, article)
-				}
+			if replaced.tags[key] {
+				continue
 			}
 			page, err := os.Create(filepath.Join(dir, key+".html"))
 			if err != nil {
@@ -333,7 +370,7 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 				Label      string
 				Articles   []store.Article
 				IconPrefix string
-			}{site.Name + " - " + label, site, label, tagged, ""})
+			}{site.Name + " - " + label, site, label, articlesByTag[key], ""})
 			if closeErr := page.Close(); err == nil {
 				err = closeErr
 			}
@@ -341,6 +378,9 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 				return err
 			}
 		}
+	}
+	if replaced.indexAndPosts {
+		return nil
 	}
 	f, err := os.Create(filepath.Join(dir, "index.html"))
 	if err != nil {
@@ -365,6 +405,35 @@ func Render(dir string, site store.Site, articles []store.Article) error {
 		err = closeErr
 	}
 	return err
+}
+
+func validateRenderableArticles(site store.Site, articles []store.Article) error {
+	if !site.Imported {
+		if err := validateArticleSettings(articles); err != nil {
+			return err
+		}
+	}
+	for _, article := range articles {
+		if article.SiteID != site.ID || !safeID.MatchString(article.ID) {
+			return fmt.Errorf("invalid article ID or site: %q", article.ID)
+		}
+	}
+	return nil
+}
+
+func validatePlausible(site store.Site) (string, error) {
+	var origin string
+	if site.PlausibleEnabled {
+		var err error
+		origin, err = services.PlausibleServerOrigin(site.PlausibleAPIServer)
+		if err != nil {
+			return "", err
+		}
+	}
+	if !store.ValidPlausibleScriptID(site.PlausibleScriptID) {
+		return "", fmt.Errorf("Plausible 脚本 ID 无效")
+	}
+	return origin, nil
 }
 
 func prepareTags(site store.Site, articles []store.Article) (store.Site, error) {

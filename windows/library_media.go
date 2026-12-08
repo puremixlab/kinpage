@@ -331,6 +331,10 @@ func (l *Library) SetDraftExistingAttachmentRemoved(siteID, draftID, name string
 }
 
 func (l *Library) CompressDraftVideo(siteID, draftID, name, preset string) (store.Draft, error) {
+	return l.CompressDraftVideoContext(context.Background(), siteID, draftID, name, preset)
+}
+
+func (l *Library) CompressDraftVideoContext(ctx context.Context, siteID, draftID, name, preset string) (store.Draft, error) {
 	s, err := l.open()
 	if err != nil {
 		return store.Draft{}, err
@@ -339,7 +343,7 @@ func (l *Library) CompressDraftVideo(siteID, draftID, name, preset string) (stor
 	if err != nil {
 		return store.Draft{}, err
 	}
-	return attachments.CompressDraftVideo(root, s, siteID, draftID, name, preset)
+	return attachments.CompressDraftVideoContext(ctx, root, s, siteID, draftID, name, preset, &l.publicMu)
 }
 
 func (l *Library) PickQuickPostAttachment(ctx context.Context) (string, string, error) {

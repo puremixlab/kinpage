@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"windows/internal/attachments"
+	"windows/internal/backup"
 	"windows/internal/migration"
 	"windows/internal/sitegen"
 	"windows/internal/store"
@@ -35,6 +36,9 @@ func (l *Library) RebuildSite(siteID string, quick bool) (int, error) {
 	if selected == nil {
 		return 0, errors.New("站点不存在")
 	}
+	if !backup.SafeName(siteID) {
+		return 0, errors.New("站点目录无效")
+	}
 	articles, err := s.ListArticles(siteID)
 	if err != nil {
 		return 0, err
@@ -58,19 +62,35 @@ func (l *Library) RebuildSite(siteID string, quick bool) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	parent := filepath.Dir(outDir)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return 0, err
+	}
+	if info, err := os.Lstat(parent); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return 0, errors.New("站点输出目录无效")
+	}
+	staged, err := os.MkdirTemp(parent, ".rebuild-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(staged)
+	output := filepath.Join(staged, "output")
 	if templateDir != "" {
-		if err := sitegen.RenderWithTemplate(outDir, *selected, enriched, templateDir); err != nil {
+		if err := sitegen.RenderWithTemplate(output, *selected, enriched, templateDir); err != nil {
 			return 0, err
 		}
 	} else {
-		if err := sitegen.Render(outDir, *selected, enriched); err != nil {
+		if err := sitegen.Render(output, *selected, enriched); err != nil {
 			return 0, err
 		}
 	}
-	if err := attachments.CopyToSite(root, outDir, enriched); err != nil {
+	if err := attachments.CopyToSite(root, output, enriched); err != nil {
 		return 0, err
 	}
-	if err := sitegen.WriteAliases(outDir, enriched); err != nil {
+	if err := sitegen.WriteAliases(output, enriched); err != nil {
+		return 0, err
+	}
+	if err := backup.InstallGeneratedTree(output, outDir); err != nil {
 		return 0, err
 	}
 	return len(enriched), nil

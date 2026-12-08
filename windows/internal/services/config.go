@@ -1,6 +1,7 @@
 package services
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -135,9 +137,14 @@ func SaveConfig(root, id, kind string, cfg Config) error {
 	}
 	if cfg.Token == "" {
 		if errors.Is(err, os.ErrNotExist) {
+			forgetDecodedConfig(path)
 			return nil
 		}
-		return os.Remove(path)
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		forgetDecodedConfig(path)
+		return nil
 	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
@@ -164,7 +171,11 @@ func SaveConfig(root, id, kind string, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	forgetDecodedConfig(path)
+	return nil
 }
 func LoadConfig(root, id, kind string) (Config, error) {
 	if kind == "telegram" {
@@ -179,6 +190,7 @@ func LoadConfig(root, id, kind string) (Config, error) {
 	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
+		forgetDecodedConfig(path)
 		return Config{}, nil
 	}
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
@@ -197,7 +209,7 @@ func LoadConfig(root, id, kind string) (Config, error) {
 	if err != nil || len(data) > 64<<10 {
 		return Config{}, errors.New("服务配置读取失败")
 	}
-	raw, err := unprotect(data)
+	raw, err := cachedUnprotectConfig(path, data)
 	if err != nil {
 		return Config{}, errors.New("无法解锁服务配置")
 	}
@@ -238,4 +250,42 @@ func LoadConfig(root, id, kind string) (Config, error) {
 		cfg.Server = origin
 	}
 	return cfg, nil
+}
+
+type decodedServiceConfig struct {
+	ciphertext [sha256.Size]byte
+	raw        []byte
+}
+
+var decodedConfigCache = struct {
+	sync.Mutex
+	values map[string]decodedServiceConfig
+}{values: make(map[string]decodedServiceConfig)}
+
+func forgetDecodedConfig(path string) {
+	decodedConfigCache.Lock()
+	delete(decodedConfigCache.values, path)
+	decodedConfigCache.Unlock()
+}
+
+func cachedUnprotectConfig(path string, data []byte) ([]byte, error) {
+	digest := sha256.Sum256(data)
+	decodedConfigCache.Lock()
+	defer decodedConfigCache.Unlock()
+	if entry, ok := decodedConfigCache.values[path]; ok && entry.ciphertext == digest {
+		return entry.raw, nil
+	}
+	raw, err := unprotect(data)
+	if err != nil {
+		delete(decodedConfigCache.values, path)
+		return nil, err
+	}
+	if len(decodedConfigCache.values) >= 64 {
+		for key := range decodedConfigCache.values {
+			delete(decodedConfigCache.values, key)
+			break
+		}
+	}
+	decodedConfigCache.values[path] = decodedServiceConfig{ciphertext: digest, raw: raw}
+	return raw, nil
 }

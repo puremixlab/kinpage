@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"windows/internal/backup"
+	"windows/internal/buildcache"
 	"windows/internal/mediainfo"
 	"windows/internal/store"
 )
@@ -111,6 +111,10 @@ func CleanupArticleFiles(root string, library *store.Store) {
 }
 
 func copyRegular(src, dst string) error {
+	return copyRegularCached(src, dst, nil)
+}
+
+func copyRegularCached(src, dst string, cache *buildcache.Cache) error {
 	info, err := os.Lstat(src)
 	if err != nil || !info.Mode().IsRegular() {
 		return errors.New("附件必须是普通文件")
@@ -124,18 +128,7 @@ func copyRegular(src, dst string) error {
 	if err != nil || !actual.Mode().IsRegular() || !os.SameFile(info, actual) {
 		return errors.New("附件在复制期间发生变化")
 	}
-	output, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(output, input)
-	if closeErr := output.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = os.Remove(dst)
-	}
-	return err
+	return cache.Copy(dst, input)
 }
 
 // attachmentKind classifies a file name the way templates treat attachments.
@@ -313,6 +306,10 @@ func Remove(root string, library *store.Store, siteID, articleID, name string) (
 
 // CopyToSite adds registered files to an already rendered public site.
 func CopyToSite(root, destination string, articles []store.Article) error {
+	return CopyToPublication(root, destination, articles, nil)
+}
+
+func CopyToPublication(root, destination string, articles []store.Article, cache *buildcache.Cache) error {
 	for _, article := range articles {
 		if len(article.Attachments) == 0 {
 			continue
@@ -329,7 +326,7 @@ func CopyToSite(root, destination string, articles []store.Article) error {
 			}
 			seen[lower] = true
 			target := filepath.Join(destination, article.ID, name)
-			if err = copyRegular(filepath.Join(dir, name), target); err != nil {
+			if err = copyRegularCached(filepath.Join(dir, name), target, cache); err != nil {
 				return fmt.Errorf("复制附件 %s 失败：%w", name, err)
 			}
 		}
@@ -339,6 +336,10 @@ func CopyToSite(root, destination string, articles []store.Article) error {
 
 // CopyImportedCurrent combines owned edits with unchanged archived attachments.
 func CopyImportedCurrent(root, archive, destination string, article store.Article) error {
+	return CopyImportedPublication(root, archive, destination, article, nil)
+}
+
+func CopyImportedPublication(root, archive, destination string, article store.Article, cache *buildcache.Cache) error {
 	if !backup.SafeName(article.SiteID) || !backup.SafeName(article.ID) {
 		return errors.New("附件路径无效")
 	}
@@ -370,7 +371,7 @@ func CopyImportedCurrent(root, archive, destination string, article store.Articl
 			}
 			source = filepath.Join(dir, name)
 		}
-		if err := copyRegular(source, filepath.Join(destination, article.ID, name)); err != nil {
+		if err := copyRegularCached(source, filepath.Join(destination, article.ID, name), cache); err != nil {
 			return fmt.Errorf("复制附件 %s 失败：%w", name, err)
 		}
 	}

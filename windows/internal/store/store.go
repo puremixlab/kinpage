@@ -12,11 +12,12 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 )
 
 type data struct {
 	Version          int                        `json:"version"`
+	JournalRevision  uint64                     `json:"journalRevision,omitempty"`
+	CompactedJournal string                     `json:"compactedJournal,omitempty"`
 	IPFSDisabled     bool                       `json:"ipfsDisabled,omitempty"`
 	PreventSleep     bool                       `json:"preventSleep,omitempty"`
 	Sites            []Site                     `json:"sites"`
@@ -33,11 +34,15 @@ type data struct {
 }
 
 type Store struct {
-	mu          sync.Mutex
-	path        string
-	data        data
-	lastModTime time.Time
-	lastSize    int64
+	mu                sync.RWMutex
+	path              string
+	data              data
+	disk              libraryDisk
+	publishJobChanges chan struct{}
+
+	searchMu    sync.Mutex
+	searchCache map[searchDocumentID]*searchFeatures
+	corpus      *searchCorpus
 }
 
 func (s *Store) Directory() string { return filepath.Dir(s.path) }
@@ -64,20 +69,15 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{path: filepath.Join(dir, "library.json"), data: data{Version: 4, Sites: []Site{}, Articles: []Article{}}}
-	b, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
+	b, parsed, disk, err := s.readDisk()
 	if err != nil {
 		return nil, err
 	}
-	if info, statErr := os.Stat(s.path); statErr == nil {
-		s.lastModTime = info.ModTime()
-		s.lastSize = info.Size()
+	s.disk = disk
+	if b == nil {
+		return s, nil
 	}
-	if err := json.Unmarshal(b, &s.data); err != nil {
-		return nil, fmt.Errorf("read library: %w", err)
-	}
+	s.data = parsed
 	migrating := s.data.Version >= 1 && s.data.Version <= 3
 	if migrating {
 		// Capture the exact pre-migration bytes once. Version 4 deliberately
@@ -284,8 +284,27 @@ func newID() (string, error) {
 
 // write commits the supplied snapshot before it becomes visible in memory.
 func (s *Store) write(next data) error {
+	lock, err := openLibraryLock(s.path)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	stamp, err := libraryFiles(s.path)
+	if err != nil {
+		return err
+	}
+	if s.disk.needsReload || stamp != s.disk.stamp {
+		return ErrLibraryChanged
+	}
+	if s.data.JournalRevision == ^uint64(0) {
+		return errors.New("资料库修订版本已达到上限")
+	}
+	next.JournalRevision = s.data.JournalRevision + 1
 	if s.data.Version >= 4 && s.data.Version < next.Version {
 		original, err := os.ReadFile(s.path)
+		if err == nil && s.disk.journalOffset != 0 {
+			original, err = json.MarshalIndent(s.data, "", "  ")
+		}
 		if err == nil {
 			digest := sha256.Sum256(original)
 			name := filepath.Join(s.Directory(), fmt.Sprintf("library-before-v%d-%x.json", next.Version, digest))
@@ -296,13 +315,58 @@ func (s *Store) write(next data) error {
 			return err
 		}
 	}
+	checkpoint := !stamp.checkpoint.exists || s.disk.checkpointVersion != next.Version
+	if !checkpoint {
+		update, err := encodeJournalRecord(s.disk.checkpointHash, diffLibrary(s.data, next))
+		if err != nil {
+			return err
+		}
+		checkpoint = s.disk.journalOffset+int64(len(update)+1+len(journalCommit)) > journalLimit
+		if !checkpoint {
+			if err := s.appendUpdate(update); err != nil {
+				return err
+			}
+		}
+	}
+	if checkpoint {
+		next.CompactedJournal = ""
+		if stamp.journal.exists {
+			log, err := os.ReadFile(s.path + ".journal")
+			if err != nil {
+				return err
+			}
+			next.CompactedJournal = libraryFileHash(log)
+		}
+		hash, err := s.writeCheckpoint(next)
+		if err != nil {
+			return err
+		}
+		s.disk.checkpointVersion = next.Version
+		s.disk.checkpointHash = hash
+		// If removal is interrupted, the checkpoint identifies the covered log.
+		// A subsequent append starts a new journal for this checkpoint.
+		_ = os.Remove(s.path + ".journal")
+		s.disk.journalOffset = 0
+	}
+	if current, err := libraryFiles(s.path); err == nil {
+		s.disk.stamp = current
+	}
+	if len(s.data.PublishJobs) != len(next.PublishJobs) ||
+		len(next.PublishJobs) != 0 && &s.data.PublishJobs[0] != &next.PublishJobs[0] {
+		s.signalPublishJobChanges()
+	}
+	s.data = next
+	return nil
+}
+
+func (s *Store) writeCheckpoint(next data) (string, error) {
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
-		return err
+		return "", err
 	}
 	f, err := os.CreateTemp(filepath.Dir(s.path), ".library-*.tmp")
 	if err != nil {
-		return err
+		return "", err
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp)
@@ -316,15 +380,10 @@ func (s *Store) write(next data) error {
 		err = closeErr
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err = os.Rename(tmp, s.path); err != nil {
-		return err
+	if err := replaceLibraryCheckpoint(tmp, s.path); err != nil {
+		return "", err
 	}
-	if info, statErr := os.Stat(s.path); statErr == nil {
-		s.lastModTime = info.ModTime()
-		s.lastSize = info.Size()
-	}
-	s.data = next
-	return nil
+	return libraryFileHash(b), nil
 }

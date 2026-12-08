@@ -537,8 +537,8 @@ func TestPublishOnlineRejectsUnsafeInput(t *testing.T) {
 }
 
 func TestPublishRejectsExitedDaemon(t *testing.T) {
-	exited := make(chan error, 1)
-	exited <- errors.New("stopped")
+	exited := make(chan struct{})
+	close(exited)
 	client := &Client{process: &exec.Cmd{}, exited: exited}
 	if _, err := client.PublishOnline("site", "bafy123"); err == nil || err.Error() != "Kubo daemon is not running" {
 		t.Fatalf("unexpected error: %v", err)
@@ -595,7 +595,7 @@ func TestPublishOnlineContextUsesLoopbackHTTPRPC(t *testing.T) {
 
 	port := strings.TrimPrefix(server.URL, "http://127.0.0.1:")
 	client := &Client{}
-	client.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	client.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 
 	// Must not block behind c.mu while another command is active.
 	client.mu.Lock()
@@ -653,13 +653,13 @@ func TestPublishOnlineContextUsesLoopbackHTTPRPC(t *testing.T) {
 	}
 
 	offline := &Client{}
-	offline.setDaemonState(&exec.Cmd{}, make(chan error, 1), true, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	offline.setDaemonState(&exec.Cmd{}, make(chan struct{}), true, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 	if _, err := offline.PublishOnlineContext(context.Background(), "site-one", "QmTestCid123"); err == nil {
 		t.Fatal("offline daemon accepted PublishOnlineContext")
 	}
 
 	nonLoopback := &Client{}
-	nonLoopback.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/192.168.1.2/tcp/5001", "http://127.0.0.1:8080")
+	nonLoopback.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/192.168.1.2/tcp/5001", "http://127.0.0.1:8080")
 	if _, err := nonLoopback.PublishOnlineContext(context.Background(), "site-one", "QmTestCid123"); err == nil {
 		t.Fatal("non-loopback API accepted PublishOnlineContext")
 	}
@@ -699,7 +699,7 @@ func TestLocalIPNSRecordContextReadsRoutingGetType5(t *testing.T) {
 
 	port := strings.TrimPrefix(server.URL, "http://127.0.0.1:")
 	client := &Client{}
-	client.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	client.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 
 	// Must not block on c.mu while another command is running.
 	client.mu.Lock()
@@ -734,7 +734,7 @@ func TestLocalIPNSRecordContextReadsRoutingGetType5(t *testing.T) {
 	}
 
 	offline := &Client{}
-	offline.setDaemonState(&exec.Cmd{}, make(chan error, 1), true, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	offline.setDaemonState(&exec.Cmd{}, make(chan struct{}), true, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 	if _, err := offline.LocalIPNSRecord("k51qzi5uqu5testkey"); err == nil {
 		t.Fatal("offline daemon accepted LocalIPNSRecord")
 	}
@@ -775,6 +775,35 @@ func TestOfflinePublishRoundTrip(t *testing.T) {
 	}
 	if resolved != "/ipfs/"+cid {
 		t.Fatalf("resolved %q; want /ipfs/%s", resolved, cid)
+	}
+}
+
+func TestAddRPCMatchesPinnedKuboCLI(t *testing.T) {
+	executable := os.Getenv("PLANET_TEST_KUBO")
+	if executable == "" {
+		t.Skip("set PLANET_TEST_KUBO to check CID parity")
+	}
+	c := New(executable, filepath.Join(t.TempDir(), "repo"))
+	if err := c.Init(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"nested photos", "empty", ".ignored"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"index.html", "nested photos/内容.txt", ".ignored/extra.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := c.run("add", "-Qr", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Add(dir); err != nil || got != want {
+		t.Fatalf("HTTP add CID = %q, want %q (%v)", got, want, err)
 	}
 }
 
@@ -1109,7 +1138,7 @@ func TestValidateKeyAPIRejectsNonLoopbackAndTamperedOwnedAPI(t *testing.T) {
 			t.Fatal(err)
 		}
 		client := New("missing", repo)
-		client.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/5001", "http://127.0.0.1:8080")
+		client.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/127.0.0.1/tcp/5001", "http://127.0.0.1:8080")
 		if err := client.ValidateKeyAPI(); err == nil {
 			t.Fatal("tampered owned api file was accepted")
 		}

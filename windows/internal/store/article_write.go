@@ -90,8 +90,8 @@ func cloneDraft(draft Draft) Draft {
 }
 
 func (s *Store) ListArticles(siteID string) ([]Article, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if !s.hasSite(siteID) {
 		return nil, errors.New("站点不存在")
 	}
@@ -114,6 +114,48 @@ func (s *Store) ListArticles(siteID string) ([]Article, error) {
 		return false
 	})
 	return articles, nil
+}
+
+// ArticleSnapshot reads the active site and the requested article together.
+func (s *Store) ArticleSnapshot(siteID, articleID string) (Site, Article, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	site, ok := s.activeSite(siteID)
+	if !ok {
+		return Site{}, Article{}, errors.New("站点不存在")
+	}
+	article := s.activeArticle(siteID, articleID)
+	if article.ID == "" {
+		return Site{}, Article{}, errors.New("文章不存在")
+	}
+	return cloneSite(site), cloneArticle(article), nil
+}
+
+// DraftSnapshot includes the saved article if the draft is editing one.
+func (s *Store) DraftSnapshot(siteID, draftID string) (Site, Draft, Article, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	site, ok := s.activeSite(siteID)
+	if !ok {
+		return Site{}, Draft{}, Article{}, errors.New("站点不存在")
+	}
+	for _, draft := range s.data.Drafts {
+		if draft.SiteID == siteID && draft.ID == draftID {
+			return cloneSite(site), cloneDraft(draft), cloneArticle(s.activeArticle(siteID, draft.ArticleID)), nil
+		}
+	}
+	return Site{}, Draft{}, Article{}, errors.New("草稿不存在")
+}
+
+func (s *Store) activeArticle(siteID, articleID string) Article {
+	if articleID != "" {
+		for _, article := range s.data.Articles {
+			if article.SiteID == siteID && article.ID == articleID && !article.Removed {
+				return article
+			}
+		}
+	}
+	return Article{}
 }
 
 // TagUsage reports one previously used tag label and how many articles use it.
@@ -374,8 +416,8 @@ func (s *Store) saveArticleLocked(siteID, articleID, title, content, draftID str
 }
 
 func (s *Store) ListDrafts(siteID string) ([]Draft, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if !s.hasSite(siteID) {
 		return nil, errors.New("站点不存在")
 	}

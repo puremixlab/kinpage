@@ -13,6 +13,7 @@ import (
 
 	"windows/internal/attachments"
 	"windows/internal/backup"
+	"windows/internal/buildcache"
 	"windows/internal/sitegen"
 	"windows/internal/store"
 	"windows/internal/templateinstall"
@@ -21,10 +22,14 @@ import (
 // StageImportedPublic rebuilds a supported Plain site from its saved data.
 // Original HTML and private backup metadata are never copied into the public tree.
 func StageImportedPublic(archive, destination string, raw json.RawMessage, site store.Site, articles []store.Article, templateDir string) error {
-	return stageImportedPublic(archive, destination, raw, site, articles, templateDir, "")
+	return StageImportedPublicCached(archive, destination, raw, site, articles, templateDir, nil)
 }
 
-func stageImportedPublic(archive, destination string, raw json.RawMessage, site store.Site, articles []store.Article, templateDir, marker string) error {
+func StageImportedPublicCached(archive, destination string, raw json.RawMessage, site store.Site, articles []store.Article, templateDir string, cache *buildcache.Cache) error {
+	return stageImportedPublic(archive, destination, raw, site, articles, templateDir, "", cache)
+}
+
+func stageImportedPublic(archive, destination string, raw json.RawMessage, site store.Site, articles []store.Article, templateDir, marker string, cache *buildcache.Cache) error {
 	var err error
 	if err := backup.CheckSimplePlain(raw, site, articles); err != nil {
 		return err
@@ -168,7 +173,7 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 		}
 	}
 	root := filepath.Dir(filepath.Dir(archive))
-	generated, err = attachments.EnrichMedia(root, site, generated)
+	generated, err = attachments.EnrichPublicationMedia(root, site, generated, cache)
 	if err != nil {
 		return err
 	}
@@ -207,12 +212,18 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 	}
 	if site.AvatarPNG == "" {
 		for _, name := range []string{"avatar.png", "favicon.ico"} {
-			if err := copyPublicSiteImage(archive, destination, name); err != nil {
+			if err := copyPublicSiteImage(archive, destination, name, cache); err != nil {
 				return err
 			}
 		}
 	}
-	if err := sitegen.RenderWithTemplateSettingsForOwnership(destination, site, generated, templateDir, settings, marker); err != nil {
+	if marker != "" {
+		err = sitegen.RenderWithTemplateSettingsForOwnership(destination, site, generated, templateDir, settings, marker)
+	} else {
+		site.TemplateSettings = settings
+		err = sitegen.RenderPublication(destination, site, generated, templateDir, cache)
+	}
+	if err != nil {
 		return err
 	}
 	if hasSettings {
@@ -220,7 +231,7 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(destination, "templateSettings.json"), append(b, '\n'), 0600); err != nil {
+		if err := cache.Write(filepath.Join(destination, "templateSettings.json"), append(b, '\n')); err != nil {
 			return err
 		}
 	}
@@ -238,7 +249,7 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 					if err != nil {
 						return err
 					}
-					if err = os.WriteFile(filepath.Join(destination, article.ID, "_videoThumbnail.png"), data, 0600); err != nil {
+					if err = cache.Write(filepath.Join(destination, article.ID, "_videoThumbnail.png"), data); err != nil {
 						return err
 					}
 				} else if !errors.Is(err, os.ErrNotExist) {
@@ -246,10 +257,10 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 				}
 			}
 		}
-		if err := attachments.CopyImportedCurrent(filepath.Dir(filepath.Dir(archive)), archive, destination, article); err != nil {
+		if err := attachments.CopyImportedPublication(root, archive, destination, article, cache); err != nil {
 			return err
 		}
-		if err := attachments.GenerateVideoThumbnail(root, site, article, destination); err != nil {
+		if err := attachments.GeneratePublicationThumbnails(root, site, article, destination, false, cache); err != nil {
 			return err
 		}
 		if article.Slug != "" {
@@ -257,7 +268,7 @@ func stageImportedPublic(archive, destination string, raw json.RawMessage, site 
 			if err := os.Mkdir(alias, 0700); err != nil {
 				return err
 			}
-			if err := backup.CopyTree(filepath.Join(destination, article.ID), alias); err != nil {
+			if err := backup.CopyCachedTree(filepath.Join(destination, article.ID), alias, cache); err != nil {
 				return err
 			}
 		}
@@ -319,7 +330,7 @@ func readTemplateSettings(archive, originalName, selectedName string) (map[strin
 }
 
 // These files are public site assets in an original Planet backup.
-func copyPublicSiteImage(archive, destination, name string) error {
+func copyPublicSiteImage(archive, destination, name string, cache *buildcache.Cache) error {
 	path := filepath.Join(archive, name)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -345,13 +356,5 @@ func copyPublicSiteImage(archive, destination, name string) error {
 			return err
 		}
 	}
-	output, err := os.OpenFile(filepath.Join(destination, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(output, input)
-	if closeErr := output.Close(); err == nil {
-		err = closeErr
-	}
-	return err
+	return cache.Copy(filepath.Join(destination, name), input)
 }

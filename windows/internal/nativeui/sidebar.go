@@ -188,12 +188,7 @@ func (a *App) viewSidebar(c *ui.Context) {
 				for _, sub := range a.orderedSubscriptions() {
 					s := sub
 					subURL, title := s.URL, subscriptionTitle(s)
-					unread := 0
-					for _, item := range s.Feed.Items {
-						if !item.Read {
-							unread++
-						}
-					}
+					unread := a.subscriptionStats().unreadByURL[subURL]
 					selected := a.mode == viewSubscription && a.selectedSubURL == subURL
 					row := sidebarNavRowElem(c, "sub-"+subURL, title, selected, unread, func() {
 						a.subAvatar(c, s, 24, pal)

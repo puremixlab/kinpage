@@ -67,7 +67,7 @@ func TestProvideContextCallsRecursiveRoutingProvide(t *testing.T) {
 
 	port := strings.TrimPrefix(server.URL, "http://127.0.0.1:")
 	c := &Client{}
-	c.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	c.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 
 	// Must not block on c.mu while another command is active.
 	c.mu.Lock()
@@ -84,7 +84,7 @@ func TestProvideContextCallsRecursiveRoutingProvide(t *testing.T) {
 	}
 
 	offline := &Client{}
-	offline.setDaemonState(&exec.Cmd{}, make(chan error, 1), true, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	offline.setDaemonState(&exec.Cmd{}, make(chan struct{}), true, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 	if err := offline.ProvideContext(context.Background(), "QmTestCid123"); err == nil {
 		t.Fatal("offline daemon accepted ProvideContext")
 	}
@@ -114,7 +114,7 @@ func TestWaitForPublicReachabilityTransitionsFromLocalToRelay(t *testing.T) {
 
 	port := strings.TrimPrefix(server.URL, "http://127.0.0.1:")
 	c := &Client{}
-	c.setDaemonState(&exec.Cmd{}, make(chan error, 1), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
+	c.setDaemonState(&exec.Cmd{}, make(chan struct{}), false, "/ip4/127.0.0.1/tcp/"+port, "http://127.0.0.1:8080")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

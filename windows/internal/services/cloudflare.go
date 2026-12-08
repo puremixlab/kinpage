@@ -98,7 +98,9 @@ func (c *CloudflareClient) jsonRequest(method, path, token string, payload any, 
 
 type cfAsset struct {
 	path, hash, mime string
-	data             []byte
+	source           string
+	info             os.FileInfo
+	size             int
 }
 
 func collectCFAssets(dir string) ([]cfAsset, error) {
@@ -148,17 +150,20 @@ func collectCFAssets(dir string) ([]cfAsset, error) {
 			f.Close()
 			return errors.New("发布文件读取期间发生变化")
 		}
-		data, err := io.ReadAll(io.LimitReader(f, (25<<20)+1))
+		hash := sha256.New()
+		n, err := io.Copy(hash, io.LimitReader(f, (25<<20)+1))
 		f.Close()
-		if err != nil || len(data) > 25<<20 {
+		if err != nil || n != info.Size() || n > 25<<20 {
 			return errors.New("无法读取发布文件")
 		}
-		hash := sha256.Sum256(data)
 		kind := mime.TypeByExtension(filepath.Ext(path))
 		if kind == "" {
 			kind = "application/octet-stream"
 		}
-		assets = append(assets, cfAsset{path: "/" + filepath.ToSlash(rel), hash: hex.EncodeToString(hash[:16]), mime: kind, data: data})
+		assets = append(assets, cfAsset{
+			path: "/" + filepath.ToSlash(rel), hash: hex.EncodeToString(hash.Sum(nil)[:16]),
+			mime: kind, source: path, info: actual, size: int(n),
+		})
 		return nil
 	})
 	if err != nil {
@@ -168,6 +173,24 @@ func collectCFAssets(dir string) ([]cfAsset, error) {
 		return nil, errors.New("没有可发布的文件")
 	}
 	return assets, nil
+}
+
+func (asset cfAsset) readUpload() ([]byte, error) {
+	file, err := os.Open(asset.source)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(asset.info, info) || info.Size() != int64(asset.size) {
+		return nil, errors.New("发布文件读取期间发生变化")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, int64(asset.size)+1))
+	hash := sha256.Sum256(data)
+	if err != nil || len(data) != asset.size || hex.EncodeToString(hash[:16]) != asset.hash {
+		return nil, errors.New("发布文件读取期间发生变化")
+	}
+	return data, nil
 }
 
 // Deploy uses Cloudflare Pages Direct Upload; the caller supplies an already
@@ -237,13 +260,17 @@ func (c *CloudflareClient) Deploy(dir, account, project, token string) (string, 
 			return "", errors.New("Cloudflare 返回未知或重复文件标识")
 		}
 		seen[hash] = true
-		if batchSize+len(asset.data) > 10<<20 && len(batch) > 0 {
+		if batchSize+asset.size > 10<<20 && len(batch) > 0 {
 			if err = flush(); err != nil {
 				return "", err
 			}
 		}
-		batch = append(batch, map[string]any{"key": asset.hash, "value": base64.StdEncoding.EncodeToString(asset.data), "metadata": map[string]string{"contentType": asset.mime}, "base64": true})
-		batchSize += len(asset.data)
+		data, err := asset.readUpload()
+		if err != nil {
+			return "", err
+		}
+		batch = append(batch, map[string]any{"key": asset.hash, "value": base64.StdEncoding.EncodeToString(data), "metadata": map[string]string{"contentType": asset.mime}, "base64": true})
+		batchSize += len(data)
 	}
 	if err = flush(); err != nil {
 		return "", err

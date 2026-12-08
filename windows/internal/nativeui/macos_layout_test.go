@@ -1,6 +1,8 @@
 package nativeui
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -9,6 +11,51 @@ import (
 	"windows/internal/feeds"
 	"windows/internal/store"
 )
+
+func TestPrefsSavePreservesSelectionDuringStartup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.WriteFile(path, []byte(`{"lastMode":1,"lastSiteId":"site","lastArticleId":"article"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := NewDeferred(&fakeBackend{})
+	a.EnablePrefsPersistence(path)
+	a.postsCollapsed = true
+	if err := a.maybeSaveLayoutPrefs(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefs layoutPrefs
+	if err := json.Unmarshal(saved, &prefs); err != nil {
+		t.Fatal(err)
+	}
+	if !prefs.PostsCollapsed || prefs.LastMode != int(viewSite) ||
+		prefs.LastSiteID != "site" || prefs.LastArticleID != "article" {
+		t.Fatalf("unexpected preferences saved before the initial load: %+v", prefs)
+	}
+}
+
+func TestLoadingPrefsInvalidatesTheSubscriptionOrder(t *testing.T) {
+	a := New(&fakeBackend{subscriptions: []store.Subscription{{URL: "one"}, {URL: "two"}}})
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	setOrder := func(prefs string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(prefs), 0600); err != nil {
+			t.Fatal(err)
+		}
+		a.EnablePrefsPersistence(path)
+	}
+	setOrder(`{"subOrder":["one","two"]}`)
+	if got := a.orderedSubscriptions(); len(got) != 2 || got[0].URL != "one" {
+		t.Fatalf("original order: %+v", got)
+	}
+	setOrder(`{"subOrder":["two","one"]}`)
+	if got := a.orderedSubscriptions(); len(got) != 2 || got[0].URL != "two" {
+		t.Fatalf("reloaded order: %+v", got)
+	}
+}
 
 func TestNativeUIMacOSContextMenusAndFilters(t *testing.T) {
 	now := time.Now()
@@ -127,5 +174,22 @@ func TestNativeUILayoutPrefsPersistence(t *testing.T) {
 	if app2.sidebarWidth != 260 || app2.postsPanelWidth != 310 || !app2.sidebarCollapsed || !app2.postsCollapsed {
 		t.Fatalf("expected persisted prefs restored, got sidebar=%v posts=%v collapsed=%v/%v",
 			app2.sidebarWidth, app2.postsPanelWidth, app2.sidebarCollapsed, app2.postsCollapsed)
+	}
+}
+
+func TestNativeUISplitResizeFlushesLatestWidthOnClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nativeui-layout.json")
+	app := New(&fakeBackend{})
+	app.EnablePrefsPersistence(path)
+	app.sidebarWidth = 280
+	app.scheduleLayoutPrefsSave()
+	app.sidebarWidth = 310
+	app.scheduleLayoutPrefsSave()
+	app.Close()
+
+	reopened := New(&fakeBackend{})
+	reopened.EnablePrefsPersistence(path)
+	if reopened.sidebarWidth != 310 {
+		t.Fatalf("reloaded width = %v, want 310", reopened.sidebarWidth)
 	}
 }

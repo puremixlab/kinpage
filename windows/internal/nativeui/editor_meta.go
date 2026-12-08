@@ -123,11 +123,7 @@ func (a *App) viewEditorMetadata(c *ui.Context) {
 							for _, p := range presets {
 								if m.Item(p.label).Chosen() {
 									if a.backend != nil && a.selectedSiteID != "" && a.activeDraftID != "" {
-										if _, err := a.backend.CompressDraftVideo(a.selectedSiteID, a.activeDraftID, name, p.id); err != nil {
-											a.setError(a.tf("status.compressErr", err.Error()))
-										} else {
-											a.setStatus(a.tf("status.compressDone", name, p.label))
-										}
+										a.compressDraftVideo(name, p.id, p.label)
 									}
 								}
 							}
@@ -193,6 +189,7 @@ func (a *App) removeDraftAttachment(name string) {
 		a.setError(a.tf("status.removeAttErr", err.Error()))
 		return
 	}
+	a.cancelDraftVideoCompression(a.selectedSiteID, a.activeDraftID, name)
 	a.editorAttachments = append([]string(nil), draft.Attachments...)
 	a.editorHeroImage = draft.HeroImage
 	a.Reload()
