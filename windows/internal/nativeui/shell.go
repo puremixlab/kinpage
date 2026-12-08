@@ -10,6 +10,7 @@ import (
 
 // View renders the entire native Planet window.
 func (a *App) View(c *ui.Context) {
+	a.markdownFrame++
 	a.pal = applyMacPlanetTheme(c)
 	a.editorState.Theme = paperEditorTheme(c, a.pal)
 	if !a.loaded || a.externalDirty.Swap(false) {
@@ -153,7 +154,12 @@ func (a *App) View(c *ui.Context) {
 	}
 	feedback.ToastHost(c, feedback.ToastHostProps{Placement: feedback.ToastBottomRight})
 
-	a.maybeSaveLayoutPrefs()
+	a.scheduleLayoutPrefsSave()
+	for key, doc := range a.markdownDocuments {
+		if doc.frame != a.markdownFrame {
+			delete(a.markdownDocuments, key)
+		}
+	}
 }
 
 func (a *App) viewDashboardPane(c *ui.Context) {

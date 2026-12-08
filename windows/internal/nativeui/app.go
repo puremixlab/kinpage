@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -87,6 +88,9 @@ type App struct {
 	readerOutlineOpen    bool
 	readerOutlineScroll  ui.ScrollState
 	readerOutlineArtID   string
+	readerDocument       *readerDocument
+	markdownDocuments    map[string]viewMarkdownDocument
+	markdownFrame        uint64
 	readerContentTopY    float32
 	readerContentTopSet  bool
 	readerHeadingOffsets []float32
@@ -252,6 +256,10 @@ type App struct {
 	postsCollapsed      bool
 	prefsPath           string
 	lastSavedPrefs      layoutPrefs
+	prefsTimer          *time.Timer
+	prefsEpoch          atomic.Uint64
+	prefsWriteFailed    atomic.Bool
+	prefsWriteMu        sync.Mutex
 	siteOrder           []string
 	subOrder            []string
 	appIcon             resources.AppIcon
@@ -318,6 +326,7 @@ func New(backend Backend) *App {
 
 // Close stops any active native background playback and releases embedded WebViews.
 func (a *App) Close() {
+	_ = a.maybeSaveLayoutPrefs()
 	if a.speaker != nil {
 		a.speaker.Stop()
 	}

@@ -9,50 +9,77 @@ import (
 	"windows/internal/preview"
 )
 
-// viewMarkdownWithFlowcharts renders Markdown content with native flowchart
-// diagrams (for ```flowchart / ```mermaid blocks) and native YouTube video cards.
-func (a *App) viewMarkdownWithFlowcharts(c *ui.Context, keyPrefix, md string, props lobemd.MarkdownProps, pal macPalette) {
-	segs := preview.SplitMarkdownFlowcharts(md)
-	hasRich := false
-	for _, s := range segs {
-		if s.IsFlowchart {
-			hasRich = true
-			break
-		}
-		for _, yt := range preview.SplitMarkdownYouTube(s.Content) {
-			if yt.IsYouTube {
+type viewMarkdownSegment struct {
+	diagram  *preview.FlowchartDiagram
+	fallback string
+	video    []preview.YouTubeSegment
+}
+
+type viewMarkdownDocument struct {
+	source   string
+	frame    uint64
+	plain    string
+	segments []viewMarkdownSegment
+}
+
+func (a *App) parsedViewMarkdown(key, text string) viewMarkdownDocument {
+	doc, ok := a.markdownDocuments[key]
+	if !ok || doc.source != text {
+		doc = viewMarkdownDocument{source: text}
+		hasRich := false
+		for _, part := range preview.SplitMarkdownFlowcharts(text) {
+			if part.IsFlowchart {
 				hasRich = true
-				break
+				doc.segments = append(doc.segments, viewMarkdownSegment{diagram: preview.ParseFlowchart(part.Content), fallback: part.RawBlock})
+				continue
 			}
+			segments := preview.SplitMarkdownYouTube(part.Content)
+			for i := range segments {
+				hasRich = hasRich || segments[i].IsYouTube
+				if !segments[i].IsYouTube {
+					segments[i].Content = promoteMarkdownImages(segments[i].Content)
+				}
+			}
+			doc.segments = append(doc.segments, viewMarkdownSegment{video: segments})
 		}
-		if hasRich {
-			break
+		if !hasRich {
+			doc.segments = nil
+			doc.plain = promoteMarkdownImages(text)
 		}
 	}
-	if !hasRich {
-		lobemd.Markdown(c.Key(keyPrefix), promoteMarkdownImages(md), props)
+	if a.markdownDocuments == nil {
+		a.markdownDocuments = make(map[string]viewMarkdownDocument)
+	}
+	doc.frame = a.markdownFrame
+	a.markdownDocuments[key] = doc
+	return doc
+}
+
+// viewMarkdownWithFlowcharts renders Markdown with native flowcharts and videos.
+func (a *App) viewMarkdownWithFlowcharts(c *ui.Context, keyPrefix, md string, props lobemd.MarkdownProps, pal macPalette) {
+	doc := a.parsedViewMarkdown(keyPrefix, md)
+	if doc.segments == nil {
+		lobemd.Markdown(c.Key(keyPrefix), doc.plain, props)
 		return
 	}
 
 	ui.Column(c).AlignSelf(ui.Stretch).Gap(12).Children(func() {
-		for i, seg := range segs {
+		for i, seg := range doc.segments {
 			segKey := fmt.Sprintf("%s-seg-%d", keyPrefix, i)
-			if seg.IsFlowchart {
-				diagram := preview.ParseFlowchart(seg.Content)
-				if diagram == nil {
-					lobemd.Markdown(c.Key(segKey), seg.RawBlock, props)
-					continue
-				}
-				a.viewFlowchartCard(c, segKey, diagram, pal)
+			if seg.diagram != nil {
+				a.viewFlowchartCard(c, segKey, seg.diagram, pal)
 				continue
 			}
-			ytSegs := preview.SplitMarkdownYouTube(seg.Content)
-			for j, yt := range ytSegs {
+			if seg.fallback != "" {
+				lobemd.Markdown(c.Key(segKey), seg.fallback, props)
+				continue
+			}
+			for j, yt := range seg.video {
 				subKey := fmt.Sprintf("%s-yt-%d", segKey, j)
 				if yt.IsYouTube {
 					a.viewYouTubeCard(c, subKey, yt, pal)
 				} else {
-					lobemd.Markdown(c.Key(subKey), promoteMarkdownImages(yt.Content), props)
+					lobemd.Markdown(c.Key(subKey), yt.Content, props)
 				}
 			}
 		}

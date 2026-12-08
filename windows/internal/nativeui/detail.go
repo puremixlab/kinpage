@@ -58,6 +58,21 @@ func (a *App) viewDetailPane(c *ui.Context) {
 	})
 }
 
+type readerDocument struct {
+	content  string
+	headings []readerHeading
+	sections []readerSection
+	todos    []store.TodoItem
+}
+
+func (a *App) parsedReaderDocument(content string) *readerDocument {
+	if a.readerDocument == nil || a.readerDocument.content != content {
+		headings, sections := extractMarkdownOutline(content)
+		a.readerDocument = &readerDocument{content: content, headings: headings, sections: sections, todos: store.ParseMarkdownTodos(content)}
+	}
+	return a.readerDocument
+}
+
 func (a *App) viewArticleReader(c *ui.Context) {
 	pal := a.pal
 	art := a.currentArticle()
@@ -79,7 +94,8 @@ func (a *App) viewArticleReader(c *ui.Context) {
 		return
 	}
 
-	headings, sections := extractMarkdownOutline(art.Content)
+	doc := a.parsedReaderDocument(art.Content)
+	headings, sections := doc.headings, doc.sections
 	artKey := fmt.Sprintf("%s:%s:%d", art.SiteID, art.ID, art.Modified.UnixNano())
 	if a.readerOutlineArtID != artKey || len(a.readerHeadingOffsets) != len(headings) {
 		a.readerOutlineArtID = artKey
@@ -129,7 +145,7 @@ func (a *App) viewArticleReader(c *ui.Context) {
 						ui.Text(c, strings.Join(meta, "   ·   ")).Font(macPlanetFont).FontSize(12.5).TextColor(pal.muted)
 					}
 					hairlineH(c, pal)
-					if todos := store.ParseMarkdownTodos(art.Content); len(todos) > 0 {
+					if todos := doc.todos; len(todos) > 0 {
 						doneCount := 0
 						for _, td := range todos {
 							if td.Checked {

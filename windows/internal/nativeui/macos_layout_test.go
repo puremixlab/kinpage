@@ -129,3 +129,20 @@ func TestNativeUILayoutPrefsPersistence(t *testing.T) {
 			app2.sidebarWidth, app2.postsPanelWidth, app2.sidebarCollapsed, app2.postsCollapsed)
 	}
 }
+
+func TestNativeUISplitResizeFlushesLatestWidthOnClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nativeui-layout.json")
+	app := New(&fakeBackend{})
+	app.EnablePrefsPersistence(path)
+	app.sidebarWidth = 280
+	app.scheduleLayoutPrefsSave()
+	app.sidebarWidth = 310
+	app.scheduleLayoutPrefsSave()
+	app.Close()
+
+	reopened := New(&fakeBackend{})
+	reopened.EnablePrefsPersistence(path)
+	if reopened.sidebarWidth != 310 {
+		t.Fatalf("reloaded width = %v, want 310", reopened.sidebarWidth)
+	}
+}
