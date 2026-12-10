@@ -15,6 +15,6 @@
     "security:check": "powershell -NoProfile -File ../scripts/security-check.ps1"
   },
   "devDependencies": {
-    "mygo-cli": "0.10.0"
+    "mygo-cli": "0.11.1"
   }
 }
