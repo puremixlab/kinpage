@@ -54,11 +54,8 @@ func (a *App) resolvedLocalGateway() string {
 	if gw := strings.TrimSpace(a.ipfsModal.status.Gateway); gw != "" {
 		return gw
 	}
-	if a.backend != nil {
-		if st, err := a.backend.IPFSStatus(); err == nil {
-			a.ipfsModal.status = st
-			return strings.TrimSpace(st.Gateway)
-		}
+	if a.backend != nil && a.refreshIPFSStatus() == nil {
+		return strings.TrimSpace(a.ipfsModal.status.Gateway)
 	}
 	return ""
 }

@@ -149,6 +149,107 @@ func TestNativeUISiteSettingsCentersPresetAvatarRows(t *testing.T) {
 	}
 }
 
+func TestNativeUIIPFSStatusUpdatesAfterDeferredStartup(t *testing.T) {
+	backend := &fakeBackend{}
+	app := NewDeferred(backend)
+	app.InitialLoad(t.Context(), func(apply func()) { apply() })()
+	tt := ui.NewTester(app.View, 1280, 860)
+	button, ok := tt.Find("IPFS 节点")
+	if !ok {
+		t.Fatal("IPFS button missing after initial load")
+	}
+	tt.Move(button.X+button.W/2, button.Y+button.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText("IPFS 离线 · 查看 IPFS 节点状态") {
+		t.Fatal("the rail should show offline before the node starts")
+	}
+
+	redraw := make(chan struct{}, 1)
+	app.SetBackgroundContext(t.Context(), func() { redraw <- struct{}{} })
+	backend.ipfsStatus = ipfs.KuboStatus{Running: true, Online: true, Peers: 12}
+	app.MarkIPFSStatusDirty()
+	tt.Frame()
+	select {
+	case <-redraw:
+		tt.Frame()
+	case <-time.After(2 * time.Second):
+		t.Fatal("the rail did not request a redraw after the node came online")
+	}
+	if !tt.HasText("IPFS 在线 (12) · 查看 IPFS 节点状态") || app.ipfsModal.open {
+		t.Fatal("the rail should show online without opening IPFS details")
+	}
+	if err := tt.Click("IPFS 节点"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("在线运行中") {
+		t.Fatal("the details should agree with the online rail indicator")
+	}
+}
+
+type delayedIPFSStatusBackend struct {
+	*fakeBackend
+	waitForStatus func()
+}
+
+func (b *delayedIPFSStatusBackend) IPFSStatus() (ipfs.KuboStatus, error) {
+	status, err := b.fakeBackend.IPFSStatus()
+	if wait := b.waitForStatus; wait != nil {
+		b.waitForStatus = nil
+		wait()
+	}
+	return status, err
+}
+
+func TestNativeUIIPFSDisableSupersedesPendingStartupStatus(t *testing.T) {
+	backend := &delayedIPFSStatusBackend{fakeBackend: &fakeBackend{
+		ipfsStatus: ipfs.KuboStatus{Running: true, Online: true},
+	}}
+	app := New(backend)
+	tt := ui.NewTester(app.View, 1280, 860)
+	if err := tt.Click("IPFS 节点"); err != nil {
+		t.Fatal(err)
+	}
+	redraw := make(chan struct{}, 1)
+	ctx := t.Context()
+	app.SetBackgroundContext(ctx, func() { redraw <- struct{}{} })
+	statusRead, releaseStatus, frameDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	backend.waitForStatus = func() {
+		close(statusRead)
+		select {
+		case <-releaseStatus:
+		case <-ctx.Done():
+		}
+	}
+	app.MarkIPFSStatusDirty()
+	go func() {
+		tt.Frame()
+		close(frameDone)
+	}()
+	select {
+	case <-statusRead:
+	case <-time.After(5 * time.Second):
+		t.Fatal("startup status query did not reach the backend")
+	}
+	select {
+	case <-frameDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the startup status query blocked the frame")
+	}
+	if err := tt.Click("停用节点"); err != nil {
+		t.Fatal(err)
+	}
+	close(releaseStatus)
+	select {
+	case <-redraw:
+		tt.Frame()
+	case <-time.After(5 * time.Second):
+		t.Fatal("the delayed status query did not finish")
+	}
+	if status := app.ipfsModal.status; !status.Disabled || status.Running {
+		t.Fatalf("a delayed startup result overwrote the disabled state: %+v", status)
+	}
+}
+
 func TestNativeUIIPFSOfflineAndFoldersModals(t *testing.T) {
 	backend := &fakeBackend{
 		ipfsStatus:   ipfs.KuboStatus{Running: true, Online: true, Version: "0.35.0", Peers: 12},

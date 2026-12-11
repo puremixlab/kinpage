@@ -211,6 +211,9 @@ func (l *Library) ensureNode(online bool) (string, string, error) {
 				return "", "", err
 			}
 			applog.Global.Append(applog.CategoryIPFS, "IPFS 节点已启动")
+			if l.ipfsStarted != nil {
+				l.ipfsStarted()
+			}
 		}
 	}
 	return dataDir, executable, nil

@@ -27,6 +27,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.finishSubscriptionTask()
 	a.finishVideoCompression()
+	a.refreshIPFSStatusIfDirty()
 	a.refreshPublicationJobs()
 	a.finishUpdateOperation()
 	if a.editorInspiration.phase != inspirationClosed &&

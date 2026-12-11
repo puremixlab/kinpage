@@ -190,6 +190,7 @@ type App struct {
 	// Background operations.
 	backgroundContext context.Context
 	invalidateWindow  func()
+	ipfsStatusDirty   atomic.Bool
 
 	subscriptionsDirty atomic.Bool
 	subscriptionTask   *subscriptionTask
@@ -434,9 +435,7 @@ func (a *App) Reload() {
 		a.sites = sites
 	}
 	a.reloadSubscriptions()
-	if st, err := a.backend.IPFSStatus(); err == nil {
-		a.ipfsModal.status = st
-	}
+	_ = a.refreshIPFSStatus()
 	a.reloadDashboard()
 	if a.selectedSiteID != "" {
 		a.loadSiteItems(a.selectedSiteID)

@@ -14,11 +14,12 @@ import (
 )
 
 type ipfsModalState struct {
-	open     bool
-	status   ipfs.KuboStatus
-	repoSize int64
-	err      string
-	msg      string
+	open         bool
+	status       ipfs.KuboStatus
+	statusResult <-chan ipfs.KuboStatus
+	repoSize     int64
+	err          string
+	msg          string
 }
 
 type offlineModalState struct {
@@ -152,12 +153,59 @@ func (a *App) openIPFSModal() {
 	a.refreshIPFSModal()
 }
 
+// MarkIPFSStatusDirty schedules a status read on the next frame. It is safe to
+// call from the goroutine that starts the daemon.
+func (a *App) MarkIPFSStatusDirty() {
+	a.ipfsStatusDirty.Store(true)
+}
+
+func (a *App) refreshIPFSStatusIfDirty() {
+	m := &a.ipfsModal
+	if m.statusResult != nil {
+		select {
+		case status, ok := <-m.statusResult:
+			m.statusResult = nil
+			if ok && !a.ipfsStatusDirty.Load() {
+				m.status = status
+			}
+		default:
+			return
+		}
+	}
+	if a.backend == nil || !a.ipfsStatusDirty.Swap(false) {
+		return
+	}
+	backend, ctx, invalidate := a.backend, a.taskContext(), a.invalidateWindow
+	result := make(chan ipfs.KuboStatus, 1)
+	m.statusResult = result
+	go func() {
+		status, err := backend.IPFSStatus()
+		// The daemon state is known even if one of its telemetry calls fails.
+		if err == nil || status.Running {
+			result <- status
+		}
+		close(result)
+		if invalidate != nil && ctx.Err() == nil {
+			invalidate()
+		}
+	}()
+}
+
+func (a *App) refreshIPFSStatus() error {
+	a.ipfsStatusDirty.Store(false)
+	status, err := a.backend.IPFSStatus()
+	if err == nil || status.Running {
+		// The fresh status supersedes any background result still in flight.
+		a.ipfsModal.statusResult = nil
+		a.ipfsModal.status = status
+	}
+	return err
+}
+
 func (a *App) refreshIPFSModal() {
-	st, err := a.backend.IPFSStatus()
-	if err != nil {
+	if err := a.refreshIPFSStatus(); err != nil {
 		a.ipfsModal.err = err.Error()
 	} else {
-		a.ipfsModal.status = st
 		a.ipfsModal.err = ""
 	}
 	if size, err := a.backend.IPFSRepoSize(); err == nil {

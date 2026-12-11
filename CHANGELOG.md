@@ -12,6 +12,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 - Harmonize the Writing Desk activity heatmap (warm ink-drop dots and borderless serif Day/Week/Month tabs) with the daily calendar, remove the separate Continue Writing card so drafts appear directly in the article grid, and preserve the original draggable achievement medals.
 
+### Fixed
+
+- Update the IPFS indicator in the left navigation as soon as the local node starts, without opening its status panel.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

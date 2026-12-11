@@ -66,6 +66,13 @@ func TestNodeControlStartsStopsAndReopensOwnedKubo(t *testing.T) {
 	mygo.App.SetPath(mygo.PathResources, filepath.Dir(exe))
 	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, ""); mygo.App.SetPath(mygo.PathResources, "") })
 	lib := &Library{}
+	starts := 0
+	lib.ipfsStarted = func() {
+		starts++
+		if node := lib.getNode(); node == nil || !node.Alive() {
+			t.Error("node was not ready when startup was reported")
+		}
+	}
 	t.Cleanup(lib.closeNode)
 	if err := lib.SetIPFSEnabled(true); err != nil {
 		t.Fatal(err)
@@ -87,6 +94,9 @@ func TestNodeControlStartsStopsAndReopensOwnedKubo(t *testing.T) {
 	status, err = lib.IPFSStatus()
 	if err != nil || !status.Running || status.Disabled {
 		t.Fatalf("restarted: %+v %v", status, err)
+	}
+	if starts != 2 {
+		t.Fatalf("received %d startup notifications, want one for each start", starts)
 	}
 }
 
