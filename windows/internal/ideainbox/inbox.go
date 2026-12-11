@@ -107,6 +107,9 @@ func invoke(path string, pipe *appplugin.Pipe, method string, req Request) (Resu
 			return Result{}, errors.New("invalid-note")
 		}
 		if index < 0 {
+			if req.IdeaID != "" {
+				return Result{}, errors.New("idea-changed")
+			}
 			entries = append([]Entry{{ID: rand.Text()}}, entries...)
 			index = 0
 		} else if entries[index].Status == "" {
@@ -115,6 +118,17 @@ func invoke(path string, pipe *appplugin.Pipe, method string, req Request) (Resu
 		entries[index].Title = noteTitle(text)
 		entries[index].Text, entries[index].Status, entries[index].OwnText = text, "", true
 		return page(entries, req.Offset, index), writeEntries(path, entries)
+	case method == "view.action" && req.Action == "delete-idea":
+		if req.IdeaID == "" {
+			return Result{}, errors.New("idea-changed")
+		}
+		if index >= 0 {
+			entries = slices.Delete(entries, index, index+1)
+			if err := writeEntries(path, entries); err != nil {
+				return Result{}, err
+			}
+		}
+		return page(entries, req.Offset, -1), nil
 	case method == "task.run" && req.Action == "capture-link":
 		return capture(path, pipe, entries, req)
 	case method == "view.action" && req.Action == "write-draft":

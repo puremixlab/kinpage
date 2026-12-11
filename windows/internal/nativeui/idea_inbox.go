@@ -22,16 +22,17 @@ type ideaCallResult struct {
 }
 
 type ideaInboxState struct {
-	client                    ideaInboxClient
-	data                      ideainbox.Result
-	pending                   chan ideaCallResult
-	cancel                    context.CancelFunc
-	captureOpen, draftOpen    bool
-	captureMode               int
-	captureText, captureURL   string
-	completeIdea, draftSiteID string
-	validation                string
-	listScroll, detailScroll  ui.ScrollState
+	client                             ideaInboxClient
+	data                               ideainbox.Result
+	pending                            chan ideaCallResult
+	cancel                             context.CancelFunc
+	captureOpen, draftOpen, deleteOpen bool
+	deleteTarget                       *ideainbox.Entry
+	captureMode                        int
+	captureText, captureURL            string
+	completeIdea, draftSiteID          string
+	validation                         string
+	listScroll, detailScroll           ui.ScrollState
 }
 
 func (a *App) RegisterIdeaInbox(client ideaInboxClient) {
@@ -41,7 +42,7 @@ func (a *App) RegisterIdeaInbox(client ideaInboxClient) {
 		enabledByDefault: true, rail: pluginRailWorkspace,
 		icon: lucide.Lightbulb, open: a.loadIdeaInbox,
 		workspace: a.viewIdeaInbox, dialogs: a.viewIdeaDialogs,
-		modalOpen: func() bool { return a.ideaInbox.captureOpen || a.ideaInbox.draftOpen },
+		modalOpen: func() bool { return a.ideaInbox.captureOpen || a.ideaInbox.draftOpen || a.ideaInbox.deleteOpen },
 		stop:      a.stopIdeaInbox,
 	})
 }
@@ -100,7 +101,10 @@ func (a *App) finishIdeaAction() {
 		s.cancel = nil
 		if outcome.err != nil {
 			key := "idea.failed"
-			if outcome.err.Error() == "invalid-url" {
+			switch {
+			case outcome.request.Action == "delete-idea":
+				key = "idea.deleteFailed"
+			case outcome.err.Error() == "invalid-url":
 				key = "idea.invalidURL"
 			}
 			a.setError(a.t(key))
@@ -110,6 +114,9 @@ func (a *App) finishIdeaAction() {
 			s.detailScroll = ui.ScrollState{}
 		}
 		s.data = outcome.result
+		if outcome.request.Action == "delete-idea" {
+			a.setStatus(a.t("idea.deleted"))
+		}
 		if outcome.request.Action == "add-idea" && strings.TrimSpace(s.captureText) == outcome.request.Text {
 			s.captureText, s.completeIdea, s.captureOpen = "", "", false
 		}
@@ -204,26 +211,35 @@ func (a *App) viewIdeaDetail(c *ui.Context) {
 			ui.Text(c, line).Font(macPlanetFont).FontSize(12).TextColor(pal.secondary)
 		}
 	}
-	if entry.Status != "" {
+	failed := entry.Status != ""
+	if failed {
 		ui.Text(c, a.t("idea.fetchFailed")).Font(macPlanetFont).FontSize(13).TextColor(pal.secondary)
+	}
+	if s.pending == nil {
 		ui.Row(c).Gap(6).Wrap().Children(func() {
-			if macSecondaryButton(c, "idea-retry", a.t("idea.retry"), pal) {
-				a.runIdeaAction("task.run", ideainbox.Request{Action: "capture-link", URL: entry.InputURL})
+			if failed {
+				if macSecondaryButton(c, "idea-retry", a.t("idea.retry"), pal) {
+					a.runIdeaAction("task.run", ideainbox.Request{Action: "capture-link", URL: entry.InputURL})
+				}
+				if macSecondaryButton(c, "idea-complete", a.t("idea.complete"), pal) {
+					s.captureMode, s.captureText, s.captureOpen = 0, "", true
+					s.completeIdea, s.validation = entry.ID, ""
+				}
+			} else if macPrimaryButtonSmall(c, "idea-write", a.t("idea.write"), pal) {
+				s.draftSiteID, s.draftOpen = "", true
+				for _, site := range a.sites {
+					if !site.Archived && (s.draftSiteID == "" || site.ID == a.selectedSiteID) {
+						s.draftSiteID = site.ID
+					}
+				}
 			}
-			if macSecondaryButton(c, "idea-complete", a.t("idea.complete"), pal) {
-				s.captureMode, s.captureText, s.captureOpen = 0, "", true
-				s.completeIdea, s.validation = entry.ID, ""
+			if macSecondaryButton(c, "idea-delete", a.t("idea.delete"), pal) {
+				s.deleteTarget, s.deleteOpen = entry, true
 			}
 		})
-		return
 	}
-	if s.pending == nil && macPrimaryButtonSmall(c, "idea-write", a.t("idea.write"), pal) {
-		s.draftSiteID, s.draftOpen = "", true
-		for _, site := range a.sites {
-			if !site.Archived && (s.draftSiteID == "" || site.ID == a.selectedSiteID) {
-				s.draftSiteID = site.ID
-			}
-		}
+	if failed {
+		return
 	}
 	for _, paragraph := range strings.Split(entry.Text, "\n\n") {
 		ui.Text(c, paragraph).Font(macPlanetFont).FontSize(14).TextColor(pal.ink).AlignSelf(ui.Stretch)
@@ -233,6 +249,24 @@ func (a *App) viewIdeaDetail(c *ui.Context) {
 func (a *App) viewIdeaDialogs(c *ui.Context) {
 	a.viewIdeaCapture(c)
 	a.viewIdeaDraft(c)
+	a.viewIdeaDelete(c)
+}
+
+func (a *App) viewIdeaDelete(c *ui.Context) {
+	s := &a.ideaInbox
+	entry := s.deleteTarget
+	if entry == nil {
+		return
+	}
+	if macConfirmSheet(c, &s.deleteOpen, a.t("idea.delete"),
+		a.tf("idea.deletePrompt", a.fallbackTitle(entry.Title)), a.t("common.cancel"), a.t("common.delete"), true, a.pal) {
+		if !a.runIdeaAction("view.action", ideainbox.Request{Action: "delete-idea", IdeaID: entry.ID, Offset: s.data.Offset}) {
+			a.setError(a.t("idea.deleteFailed"))
+		}
+	}
+	if !s.deleteOpen {
+		s.deleteTarget = nil
+	}
 }
 
 func (a *App) viewIdeaCapture(c *ui.Context) {

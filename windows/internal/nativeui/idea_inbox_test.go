@@ -2,6 +2,8 @@ package nativeui
 
 import (
 	"context"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,8 @@ func (c *testIdeaClient) Call(_ context.Context, _ string, req ideainbox.Request
 	case "write-draft":
 		c.lastDraft = req.Draft
 		result.Draft = &ideainbox.DraftRef{SiteID: req.Draft.SiteID, DraftID: "d2"}
+	case "delete-idea":
+		c.entries = slices.DeleteFunc(c.entries, func(entry ideainbox.Entry) bool { return entry.ID == req.IdeaID })
 	default:
 		for _, entry := range c.entries {
 			if entry.ID == req.IdeaID {
@@ -120,5 +124,37 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 	if !app.editing || app.activeDraftID != "d2" || client.lastDraft.SiteID != "s2" ||
 		!strings.Contains(client.lastDraft.Markdown, source) || app.ideaInbox.draftOpen {
 		t.Fatalf("expected the draft editor for selected site with a source link, got %+v", client.lastDraft)
+	}
+	click("灵感收集箱")
+	wait()
+	click("如何分开起草和校对")
+	wait()
+	outDir := os.Getenv("PLANET_SNAPSHOT_DIR")
+	if outDir != "" {
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(4 * time.Second)
+		tt.Frame()
+		savePNG(t, outDir, "idea-delete-action.png", tt)
+	}
+	click("删除灵感")
+	if !app.ideaInbox.deleteOpen || app.ideaInbox.deleteTarget == nil || app.ideaInbox.deleteTarget.ID != "article" {
+		t.Fatal("delete confirmation did not target the selected idea")
+	}
+	if outDir != "" {
+		tt.Advance(350 * time.Millisecond)
+		tt.Frame()
+		savePNG(t, outDir, "idea-delete-confirmation.png", tt)
+	}
+	click("取消")
+	if len(client.entries) != 2 || app.ideaInbox.deleteOpen {
+		t.Fatal("canceling deletion should preserve the ideas")
+	}
+	click("删除灵感")
+	click("删除")
+	wait()
+	if len(client.entries) != 1 || client.entries[0].ID != "note" || app.ideaInbox.data.Selected != nil || app.ideaInbox.deleteOpen {
+		t.Fatal("confirmed deletion should remove the selected idea and refresh the list")
 	}
 }

@@ -6,7 +6,7 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 ### Added
 
-- Add the native Idea Inbox plugin to the left navigation, labeled 灵感收集箱 in Simplified Chinese. Open the inbox directly to browse ideas, capture new ones, and turn them into drafts for a selected site.
+- Add the native Idea Inbox plugin to the left navigation, labeled 灵感收集箱 in Simplified Chinese. Open the inbox directly to browse, capture, and delete ideas or turn them into drafts for a selected site.
 - Manage built-in plugins in global Settings. AI Assistant and Tip Creator are off by default, Idea Inbox is on by default, and Publication Tasks stays available as a required plugin.
 
 - Add a borderless Writing Desk daily calendar with 365 curated quotes, Chinese lunar dates and 24 solar terms, 16 hidden layout combinations behind a single shuffle button, and an external multi-style illustration loader (synced by `build:exe`).
