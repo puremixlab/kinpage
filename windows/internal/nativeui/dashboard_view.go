@@ -204,13 +204,10 @@ func (a *App) viewDashboard(c *ui.Context) {
 					return
 				}
 
-				// 1. Editorial Date Masthead (left) + draggable writing badges (center-left) + compact 14-week mini-heatmap (right).
-				a.viewDashboardMasthead(c, containerW)
+				// 1. Borderless Daily Calendar (16 hidden style×position combinations) + original draggable badges & mini-heatmap.
+				a.viewDashboardCalendar(c, containerW)
 
-				// 2. Single Elevated Manuscript Paper Sheet (focal point: most recent draft or blank sheet).
-				a.viewDashboardHeroPaper(c)
-
-				// 3. Site Filter Shelf + 3:2 Letterpress Magazine Cards.
+				// 2. Site Filter Shelf + 3:2 Letterpress Magazine Cards (drafts appear first naturally).
 				a.viewDashboardArticles(c, containerW)
 			})
 		})
@@ -222,60 +219,15 @@ var onboardingIntroTransition = ui.ElementTransition{
 	Enter:    &ui.Motion{Opacity: 0, Y: 12, Scale: 0.985},
 }
 
-func (a *App) viewDashboardMasthead(c *ui.Context, containerW float32) {
-	pal := a.pal
-	dateText := a.formatMastheadDate(time.Now())
-	counts := make(map[string]int, len(a.activity))
-	for _, item := range a.activity {
-		counts[item.Date] = item.Articles + item.Drafts
-	}
-
-	const (
-		dateSize     = float32(26)
-		utilityRailW = float32(84)
-		heatmapW     = float32(14*9 + 13*3) // 165px
-		mastheadGaps = float32(18 + 12 + 12)
-	)
-	dateW, _ := c.MeasureText(0, ui.Span{Text: dateText, Font: macPlanetFont, Size: dateSize, Weight: 600})
-	availBadgeW := containerW - dateW - utilityRailW - heatmapW - mastheadGaps
-
-	// Subtle vertical parallax as the user scrolls down into their articles.
-	parallaxY := a.dashboardScroll.Y * 0.28
-	if parallaxY < 0 {
-		parallaxY = 0
-	} else if parallaxY > 18 {
-		parallaxY = 18
-	}
-	parallaxOpacity := 1 - a.dashboardScroll.Y/320
-	if parallaxOpacity < 0.72 {
-		parallaxOpacity = 0.72
-	} else if parallaxOpacity > 1 {
-		parallaxOpacity = 1
-	}
-
-	badgesVisible := false
-	ui.Row(c.Key("dash-masthead")).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).
-		Translate(0, parallaxY).Opacity(parallaxOpacity).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(18).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, dateText).
-				Font(macPlanetFont).FontSize(dateSize).FontWeight(600).LetterSpacing(-0.02).
-				TextColor(pal.prefsInk).NoWrap().Shrink(0)
-			badgesVisible = a.viewDashboardBadgeTray(c, availBadgeW)
-		})
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Shrink(0).Children(func() {
-			a.viewMastheadUtilityRail(c, badgesVisible)
-			a.viewMiniHeatmap(c, counts)
-		})
-	})
-}
-
 func (a *App) viewMastheadUtilityRail(c *ui.Context, badgesVisible bool) {
 	pal := a.pal
-	rail := ui.Column(c.Key("dash-masthead-rail")).AlignItems(ui.End).Justify(ui.Center).Gap(8).Height(81).Shrink(0)
+	now := time.Now()
+	rail := ui.Column(c.Key("dash-masthead-rail")).AlignItems(ui.End).Justify(ui.Center).Gap(10).Height(80).Shrink(0)
 	railHovered := rail.Hovered()
 	rail.Children(func() {
-		// Top row: Trophy button (Achievement Wall) + optional × collapse for floating badges.
+		// Top row: Shuffle layout + optional hide badges + Trophy button (Achievement Wall) on one clean baseline.
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+			a.viewCalendarShuffleButton(c, now, railHovered)
 			if badgesVisible {
 				hideBtn := ui.ButtonBase(c.Key("dash-badges-hide")).
 					Label(a.t("dashboard.badge.hide")).
@@ -422,25 +374,32 @@ func (a *App) viewHeatmapModeSwitcher(c *ui.Context) {
 		{activityModeMonthly, "monthly", a.t("dashboard.heatmap.monthly")},
 	}
 
-	ui.Row(c.Key("dash-hm-switcher")).AlignItems(ui.Center).Padding(2).Gap(1).Radius(6).
-		Background(pal.hover).Border(0.5, pal.prefsCardBorder).Children(func() {
+	// Borderless editorial text switcher with a 1.5px ink underline echoing the date numeral rule.
+	ui.Row(c.Key("dash-hm-switcher")).AlignItems(ui.Center).Gap(6).Children(func() {
 		for _, m := range modes {
 			active := a.activityMode == m.mode
 			btn := ui.ButtonBase(c.Key("dash-hm-mode-" + m.key)).Label(m.label).
-				Height(18).PaddingX(6).Radius(4.5).Center().Cursor(ui.CursorPointer).
+				Height(22).PaddingX(4).Radius(4).Center().Cursor(ui.CursorPointer).
 				Transition(rowHoverTransition)
 			fg := pal.prefsMuted
 			if active {
-				btn.Background(pal.prefsNavActiveBg).Shadow(0, 1, 2, 0, pal.prefsNavActiveShadow)
 				fg = pal.prefsInk
-			} else if btn.Hovered() {
+			} else if btn.Hovered() || btn.FocusVisible() {
 				fg = pal.prefsSecondary
+				btn.Background(pal.hover)
 			}
 			btn.Children(func() {
-				txt := ui.Text(c, m.label).Font(macPlanetFont).FontSize(10.5).TextColor(fg).NoWrap()
-				if active {
-					txt.FontWeight(600)
-				}
+				ui.Column(c).AlignItems(ui.Center).Gap(2).Children(func() {
+					txt := ui.Text(c, m.label).Font(calendarSerifCNFont).FontSize(11.5).TextColor(fg).NoWrap()
+					if active {
+						txt.FontWeight(600)
+					}
+					if active {
+						ui.Box(c).Width(12).Height(1.5).Background(pal.prefsInk)
+					} else {
+						ui.Box(c).Width(12).Height(1.5)
+					}
+				})
 			})
 			if btn.Clicked() {
 				a.activityMode = m.mode
@@ -469,14 +428,14 @@ func (a *App) viewDailyHeatmap(c *ui.Context, counts map[string]int) {
 	endDay := today.AddDate(0, 0, endOffset)
 	startDay := endDay.AddDate(0, 0, -(weeks*7 - 1))
 
-	ui.Row(c).Size(165, 81).AlignItems(ui.Center).Gap(3).Children(func() {
+	ui.Row(c).Size(164, 80).AlignItems(ui.Center).Gap(4).Children(func() {
 		for w := range weeks {
-			ui.Column(c.Key(fmt.Sprintf("hm-mw-%d", w))).Gap(3).Children(func() {
+			ui.Column(c.Key(fmt.Sprintf("hm-mw-%d", w))).Gap(4).Children(func() {
 				for d := range 7 {
 					day := startDay.AddDate(0, 0, w*7+d)
 					key := day.Format("2006-01-02")
 					n := counts[key]
-					ui.Box(c.Key("hm-m-"+key)).Size(9, 9).Radius(2).
+					ui.Box(c.Key("hm-m-"+key)).Size(8, 8).Radius(4).
 						Background(heatmapColor(n, pal)).
 						Tooltip(a.tf("dashboard.heatmapTooltip", key, n))
 				}
@@ -518,14 +477,14 @@ func (a *App) viewWeeklyHeatmap(c *ui.Context, counts map[string]int) {
 		}
 	}
 
-	ui.Row(c.Key("hm-weekly")).Size(166, 81).Center().Gap(3).Children(func() {
+	ui.Row(c.Key("hm-weekly")).Size(165, 80).Center().Gap(4).Children(func() {
 		for col := range cols {
-			ui.Column(c.Key(fmt.Sprintf("hm-wkc-%d", col))).Gap(3).Children(func() {
+			ui.Column(c.Key(fmt.Sprintf("hm-wkc-%d", col))).Gap(4).Children(func() {
 				for row := range rows {
 					idx := col*rows + row
 					b := buckets[idx]
 					label := fmt.Sprintf("%d/%d–%d/%d", int(b.start.Month()), b.start.Day(), int(b.end.Month()), b.end.Day())
-					ui.Box(c.Key(fmt.Sprintf("hm-wk-%d", idx))).Size(10, 10).Radius(2.5).
+					ui.Box(c.Key(fmt.Sprintf("hm-wk-%d", idx))).Size(9, 9).Radius(4.5).
 						Background(heatmapScaleColor(b.total, maxTotal, pal)).
 						Tooltip(a.tf("dashboard.heatmap.weekTooltip", label, b.total))
 				}
@@ -567,12 +526,12 @@ func (a *App) viewMonthlyHeatmap(c *ui.Context, counts map[string]int) {
 		}
 	}
 
-	ui.Column(c.Key("hm-monthly")).Size(166, 81).Center().Gap(4).Children(func() {
+	ui.Column(c.Key("hm-monthly")).Size(164, 80).Center().Gap(5).Children(func() {
 		for row := range rows {
-			ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
 				for col := range cols {
 					b := buckets[row*cols+col]
-					ui.Box(c.Key("hm-mo-"+b.key)).Size(24, 24).Radius(4.5).
+					ui.Box(c.Key("hm-mo-"+b.key)).Size(22, 22).Radius(11).
 						Background(heatmapScaleColor(b.total, maxTotal, pal)).
 						Tooltip(a.tf("dashboard.heatmap.monthTooltip", b.key, b.total))
 				}
@@ -581,115 +540,31 @@ func (a *App) viewMonthlyHeatmap(c *ui.Context, counts map[string]int) {
 	})
 }
 
+func heatmapInkBase(pal macPalette) ui.Color {
+	if pal.dark {
+		return ui.Hex("#e6ded0") // warm parchment ink for dark writing desk
+	}
+	return ui.Hex("#3a3228") // warm sepia-sumi ink harmonizing with watercolor calendar
+}
+
 func heatmapScaleColor(count, maxCount int, pal macPalette) ui.Color {
 	if count <= 0 {
 		return heatmapColor(0, pal)
 	}
+	ink := heatmapInkBase(pal)
 	if maxCount <= 1 {
-		return pal.prefsInk.Alpha(0.70)
+		return ink.Alpha(0.68)
 	}
 	ratio := float32(count) / float32(maxCount)
 	switch {
 	case ratio <= 0.25:
-		return pal.prefsInk.Alpha(0.24)
+		return ink.Alpha(0.24)
 	case ratio <= 0.50:
-		return pal.prefsInk.Alpha(0.45)
+		return ink.Alpha(0.46)
 	case ratio <= 0.75:
-		return pal.prefsInk.Alpha(0.68)
+		return ink.Alpha(0.68)
 	default:
-		return pal.prefsInk.Alpha(0.88)
-	}
-}
-
-func (a *App) viewDashboardHeroPaper(c *ui.Context) {
-	pal := a.pal
-	hoverBg, hoverBorder, topHighlight := letterpressSurfaceColors(pal)
-
-	if len(a.dashboard.RecentDrafts) == 0 {
-		card := ui.ButtonBase(c.Key("dash-hero-empty-sheet")).Label(a.t("dashboard.startWritingLabel")).
-			AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Radius(12).
-			Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
-			Shadow(0, 4, 14, 0, pal.prefsCardShadow).
-			Cursor(ui.CursorPointer)
-		if card.Hovered() {
-			card.Background(hoverBg).Border(0.5, hoverBorder)
-		}
-		card.Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Radius(12).Clip().AlignItems(ui.Stretch).Children(func() {
-				ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(topHighlight)
-				ui.Column(c).AlignSelf(ui.Stretch).Padding(22, 24, 20, 24).Gap(8).AlignItems(ui.Start).Children(func() {
-					ui.Text(c, a.t("dashboard.blankPaper")).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted)
-					ui.Text(c, a.t("dashboard.writeToday")).Font(macPlanetFont).FontSize(20).FontWeight(600).LetterSpacing(-0.02).TextColor(pal.prefsInk)
-					ui.Text(c, a.t("dashboard.blankPaperDesc")).Font(macPlanetFont).FontSize(13.5).TextColor(pal.prefsSecondary)
-					ui.Box(c).Height(4)
-					ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(pal.prefsCardBorder)
-					ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(8, 0, 0, 0).Children(func() {
-						ui.Text(c, a.t("dashboard.localWriting")).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted)
-						ui.Text(c, a.t("dashboard.startWritingAction")).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.prefsInk)
-					})
-				})
-			})
-		})
-		if card.Clicked() {
-			a.handleDashboardCompose()
-		}
-		return
-	}
-
-	d := a.dashboard.RecentDrafts[0]
-	siteID, draftID := d.SiteID, d.ID
-	title := a.fallbackTitle(d.Title)
-	siteName := a.fallbackTitle(d.SiteName)
-	label := fmt.Sprintf("%s  ·  %s", title, siteName)
-	key := "draft:" + siteID + ":" + draftID
-	excerpt := ""
-	wordCount := 0
-	if a.articleExcerpts != nil {
-		excerpt = a.articleExcerpts[key]
-	}
-	if a.articleWordCounts != nil {
-		wordCount = a.articleWordCounts[key]
-	}
-	if excerpt == "" {
-		excerpt = a.t("dashboard.localDraftHint")
-	}
-
-	card := ui.ButtonBase(c.Key("dash-hero-draft-"+draftID)).Label(label).
-		AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Radius(12).
-		Background(pal.prefsCard).Border(0.5, pal.prefsCardBorder).
-		Shadow(0, 4, 14, 0, pal.prefsCardShadow).
-		Cursor(ui.CursorPointer)
-	if card.Hovered() {
-		card.Background(hoverBg).Border(0.5, hoverBorder)
-	}
-	card.Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Radius(12).Clip().AlignItems(ui.Stretch).Children(func() {
-			// Top 0.5px specular light edge for tactile letterpress paper feel.
-			ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(topHighlight)
-			ui.Column(c).AlignSelf(ui.Stretch).Padding(22, 24, 18, 24).Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					ui.Text(c, a.tf("dashboard.continueWritingPrefix", siteName)).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted).NoWrap()
-					ui.Text(c, a.formatShortDate(d.Modified)).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted).NoWrap()
-				})
-				ui.Text(c, title).Font(macPlanetFont).FontSize(20).FontWeight(600).LetterSpacing(-0.02).
-					TextColor(pal.prefsInk).MaxLines(2).Ellipsis("…")
-				ui.Text(c, excerpt).Font(macPlanetFont).FontSize(13.5).TextColor(pal.prefsSecondary).
-					MaxLines(3).Ellipsis("…")
-				ui.Box(c).Height(6)
-				ui.Box(c).Height(0.5).AlignSelf(ui.Stretch).Background(pal.prefsCardBorder)
-				ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(8, 0, 0, 0).Children(func() {
-					meta := a.t("dashboard.localDraft")
-					if wordCount > 0 {
-						meta += " · " + a.formatWordCount(wordCount)
-					}
-					ui.Text(c, meta).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsMuted).NoWrap()
-					ui.Text(c, a.t("dashboard.continueWritingAction")).Font(macPlanetFont).FontSize(12).FontWeight(500).TextColor(pal.prefsInk).NoWrap()
-				})
-			})
-		})
-	})
-	if card.Clicked() {
-		a.openDraftByID(siteID, draftID)
+		return ink.Alpha(0.88)
 	}
 }
 
@@ -1069,21 +944,22 @@ func (a *App) viewComposePickerModal(c *ui.Context) {
 }
 
 func heatmapColor(count int, pal macPalette) ui.Color {
+	ink := heatmapInkBase(pal)
 	if count <= 0 {
 		if pal.dark {
-			return ui.RGBA(255, 255, 255, 0.09)
+			return ink.Alpha(0.08)
 		}
-		return ui.RGBA(15, 23, 42, 0.06)
+		return ink.Alpha(0.065)
 	}
 	switch {
 	case count == 1:
-		return pal.prefsInk.Alpha(0.26)
+		return ink.Alpha(0.26)
 	case count <= 3:
-		return pal.prefsInk.Alpha(0.48)
+		return ink.Alpha(0.48)
 	case count <= 5:
-		return pal.prefsInk.Alpha(0.70)
+		return ink.Alpha(0.70)
 	default:
-		return pal.prefsInk.Alpha(0.90)
+		return ink.Alpha(0.88)
 	}
 }
 

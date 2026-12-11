@@ -22,24 +22,27 @@ type badgePos struct {
 }
 
 type layoutPrefs struct {
-	Locale           string              `json:"locale,omitempty"`
-	PublicGateway    string              `json:"publicGateway,omitempty"`
-	AppIcon          resources.AppIcon   `json:"appIcon,omitempty"`
-	SidebarWidth     float32             `json:"sidebarWidth"`
-	PostsPanelWidth  float32             `json:"postsPanelWidth"`
-	SidebarCollapsed bool                `json:"sidebarCollapsed"`
-	PostsCollapsed   bool                `json:"postsCollapsed"`
-	LastMode         int                 `json:"lastMode,omitempty"`
-	LastSiteID       string              `json:"lastSiteId,omitempty"`
-	LastArticleID    string              `json:"lastArticleId,omitempty"`
-	LastSubURL       string              `json:"lastSubUrl,omitempty"`
-	LastSubItemKey   string              `json:"lastSubItemKey,omitempty"`
-	SiteOrder        []string            `json:"siteOrder,omitempty"`
-	SubOrder         []string            `json:"subOrder,omitempty"`
-	BadgesHidden     bool                `json:"badgesHidden,omitempty"`
-	BadgePositions   map[string]badgePos `json:"badgePositions,omitempty"`
-	ActivityMode     int                 `json:"activityMode,omitempty"`
-	DesktopPet       desktopPetPrefs     `json:"desktopPet,omitzero"`
+	Locale             string              `json:"locale,omitempty"`
+	PublicGateway      string              `json:"publicGateway,omitempty"`
+	AppIcon            resources.AppIcon   `json:"appIcon,omitempty"`
+	SidebarWidth       float32             `json:"sidebarWidth"`
+	PostsPanelWidth    float32             `json:"postsPanelWidth"`
+	SidebarCollapsed   bool                `json:"sidebarCollapsed"`
+	PostsCollapsed     bool                `json:"postsCollapsed"`
+	LastMode           int                 `json:"lastMode,omitempty"`
+	LastSiteID         string              `json:"lastSiteId,omitempty"`
+	LastArticleID      string              `json:"lastArticleId,omitempty"`
+	LastSubURL         string              `json:"lastSubUrl,omitempty"`
+	LastSubItemKey     string              `json:"lastSubItemKey,omitempty"`
+	SiteOrder          []string            `json:"siteOrder,omitempty"`
+	SubOrder           []string            `json:"subOrder,omitempty"`
+	BadgesHidden       bool                `json:"badgesHidden,omitempty"`
+	BadgePositions     map[string]badgePos `json:"badgePositions,omitempty"`
+	ActivityMode       int                 `json:"activityMode,omitempty"`
+	CalendarLayoutDate string              `json:"calendarLayoutDate,omitempty"`
+	CalendarLayoutID   int                 `json:"calendarLayoutId,omitempty"`
+	CalendarStyleID    int                 `json:"calendarStyleId,omitempty"`
+	DesktopPet         desktopPetPrefs     `json:"desktopPet,omitzero"`
 }
 
 func layoutPrefsEqual(a, b layoutPrefs) bool {
@@ -60,6 +63,9 @@ func layoutPrefsEqual(a, b layoutPrefs) bool {
 		a.BadgesHidden == b.BadgesHidden &&
 		maps.Equal(a.BadgePositions, b.BadgePositions) &&
 		a.ActivityMode == b.ActivityMode &&
+		a.CalendarLayoutDate == b.CalendarLayoutDate &&
+		a.CalendarLayoutID == b.CalendarLayoutID &&
+		a.CalendarStyleID == b.CalendarStyleID &&
 		a.DesktopPet == b.DesktopPet
 }
 
@@ -105,6 +111,13 @@ func (a *App) EnablePrefsPersistence(path string) {
 	a.desktopPetPrefs = p.DesktopPet
 	if p.ActivityMode >= activityModeDaily && p.ActivityMode <= activityModeMonthly {
 		a.activityMode = p.ActivityMode
+	}
+	if p.CalendarLayoutDate != "" && p.CalendarLayoutID >= 0 && p.CalendarLayoutID < calendarLayoutCount {
+		a.calendarLayoutDate = p.CalendarLayoutDate
+		a.calendarLayoutID = p.CalendarLayoutID
+		if p.CalendarStyleID >= 0 {
+			a.calendarStyleID = p.CalendarStyleID
+		}
 	}
 	if len(p.BadgePositions) > 0 {
 		a.badgePositions = make(map[string]ui.Point, len(p.BadgePositions))
@@ -177,24 +190,27 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 		}
 	}
 	prefs := layoutPrefs{
-		Locale:           string(a.Locale()),
-		PublicGateway:    a.PublicGateway(),
-		AppIcon:          a.AppIcon(),
-		SidebarWidth:     float32(math.Round(float64(a.sidebarWidth))),
-		PostsPanelWidth:  float32(math.Round(float64(a.postsPanelWidth))),
-		SidebarCollapsed: a.sidebarCollapsed,
-		PostsCollapsed:   a.postsCollapsed,
-		LastMode:         int(a.mode),
-		LastSiteID:       a.selectedSiteID,
-		LastArticleID:    a.selectedReadID,
-		LastSubURL:       a.selectedSubURL,
-		LastSubItemKey:   a.selectedSubItemKey,
-		SiteOrder:        append([]string(nil), a.siteOrder...),
-		SubOrder:         append([]string(nil), a.subOrder...),
-		BadgesHidden:     a.badgesHidden,
-		BadgePositions:   badgePosMap,
-		ActivityMode:     a.activityMode,
-		DesktopPet:       a.desktopPetPrefs,
+		Locale:             string(a.Locale()),
+		PublicGateway:      a.PublicGateway(),
+		AppIcon:            a.AppIcon(),
+		SidebarWidth:       float32(math.Round(float64(a.sidebarWidth))),
+		PostsPanelWidth:    float32(math.Round(float64(a.postsPanelWidth))),
+		SidebarCollapsed:   a.sidebarCollapsed,
+		PostsCollapsed:     a.postsCollapsed,
+		LastMode:           int(a.mode),
+		LastSiteID:         a.selectedSiteID,
+		LastArticleID:      a.selectedReadID,
+		LastSubURL:         a.selectedSubURL,
+		LastSubItemKey:     a.selectedSubItemKey,
+		SiteOrder:          append([]string(nil), a.siteOrder...),
+		SubOrder:           append([]string(nil), a.subOrder...),
+		BadgesHidden:       a.badgesHidden,
+		BadgePositions:     badgePosMap,
+		ActivityMode:       a.activityMode,
+		CalendarLayoutDate: a.calendarLayoutDate,
+		CalendarLayoutID:   a.calendarLayoutID,
+		CalendarStyleID:    a.calendarStyleID,
+		DesktopPet:         a.desktopPetPrefs,
 	}
 	if pending := a.initialSelection; pending != nil {
 		prefs.LastMode = pending.LastMode
