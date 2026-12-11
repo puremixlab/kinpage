@@ -48,10 +48,11 @@ const (
 
 // App holds the UI state for the MyGo Native UI shell and editor.
 type App struct {
-	backend      Backend
-	plugins      []nativePlugin
-	activePlugin string
-	ideaInbox    ideaInboxState
+	backend         Backend
+	plugins         []nativePlugin
+	disabledPlugins []string
+	activePlugin    string
+	ideaInbox       ideaInboxState
 
 	mode           viewMode
 	selectedSiteID string
@@ -350,6 +351,7 @@ func newApp(backend Backend) *App {
 		return false
 	}
 	a.syncEditorLocale()
+	a.registerPublishTasksPlugin()
 	return a
 }
 
@@ -390,6 +392,11 @@ func (a *App) InitialLoad(ctx context.Context, dispatch func(func())) func() {
 // Close stops any active native background playback and releases embedded WebViews.
 func (a *App) Close() {
 	a.cancelVideoCompression()
+	for _, plugin := range a.plugins {
+		if plugin.stop != nil {
+			plugin.stop()
+		}
+	}
 	_ = a.maybeSaveLayoutPrefs()
 	if a.speaker != nil {
 		a.speaker.Stop()
@@ -883,7 +890,7 @@ func (a *App) currentArticle() *store.Article {
 
 func (a *App) anyModalOpen() bool {
 	for _, plugin := range a.plugins {
-		if plugin.modalOpen() {
+		if a.pluginEnabled(plugin) && plugin.modalOpen != nil && plugin.modalOpen() {
 			return true
 		}
 	}
@@ -892,7 +899,7 @@ func (a *App) anyModalOpen() bool {
 		a.followModalOpen || a.editSubOpen || a.unfollowOpen ||
 		a.searchModalOpen || a.relatedModalOpen ||
 		a.siteSettings.open || a.siteSettings.removeConfirm ||
-		a.publishModal.open || a.publicationHistory.open || a.ipfsModal.open || a.offlineModal.open ||
+		a.publishModal.open || a.ipfsModal.open || a.offlineModal.open ||
 		a.openIPFSResOpen || a.tipModalOpen || a.foldersModal.open || a.removedSites.open ||
 		a.toolsModal.open || a.templatePreview.open
 }

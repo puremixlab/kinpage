@@ -1,6 +1,14 @@
 package nativeui
 
 var i18nZhCN = map[string]string{
+	"plugins.tab":              "插件",
+	"plugins.builtIn":          "内置插件",
+	"plugins.required":         "系统必需 · 始终启用",
+	"plugins.ideaDesc":         "收集想法和文章链接，选取点子写成站点草稿。",
+	"plugins.publishTasksDesc": "查看站点发布进度、历史结果和核验详情。",
+	"plugins.toggle":           "启用%s",
+	"plugins.saveFailed":       "无法保存插件设置。",
+
 	"idea.title":        "点子",
 	"idea.workspace":    "点子",
 	"idea.capture":      "记点子",

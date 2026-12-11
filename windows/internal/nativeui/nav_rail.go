@@ -62,14 +62,19 @@ func (a *App) viewNavRail(c *ui.Context) {
 		}
 
 		for _, plugin := range a.plugins {
+			if plugin.workspace == nil || !a.pluginEnabled(plugin) {
+				continue
+			}
 			title := a.t(plugin.title)
 			if railBtn("rail-plugin-"+plugin.id, plugin.icon(), title, title,
 				a.mode == viewPlugin && a.activePlugin == plugin.id).Clicked() {
 				a.openPlugin(plugin)
 			}
-			quickTitle := a.t(plugin.quickTitle)
-			if railBtn("rail-plugin-quick-"+plugin.id, lucide.NotebookPen(), quickTitle, quickTitle, plugin.modalOpen()).Clicked() {
-				plugin.quick()
+			if plugin.quick != nil {
+				quickTitle := a.t(plugin.quickTitle)
+				if railBtn("rail-plugin-quick-"+plugin.id, lucide.NotebookPen(), quickTitle, quickTitle, plugin.modalOpen != nil && plugin.modalOpen()).Clicked() {
+					plugin.quick()
+				}
 			}
 		}
 
@@ -125,9 +130,7 @@ func (a *App) viewNavRail(c *ui.Context) {
 			})
 		})
 		if pubBtn.Clicked() {
-			a.publicationHistory = publishHistoryState{open: true}
-			a.MarkPublicationJobsDirty()
-			a.refreshPublicationJobs()
+			a.openPublishTasksPlugin()
 		}
 
 		ui.Box(c).Width(20).Height(0.5).MarginY(2).Background(pal.line)

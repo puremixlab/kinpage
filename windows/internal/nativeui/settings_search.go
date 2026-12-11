@@ -100,6 +100,12 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			keywords: []string{"log", "logs", "debug", "error", "日志", "诊断", "报错"},
 		},
 		{
+			tab: toolsTabPlugins, targetID: "global-plugins",
+			groupKey: "settings.groupExtensions", tabKey: "plugins.tab",
+			titleKey: "plugins.builtIn", summaryKey: "plugins.ideaDesc",
+			keywords: []string{"plugin", "extension", "idea inbox", "插件", "外掛", "擴充", "点子", "點子", "启用", "停用", "啟用"},
+		},
+		{
 			tab: toolsTabAI, targetID: "global-ai-service",
 			groupKey: "settings.groupExtensions", tabKey: "nav.aiAssistant",
 			titleKey: "nav.aiAssistant", summaryKey: "settings.ai.emptyDesc",

@@ -115,9 +115,6 @@ func (a *App) View(c *ui.Context) {
 
 	a.viewCreateSiteModal(c)
 	a.viewComposePickerModal(c)
-	for _, plugin := range a.plugins {
-		plugin.dialogs(c)
-	}
 	a.viewBadgeWallModal(c)
 	a.viewYearReviewModal(c)
 	a.viewArticleSettingsModal(c)
@@ -131,7 +128,11 @@ func (a *App) View(c *ui.Context) {
 	a.viewRelatedArticlesModal(c)
 	a.viewSiteSettingsModal(c)
 	a.viewPublishModal(c)
-	a.viewPublishHistory(c)
+	for _, plugin := range a.plugins {
+		if a.pluginEnabled(plugin) && plugin.dialogs != nil {
+			plugin.dialogs(c)
+		}
+	}
 	a.viewOfflineModal(c)
 	a.viewOpenIPFSResourceSheet(c)
 	a.viewTipCreatorSheet(c)

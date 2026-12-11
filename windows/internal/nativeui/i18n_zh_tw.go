@@ -1,6 +1,14 @@
 package nativeui
 
 var i18nZhTW = map[string]string{
+	"plugins.tab":              "外掛",
+	"plugins.builtIn":          "內建外掛",
+	"plugins.required":         "系統必需 · 始終啟用",
+	"plugins.ideaDesc":         "收集想法和文章連結，選取點子寫成站點草稿。",
+	"plugins.publishTasksDesc": "查看站點發佈進度、歷史結果和核驗詳情。",
+	"plugins.toggle":           "啟用%s",
+	"plugins.saveFailed":       "無法儲存外掛設定。",
+
 	"idea.title":        "點子",
 	"idea.workspace":    "點子",
 	"idea.capture":      "記點子",

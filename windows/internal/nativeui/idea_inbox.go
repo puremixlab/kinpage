@@ -25,6 +25,7 @@ type ideaInboxState struct {
 	client                    ideaInboxClient
 	data                      ideainbox.Result
 	pending                   chan ideaCallResult
+	cancel                    context.CancelFunc
 	captureOpen, draftOpen    bool
 	captureMode               int
 	captureText, captureURL   string
@@ -33,14 +34,24 @@ type ideaInboxState struct {
 	listScroll, detailScroll  ui.ScrollState
 }
 
-func (a *App) EnableIdeaInbox(client ideaInboxClient) {
+func (a *App) RegisterIdeaInbox(client ideaInboxClient) {
 	a.ideaInbox.client = client
 	a.plugins = append(a.plugins, nativePlugin{
 		id: ideainbox.ID, title: "idea.title", quickTitle: "idea.capture", writerTitle: "idea.writer",
-		icon: lucide.Lightbulb, open: a.loadIdeaInbox, quick: a.openIdeaCapture,
+		description: "plugins.ideaDesc",
+		icon:        lucide.Lightbulb, open: a.loadIdeaInbox, quick: a.openIdeaCapture,
 		workspace: a.viewIdeaInbox, dialogs: a.viewIdeaDialogs,
 		modalOpen: func() bool { return a.ideaInbox.captureOpen || a.ideaInbox.draftOpen },
+		stop:      a.stopIdeaInbox,
 	})
+}
+
+func (a *App) stopIdeaInbox() {
+	s := &a.ideaInbox
+	if s.cancel != nil {
+		s.cancel()
+	}
+	*s = ideaInboxState{client: s.client}
 }
 
 func (a *App) openIdeaCapture() {
@@ -59,13 +70,17 @@ func (a *App) loadIdeaInbox() {
 
 func (a *App) runIdeaAction(method string, request ideainbox.Request) bool {
 	s := &a.ideaInbox
-	if s.client == nil || s.pending != nil {
+	plugin, ok := a.pluginByID(ideainbox.ID)
+	if !ok || !a.pluginEnabled(plugin) || s.client == nil || s.pending != nil {
 		return false
 	}
 	done := make(chan ideaCallResult, 1)
 	s.pending = done
-	client, ctx, invalidate := s.client, a.taskContext(), a.invalidateWindow
+	ctx, cancel := context.WithCancel(a.taskContext())
+	s.cancel = cancel
+	client, invalidate := s.client, a.invalidateWindow
 	go func() {
+		defer cancel()
 		result, err := client.Call(ctx, method, request)
 		done <- ideaCallResult{request: request, result: result, err: err}
 		if invalidate != nil && ctx.Err() == nil {
@@ -80,6 +95,7 @@ func (a *App) finishIdeaAction() {
 	select {
 	case outcome := <-s.pending:
 		s.pending = nil
+		s.cancel = nil
 		if outcome.err != nil {
 			key := "idea.failed"
 			if outcome.err.Error() == "invalid-url" {

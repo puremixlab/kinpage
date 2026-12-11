@@ -144,7 +144,7 @@ func (a *App) viewDashboardToolbar(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 				a.viewPublishHistoryButton(c, "dash-tb-publish-tasks")
 				for _, plugin := range a.plugins {
-					if macSecondaryButton(c, "dash-plugin-"+plugin.id, a.t(plugin.writerTitle), pal) {
+					if plugin.writerTitle != "" && a.pluginEnabled(plugin) && macSecondaryButton(c, "dash-plugin-"+plugin.id, a.t(plugin.writerTitle), pal) {
 						a.openPlugin(plugin)
 					}
 				}

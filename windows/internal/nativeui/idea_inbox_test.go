@@ -49,7 +49,7 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 		sites:  []store.Site{{ID: "s1", Name: "技术日志"}, {ID: "s2", Name: "个人站点"}},
 		drafts: []store.Draft{{ID: "d2", SiteID: "s2", Title: "如何分开起草和校对", Content: "示例草稿"}},
 	})
-	app.EnableIdeaInbox(client)
+	app.RegisterIdeaInbox(client)
 	tt := ui.NewTester(app.View, 1280, 820)
 	click := func(label string) {
 		t.Helper()

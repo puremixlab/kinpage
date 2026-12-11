@@ -30,6 +30,7 @@ const (
 	toolsTabTip      = 8
 	toolsTabDataRepo = 9
 	toolsTabRemote   = 10
+	toolsTabPlugins  = 11
 )
 
 type toolsModalState struct {
@@ -223,6 +224,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					{
 						heading: a.t("settings.groupExtensions"),
 						items: []navSpec{
+							{toolsTabPlugins, a.t("plugins.tab"), lucide.Puzzle()},
 							{toolsTabAI, a.t("nav.aiAssistant"), lucide.Sparkles()},
 							{toolsTabTip, a.t("settings.tabTip"), lucide.Heart()},
 						},
@@ -289,6 +291,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					toolsTabKeys:     a.t("menu.keyManager"),
 					toolsTabLogs:     a.t("menu.appLogs"),
 					toolsTabTip:      a.t("settings.tabTip"),
+					toolsTabPlugins:  a.t("plugins.tab"),
 				}
 				searching := strings.TrimSpace(m.search) != ""
 				headerTitle := tabTitles[m.tab]
@@ -353,6 +356,8 @@ func (a *App) viewToolsModal(c *ui.Context) {
 							a.viewToolsLogs(c)
 						case toolsTabTip:
 							a.viewToolsTip(c)
+						case toolsTabPlugins:
+							a.viewToolsPlugins(c)
 						}
 						if m.err != "" {
 							ui.Text(c, m.err).Font(macPlanetFont).FontSize(12).TextColor(pal.danger)

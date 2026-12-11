@@ -107,7 +107,7 @@ func main() {
 		if executable, err := os.Executable(); err == nil && defaultUserDataDir != "" {
 			manifest := ideainbox.Manifest()
 			dataDir := filepath.Join(defaultUserDataDir, "plugins", manifest.ID)
-			nativeApp.EnableIdeaInbox(&ideainbox.Client{
+			nativeApp.RegisterIdeaInbox(&ideainbox.Client{
 				Runner: appplugin.NewRunner(manifest, executable, "--idea-inbox-worker", dataDir),
 				SaveDraft: func(input ideainbox.Draft) (ideainbox.DraftRef, error) {
 					s, err := library.open()

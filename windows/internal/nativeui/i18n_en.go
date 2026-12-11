@@ -1,6 +1,14 @@
 package nativeui
 
 var i18nEn = map[string]string{
+	"plugins.tab":              "Plugins",
+	"plugins.builtIn":          "Built-in plugins",
+	"plugins.required":         "Required · Always on",
+	"plugins.ideaDesc":         "Capture ideas and article links, then turn them into site drafts.",
+	"plugins.publishTasksDesc": "View publishing progress, results, and verification details.",
+	"plugins.toggle":           "Enable %s",
+	"plugins.saveFailed":       "Couldn't save the plugin setting.",
+
 	"idea.title":        "Ideas",
 	"idea.workspace":    "Idea Inbox",
 	"idea.capture":      "Capture idea",
