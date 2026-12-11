@@ -56,6 +56,7 @@ type Draft struct {
 	RemovedAttachments []string          `json:"removedAttachments,omitempty"`
 	HeroImage          string            `json:"heroImage,omitempty"`
 	HeroImageManual    bool              `json:"heroImageManual,omitempty"`
+	PluginOrigin       string            `json:"pluginOrigin,omitempty"`
 }
 
 func copyTags(tags map[string]string) map[string]string {
@@ -450,7 +451,7 @@ func (s *Store) validateDraftSlugLocked(siteID, articleID, raw string) (string, 
 }
 
 func (s *Store) SaveDraft(siteID, draftID, articleID, title, content string) (Draft, error) {
-	return s.saveDraft(siteID, draftID, articleID, title, content, nil, nil)
+	return s.saveDraft(siteID, draftID, articleID, title, content, nil, nil, "")
 }
 
 func (s *Store) SaveDraftWithTags(siteID, draftID, articleID, title, content, tagsJSON string) (Draft, error) {
@@ -458,7 +459,7 @@ func (s *Store) SaveDraftWithTags(siteID, draftID, articleID, title, content, ta
 	if err != nil {
 		return Draft{}, err
 	}
-	return s.saveDraft(siteID, draftID, articleID, title, content, tags, nil)
+	return s.saveDraft(siteID, draftID, articleID, title, content, tags, nil, "")
 }
 
 func (s *Store) SaveDraftWithSlug(siteID, draftID, articleID, title, content, tagsJSON, slug string) (Draft, error) {
@@ -466,14 +467,35 @@ func (s *Store) SaveDraftWithSlug(siteID, draftID, articleID, title, content, ta
 	if err != nil {
 		return Draft{}, err
 	}
-	return s.saveDraft(siteID, draftID, articleID, title, content, tags, &slug)
+	return s.saveDraft(siteID, draftID, articleID, title, content, tags, &slug, "")
 }
 
-func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tags map[string]string, slugPtr *string) (Draft, error) {
+// SavePluginDraft creates a draft once per site and plugin origin. Subsequent
+// calls return the current draft, including any user edits made since creation.
+func (s *Store) SavePluginDraft(siteID, origin, title, content string) (Draft, error) {
+	if origin == "" || len(origin) > 256 {
+		return Draft{}, errors.New("无效的插件来源")
+	}
+	return s.saveDraft(siteID, "", "", title, content, nil, nil, origin)
+}
+
+func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tags map[string]string, slugPtr *string, pluginOrigin string) (Draft, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.hasSite(siteID) {
 		return Draft{}, errors.New("站点不存在")
+	}
+	if pluginOrigin != "" {
+		for _, site := range s.data.Sites {
+			if site.ID == siteID && site.Archived {
+				return Draft{}, errors.New("站点已归档")
+			}
+		}
+		for _, draft := range s.data.Drafts {
+			if draft.SiteID == siteID && draft.PluginOrigin == pluginOrigin {
+				return cloneDraft(draft), nil
+			}
+		}
 	}
 	if tags != nil {
 		if err := s.validateTagsLocked(siteID, articleID, tags); err != nil {
@@ -546,7 +568,7 @@ func (s *Store) saveDraft(siteID, draftID, articleID, title, content string, tag
 		draftSlug = normalizedSlug
 		draftSlugEdited = true
 	}
-	draft := Draft{ID: id, SiteID: siteID, ArticleID: articleID, Title: title, Slug: draftSlug, SlugEdited: draftSlugEdited, Content: content, Tags: inheritedTags, Created: now, Modified: now, BaseModified: base, HeroImage: inheritedHero, HeroImageManual: inheritedHeroManual}
+	draft := Draft{ID: id, SiteID: siteID, ArticleID: articleID, Title: title, Slug: draftSlug, SlugEdited: draftSlugEdited, Content: content, Tags: inheritedTags, Created: now, Modified: now, BaseModified: base, HeroImage: inheritedHero, HeroImageManual: inheritedHeroManual, PluginOrigin: pluginOrigin}
 	next.Drafts = append(next.Drafts, draft)
 	if err := s.write(next); err != nil {
 		return Draft{}, err
