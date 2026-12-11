@@ -37,4 +37,15 @@ try {
 if (-not (Test-Path -LiteralPath $targetExe -PathType Leaf)) {
     throw "Expected executable was not created: $targetExe"
 }
+
+$calendarSrc = Join-Path $projectRoot 'internal/nativeui/assets/calendar/images'
+if (Test-Path -LiteralPath $calendarSrc -PathType Container) {
+    $calendarDst = Join-Path $targetDir 'calendar/images'
+    [System.IO.Directory]::CreateDirectory($calendarDst) | Out-Null
+    & robocopy $calendarSrc $calendarDst '*.webp' '*.png' '*.jpg' '*.jpeg' /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "Failed to sync external calendar images (robocopy exit code $LASTEXITCODE)."
+    }
+}
+
 Write-Host ("Built Kinpage.exe in {0:N2}s: {1}" -f $sw.Elapsed.TotalSeconds, $targetExe)

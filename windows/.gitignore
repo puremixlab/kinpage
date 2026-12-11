@@ -4,3 +4,4 @@ node_modules/
 /.mygo/
 mygo_windows_*.syso
 /resources/windows-amd64/
+/internal/nativeui/assets/calendar/images/

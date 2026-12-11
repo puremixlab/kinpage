@@ -183,6 +183,9 @@ type App struct {
 	badgeDragOffsets    map[string]*ui.Point
 	badgeZOrder         []string
 	badgeDraggingID     string
+	calendarLayoutDate  string
+	calendarLayoutID    int
+	calendarStyleID     int
 
 	// Background operations.
 	backgroundContext context.Context
