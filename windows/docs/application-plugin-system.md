@@ -21,9 +21,19 @@ flowchart LR
 | 部分 | 职责与接入位置 |
 | --- | --- |
 | 插件注册与管理 | 解析安装包，保存版本、权限与启用状态。原生「设置 → 插件」负责安装、启停、查看诊断和卸载。 [全局设置](../internal/nativeui/dialogs_tools.go) |
-| 视图与命令 | 在左侧导航提供统一的「插件」入口，在主工作区打开插件页面。按声明为文章等上下文追加操作，继续使用宿主导航和未保存草稿提示。 [原生导航](../internal/nativeui/nav_rail.go) · [主视图](../internal/nativeui/shell.go) · [文章菜单](../internal/nativeui/menus.go) |
+| 视图与命令 | 在左侧导航提供统一的「插件」入口，为获准固定的插件工作区显示独立入口。宿主可以从全局快捷操作、写作台和文章菜单打开插件视图，切换工作区时沿用未保存草稿提示。 [原生导航](../internal/nativeui/nav_rail.go) · [主视图](../internal/nativeui/shell.go) · [写作台](../internal/nativeui/dashboard_view.go) · [文章菜单](../internal/nativeui/menus.go) |
 | 进程和任务 | 管理持续运行的服务和单次调用，负责启动、取消、超时、任务恢复及日志。后台工作接入应用退出流程。 [应用生命周期](../main.go) |
-| 宿主 API 与业务扩展点 | 通过产品语义清晰的接口读取站点和创建草稿。编辑器、订阅、发布分别定义可用的上下文与事件。触发时机、写入校验和业务结果由对应业务入口处理。 [草稿接口](../library_editor.go) · [订阅接口](../library_subscriptions.go) · [发布插件协议](plugin-system.md) |
+| 宿主 API 与业务扩展点 | 通过应用接口抓取文章、读取站点和创建草稿。编辑器、订阅、发布分别定义可用的上下文与事件。触发时机、写入校验和业务结果由对应业务入口处理。 [草稿接口](../library_editor.go) · [订阅接口](../library_subscriptions.go) · [发布插件协议](plugin-system.md) |
+
+## 首个插件 Idea Inbox
+
+中文导航和工作区名称用「点子」。英文导航用 **Ideas**，工作区用 **Idea Inbox**，单条记录叫 **Idea**。文章内部的要点可用 **Key Points**。
+
+1. **随手记录。** 插件启用后，左侧导航默认固定「点子」。从任何页面打开「记点子」原生弹窗，可以直接写下一个想法，也可以粘贴第三方文章链接并提交抓取。弹窗关闭后，已入队的抓取继续运行。
+2. **选一条查看。** 「点子」工作区提供列表和详情，按最近收集顺序排列。手写点子保存用户输入。链接点子保存来源标题、URL、可用的来源信息和正文摘录，用户可据此补上自己的写作方向。文章访问失败或正文不足时保留链接和状态，允许重试或手动补充一段内容。已收录的同一文章链接打开已有点子，去重时保留会影响页面内容的查询参数。
+3. **写成站点草稿。** 写作台提供「从点子开始」，也可直接从左侧进入点子工作区。在详情选择「用这个点子写草稿」，选择目标站点并确认内容后，Kinpage 保存草稿并打开现有编辑器。初始稿保留点子的写作方向、可编辑提纲和来源链接。成功后点子详情显示对应草稿入口，重复提交同一确认返回原草稿。
+
+点子作为插件自己的持久数据，收集时可跨站点使用。写草稿时才绑定具体站点。首版网页提取面向公开 HTTP(S) 文章，由用户提交链接触发。现有订阅流程提供有界 HTTP 读取的参考，现有转换器可将正文 HTML 转成可读 Markdown。单篇文章的主体提取和宿主抓取入口需实现。详情使用 MyGo 原生阅读组件。 [订阅 HTTP 读取](../internal/feeds/feeds.go) · [HTML 转 Markdown](../internal/nativeui/subscription_markdown.go) · [原生 Markdown 预览](../internal/nativeui/editor.go) · [草稿打开逻辑](../internal/nativeui/app.go)
 
 ### 安装、启用和版本
 
@@ -35,46 +45,48 @@ flowchart LR
 
 ### 清单
 
-示例插件「素材收集器」同时提供原生工作台和定时服务。它使用用户授权的素材来源，并可由用户选择将单条素材存为草稿。
+Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和按需启动的后台服务。
 
 ```json
 {
-  "id": "com.example.material-collector",
+  "id": "com.example.idea-inbox",
   "version": "1.0.0",
   "protocolVersion": 1,
   "hostApiVersion": 1,
   "views": [
     {
-      "id": "workbench",
-      "title": "素材收集",
+      "id": "inbox",
+      "title": "点子",
       "slot": "workspace",
       "renderer": "native",
-      "layout": "ui/workbench.json"
+      "pinByDefault": true,
+      "layout": "ui/inbox.json"
+    },
+    {
+      "id": "capture",
+      "title": "记点子",
+      "slot": "dialog",
+      "renderer": "native",
+      "layout": "ui/capture.json"
     }
   ],
   "commands": [
-    { "id": "open-workbench", "title": "打开素材收集", "slot": "article.menu", "viewId": "workbench" }
+    { "id": "capture-idea", "title": "记点子", "slot": "app.quickActions", "viewId": "capture" },
+    { "id": "draft-from-idea", "title": "从点子开始", "slot": "writer.newDraft", "viewId": "inbox" }
   ],
   "service": {
     "runtime": "windows-exe",
-    "entrypoint": "bin/collector.exe",
-    "activation": "onDemand",
-    "schedule": { "intervalSeconds": 900 }
+    "entrypoint": "bin/idea-inbox.exe",
+    "activation": "onDemand"
   },
-  "settings": {
-    "fields": [
-      { "key": "sourceUrl", "label": "素材来源", "type": "url", "required": true },
-      { "key": "siteId", "label": "草稿站点", "type": "site", "required": true }
-    ]
-  },
-  "permissions": ["sites.read", "drafts.create", "network.fetch"]
+  "permissions": ["sites.read", "web.fetchArticle", "drafts.create"]
 }
 ```
 
 - `id` 是稳定插件标识，`version` 是插件包版本。页面、命令和动作标识均在该插件内定义，由宿主按插件 ID 命名和路由。
 - `protocolVersion` 约束程序通信消息。使用应用级接口的插件声明 `hostApiVersion`，用于匹配宿主业务接口版本。原生布局文件独立声明 `schemaVersion`。兼容变更使用可选字段，破坏性变更提升对应版本。版本不兼容时在设置中显示原因，保留包供用户切换兼容版本。
-- `views`、`service` 和 `commands` 可按功能声明。原生渲染是视图的默认值。静态页面可以用布局中的文本等固定属性渲染。首版的文章菜单命令通过 `viewId` 打开同一插件的已注册工作区，宿主按当前上下文决定是否显示。
-- 宿主按 `settings.fields` 生成原生表单并验证配置。示例中，`sourceUrl` 是请求来源，`siteId` 是后台计划和创建草稿使用的站点。用户填写有效配置并批准定时运行后，宿主登记计划。
+- `views`、`service` 和 `commands` 可按功能声明。原生渲染是视图的默认值。静态页面可以用布局中的文本等固定属性渲染。命令通过 `viewId` 打开同一插件的已注册视图，宿主按当前上下文决定是否显示。
+- `pinByDefault` 表达工作区首次启用时的导航位置偏好，由宿主在批准启用后应用。用户可调整固定状态，统一的「插件」入口中仍可打开工作区。宿主按 `settings.fields` 生成原生设置表单并验证配置。
 - 发布专用插件继续使用既有顶层 `entrypoint`、`hooks`、`subscriptions` 和 `publishTargets`。只声明这些字段的清单按发布协议加载。应用级常驻服务使用自己的 `service.entrypoint`，同一包可以同时声明两套入口。 [既有发布清单](plugin-system.md#安装和启用)
 
 ## 插件界面
@@ -83,35 +95,57 @@ flowchart LR
 
 首版开放插件工作区页面及由宿主生成的设置表单。运行中的插件可接收原生页面操作，返回页面快照、任务状态或业务操作建议。列表、表单、按钮、状态、进度和图表均使用宿主的 MyGo 组件。宿主负责暗色主题、语言切换、键盘焦点、可访问性和布局，插件供应内容、数据和动作标识。现有活动热力图及发布历史可用来核对设计与原生交互。 [活动概览](../internal/nativeui/dashboard_view.go) · [发布历史](../internal/nativeui/publish_tasks.go) · [MyGo 原生组件](https://github.com/egoist/mygo/blob/v0.10.0/docs/ui/README.md)
 
-视图布局的输入限定为注册组件及其属性。工作台示例声明状态、柱状图、素材表格和采集按钮。状态绑定到 `summary`，图表绑定到 `dailyCounts`，表格绑定到 `items`。首版支持固定组件集合与有界的数据量。长列表采用分页，每一行有稳定的 `id`。表格行操作把该 ID 与当前上下文提交给宿主。
+视图布局的输入限定为注册组件及其属性。以下是 `ui/inbox.json`。状态绑定到 `summary`，点子列表绑定到 `ideas`，详情绑定到只读原生 Markdown。长列表采用分页，每条点子有稳定的 `id`。用户选中一条时以 `open-idea` 加载详情，草稿表单从 `selectedIdeaId` 取得当前点子，站点选项由宿主按权限提供。
 
 ```json
 {
   "schemaVersion": 1,
   "components": [
     { "id": "summary", "type": "status", "bind": "summary" },
-    { "id": "trend", "type": "chart", "kind": "bar", "bind": "dailyCounts" },
     {
-      "id": "items",
+      "id": "ideas",
       "type": "table",
-      "bind": "items",
-      "columns": [{ "key": "title", "label": "标题" }],
-      "rowActions": [{ "action": "save-draft", "label": "存为草稿" }]
+      "bind": "ideas",
+      "columns": [{ "key": "title", "label": "点子" }],
+      "onSelect": "open-idea"
     },
+    { "id": "detail", "type": "markdown", "bind": "detail" },
     {
-      "id": "collect",
-      "type": "button",
-      "label": "立即收集",
-      "action": "collect",
-      "execution": "task"
+      "id": "write",
+      "type": "form",
+      "rowIdFrom": "selectedIdeaId",
+      "fields": [{ "key": "siteId", "type": "site", "label": "目标站点", "required": true }],
+      "submit": { "label": "用这个点子写草稿", "action": "write-draft" }
     }
   ]
 }
 ```
 
-页面打开时，宿主创建 `viewInstanceId`，发送 `view.open` 并获取带 `revision` 的数据快照。状态绑定值使用含 `text` 的对象，图表绑定值是一组 `label` 和 `value`，表格绑定值是一组带行 ID 的对象。布局与快照通过验证后交给 UI 线程渲染。
+以下是「记点子」弹窗 `ui/capture.json`。手写内容保存后即出现在列表里。提交文章链接会在后台入队，用户可以继续写作。
 
-用户点击时，宿主验证所选站点、组件声明和页面修订号。普通操作通过 `view.action` 发送，载荷包含 `viewId`、`viewInstanceId`、`revision`、`actionId`、`invocationId` 及适用的 `rowId` 或表单值。标记为 `execution: "task"` 的动作先持久化任务，再由调度器调用 `task.run`。耗时动作在后台处理，页面保持可导航。
+```json
+{
+  "schemaVersion": 1,
+  "components": [
+    {
+      "id": "note",
+      "type": "form",
+      "fields": [{ "key": "text", "type": "text", "label": "你的想法", "required": true }],
+      "submit": { "label": "保存点子", "action": "add-idea" }
+    },
+    {
+      "id": "link",
+      "type": "form",
+      "fields": [{ "key": "url", "type": "url", "label": "文章链接", "required": true }],
+      "submit": { "label": "抓取文章", "action": "capture-link", "execution": "task" }
+    }
+  ]
+}
+```
+
+页面打开时，宿主创建 `viewInstanceId`，发送 `view.open` 并获取带 `revision` 的数据快照。状态绑定值使用含 `text` 的对象，表格绑定值是一组带行 ID 的对象，Markdown 绑定值为待渲染文本。布局与快照通过验证后交给 UI 线程渲染。
+
+用户操作时，宿主验证组件声明和页面修订号，涉及站点的操作还要核验站点。普通操作通过 `view.action` 发送，载荷包含 `viewId`、`viewInstanceId`、`revision`、`actionId`、`invocationId` 及适用的 `rowId`、`siteId` 或表单 `input`。普通操作可返回与 `view.open` 相同结构的页面快照。标记为 `execution: "task"` 的动作先持久化任务，再由调度器调用 `task.run`。耗时动作在后台处理，页面保持可导航。
 
 服务用 `view.state` 推送递增修订号的快照。宿主按页面实例、进程会话与修订号接收更新，丢弃过期或已关闭页面的消息。重新打开页面、切换站点或重启服务时，宿主重新建立页面会话并请求快照，任务进度来自已保存状态。服务未就绪、超时、配置无效时在插件页显示原因及重试入口。插件停用后关闭它的工作区，返回宿主页面。
 
@@ -146,17 +180,21 @@ flowchart LR
 常驻服务使用双向 JSON Lines。宿主启动程序后发送 `hello`，程序用 `ready` 确认插件、版本和 API。握手成功后，双方可以发送带 `requestId` 的 `request`，以匹配的 `result` 回执。事件使用 `event`。宿主请求 ID 使用 `host-` 前缀，服务请求 ID 使用 `svc-` 前缀。插件身份从启动时登记的连接判定。握手声明用于核对。标准错误用于诊断。
 
 ```jsonl
-{"protocolVersion":1,"type":"hello","hostApiVersion":1,"pluginId":"com.example.material-collector","pluginVersion":"1.0.0"}
-{"protocolVersion":1,"type":"ready","hostApiVersion":1,"pluginId":"com.example.material-collector","pluginVersion":"1.0.0"}
-{"protocolVersion":1,"type":"request","requestId":"host-1","method":"view.open","payload":{"viewId":"workbench","viewInstanceId":"view-001","siteId":"site-001"}}
-{"protocolVersion":1,"type":"result","requestId":"host-1","status":"ok","payload":{"viewId":"workbench","viewInstanceId":"view-001","revision":1,"data":{"summary":{"text":"等待收集"},"dailyCounts":[],"items":[]}}}
-{"protocolVersion":1,"type":"request","requestId":"host-2","method":"task.run","payload":{"taskId":"collect-001","invocationId":"collect-001","actionId":"collect","trigger":"manual","siteId":"site-001","settings":{"sourceUrl":"https://sources.example.net/feed.json"}}}
-{"protocolVersion":1,"type":"event","event":"task.progress","payload":{"taskId":"collect-001","completed":1,"total":1,"unit":"items"}}
-{"protocolVersion":1,"type":"result","requestId":"host-2","status":"ok","payload":{"collected":1}}
-{"protocolVersion":1,"type":"event","event":"view.state","payload":{"viewId":"workbench","viewInstanceId":"view-001","revision":2,"data":{"summary":{"text":"已收集 1 条"},"dailyCounts":[{"label":"今天","value":1}],"items":[{"id":"item-001","title":"示例素材"}]}}}
+{"protocolVersion":1,"type":"hello","hostApiVersion":1,"pluginId":"com.example.idea-inbox","pluginVersion":"1.0.0"}
+{"protocolVersion":1,"type":"ready","hostApiVersion":1,"pluginId":"com.example.idea-inbox","pluginVersion":"1.0.0"}
+{"protocolVersion":1,"type":"request","requestId":"host-1","method":"view.open","payload":{"viewId":"inbox","viewInstanceId":"view-001"}}
+{"protocolVersion":1,"type":"result","requestId":"host-1","status":"ok","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":1,"data":{"summary":{"text":"暂无点子"},"ideas":[],"detail":"","selectedIdeaId":null}}}
+{"protocolVersion":1,"type":"request","requestId":"host-2","method":"task.run","payload":{"taskId":"capture-001","invocationId":"capture-001","actionId":"capture-link","trigger":"manual","input":{"url":"https://example.net/draft-and-edit"}}}
+{"protocolVersion":1,"type":"event","event":"task.progress","payload":{"taskId":"capture-001","stage":"fetching"}}
+{"protocolVersion":1,"type":"request","requestId":"svc-1","method":"web.fetchArticle","payload":{"invocationId":"capture-001","url":"https://example.net/draft-and-edit"}}
+{"protocolVersion":1,"type":"result","requestId":"svc-1","status":"ok","payload":{"sourceUrl":"https://example.net/draft-and-edit","title":"把起草与校对分开","excerpt":"先把想法写下，下一轮再集中校对。"}}
+{"protocolVersion":1,"type":"result","requestId":"host-2","status":"ok","payload":{"ideaId":"idea-001"}}
+{"protocolVersion":1,"type":"event","event":"view.state","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":2,"data":{"summary":{"text":"已收录 1 条点子"},"ideas":[{"id":"idea-001","title":"把起草与校对分开"}],"detail":"","selectedIdeaId":null}}}
 ```
 
-上例中 `taskId`、`invocationId` 由宿主在任务入队时分配。定时任务同样使用 `task.run`，`trigger` 为 `schedule`，站点来自已保存的计划。取消使用带原 `requestId` 的 `cancel`，程序返回最终 `result`。结果状态可为 `ok`、`error`、`cancelled` 或 `unknown`。宿主根据回执与业务语义记录完成、失败、取消或待确认。失败回执附带可机读的 `error.code` 和可展示的 `error.message`。迟到的回执须验证进程会话与该任务的当前调用。宿主用 `shutdown` 请求退出服务。
+上例中 `taskId`、`invocationId` 由宿主在抓取动作入队时分配，点子服务先持久化点子再回执，恢复时用同一任务标识查询已有结果。服务在有活动工作区时推送新列表，重开工作区时返回已保存的列表。手写点子使用 `add-idea` 保存表单输入，可在保存完成后关闭弹窗。
+
+定时任务同样使用 `task.run`，`trigger` 为 `schedule`，适用参数来自已保存的计划。取消使用带原 `requestId` 的 `cancel`，程序返回最终 `result`。结果状态可为 `ok`、`error`、`cancelled` 或 `unknown`。宿主根据回执与业务语义记录完成、失败、取消或待确认。失败回执附带可机读的 `error.code` 和可展示的 `error.message`。迟到的回执须验证进程会话与该任务的当前调用。宿主用 `shutdown` 请求退出服务。
 
 ## 运行权限
 
@@ -166,15 +204,19 @@ flowchart LR
 | --- | --- |
 | `sites.read` | 按授权站点 ID 请求站点名称及公开元数据。 |
 | `drafts.create` | 用户在已授权站点确认创建后，插件按操作的 `invocationId` 提交站点 ID、标题和 Markdown。宿主沿用已有的草稿保存规则，将调用结果和草稿一起写入。相同插件及操作 ID 重试须提交相同输入，并返回同一草稿 ID。 |
-| `network.fetch` | 只向用户为该插件配置的 HTTPS 来源发送获准请求。宿主校验目标与跳转，限制响应大小。 |
+| `web.fetchArticle` | 只处理用户在原生表单提交并登记到该 `invocationId` 的公开文章 URL。宿主返回最终来源链接、标题、正文摘录及可用的作者和日期。 |
 
-以下消息接续工作台示例。用户点击「存为草稿」后，服务在处理 `view.action` 时调用宿主。宿主按已登记的页面操作核对 `invocationId` 和站点，向用户展示待保存内容，确认后写入草稿。
+文章读取限定为公开 HTTP(S) 网页。连接与跳转均核验目标和实际连接地址，资料库所在设备、局域网和保留地址不在授权范围。宿主限制响应体、跳转次数和耗时，按媒体类型提取文章，以清理后的文本和 Markdown 展示内容。日志只记录必要的来源域与诊断。 [OWASP URL 请求防护](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
+
+以下消息接续工作区示例。用户选中点子查看详情后选择目标站点。服务处理 `write-draft` 时调用宿主。宿主按已登记的操作核对 `invocationId` 和站点，向用户展示待保存内容，确认后写入草稿。写入完成后，宿主用同次调用返回的站点 ID 和草稿 ID 打开编辑器。
 
 ```jsonl
-{"protocolVersion":1,"type":"request","requestId":"host-3","method":"view.action","payload":{"viewId":"workbench","viewInstanceId":"view-001","revision":2,"actionId":"save-draft","invocationId":"action-002","rowId":"item-001","siteId":"site-001"}}
-{"protocolVersion":1,"type":"request","requestId":"svc-1","method":"drafts.create","payload":{"invocationId":"action-002","siteId":"site-001","title":"示例素材","markdown":"素材正文"}}
-{"protocolVersion":1,"type":"result","requestId":"svc-1","status":"ok","payload":{"draftId":"draft-001","siteId":"site-001"}}
-{"protocolVersion":1,"type":"result","requestId":"host-3","status":"ok","payload":{"draftId":"draft-001"}}
+{"protocolVersion":1,"type":"request","requestId":"host-3","method":"view.action","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":2,"actionId":"open-idea","invocationId":"action-001","rowId":"idea-001"}}
+{"protocolVersion":1,"type":"result","requestId":"host-3","status":"ok","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":3,"data":{"summary":{"text":"已收录 1 条点子"},"ideas":[{"id":"idea-001","title":"把起草与校对分开"}],"detail":"先把想法写下，下一轮再集中校对。\n\n[查看原文](https://example.net/draft-and-edit)","selectedIdeaId":"idea-001"}}}
+{"protocolVersion":1,"type":"request","requestId":"host-4","method":"view.action","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":3,"actionId":"write-draft","invocationId":"action-002","rowId":"idea-001","siteId":"site-001"}}
+{"protocolVersion":1,"type":"request","requestId":"svc-2","method":"drafts.create","payload":{"invocationId":"action-002","siteId":"site-001","title":"我的起草与校对流程","markdown":"## 写作角度\n\n我在哪些时候边写边改？分两轮会有什么变化？\n\n## 提纲\n\n- 记录一次自己的写作过程\n- 比较两种安排\n\n## 来源\n\n[把起草与校对分开](https://example.net/draft-and-edit)"}}
+{"protocolVersion":1,"type":"result","requestId":"svc-2","status":"ok","payload":{"draftId":"draft-001","siteId":"site-001"}}
+{"protocolVersion":1,"type":"result","requestId":"host-4","status":"ok","payload":{"draftId":"draft-001","siteId":"site-001"}}
 ```
 
 服务请求由独立的消息读取循环分发。宿主等待一个 `view.action` 回执时仍可处理服务发来的授权请求。每条请求使用各自的截止时间。对于需用户确认的操作，截止时间覆盖交互所需时间，超时后由宿主撤销尚未执行的确认。
@@ -200,7 +242,7 @@ flowchart LR
 
 ## 实施顺序
 
-1. **应用级宿主与原生工作台。** 实现本地导入、注册、启停、应用级权限、原生视图和服务协议。用同一个「素材收集器」覆盖原生列表和图表、用户触发、宿主定时调度、进度回传与创建草稿。先用可控的素材来源验证。
+1. **应用级宿主与原生工作台。** 实现本地导入、注册、启停、应用级权限、原生视图和服务协议。用 Idea Inbox 验证默认左侧入口、跨页面记点子、写作台选用、后台抓取、原生列表详情和创建站点草稿。先用可控的 HTML 样例验证，再做公开文章兼容验收。
 2. **发布流程接入。** 使用现有发布清单样例验证前置钩子、只读进度、单独目标和后置恢复。补齐发布快照保留、目标局部重试及后置动作原子登记。走实际桌面、手机和本地 API 入口验证共享结果。
 3. **更多扩展能力。** 按场景增加原生组件及宿主 API。确有浏览器依赖的页面按单页验证 WebView2 兜底。面向第三方开放前独立验证后台隔离。
 
@@ -210,8 +252,10 @@ flowchart LR
 | --- | --- |
 | 安装和兼容 | 加载兼容包后出现插件页、设置及适用菜单。校验失败的安装不产生可启动入口。只含发布字段的清单仍可验证、按站点启用。 |
 | 升级和停用 | 旧版发布任务可按登记版本恢复，新增权限需要确认。升级失败可继续使用原版本，停用后任务与视图遵循各自的停用规则。 |
-| 原生集成 | 首个插件的导航、列表、表单、图表与动作均由 MyGo 渲染。切换主题、键盘操作、高 DPI 和切换站点时行为可用。过期页面消息不会应用到其他页面实例。 |
-| 后台生命周期 | 页面关闭或窗口收进托盘后，已启用的定时任务持续运行。重开页面可看到最新状态。停用后撤下入口、停止调度与进程，应用退出后无关联进程残留。 |
+| 导航和随手记录 | 启用后左侧默认出现「点子」。写作台可从已有点子起草。编辑其他内容时可打开原生「记点子」弹窗，关闭后回到原位置。 |
+| 原生集成 | MyGo 渲染点子列表、原生 Markdown 详情、目标站点表单和操作。切换主题、键盘操作和高 DPI 下行为可用。过期消息不会应用到其他页面实例。 |
+| 点子和草稿 | 手写点子可立即查看。公开文章链接收录后有可读摘录及来源。重复链接复用点子。无法抓取时能保留链接并补充内容。选择一个点子和站点后，能保存并在现有编辑器打开草稿。 |
+| 后台生命周期 | 关闭记点子弹窗或收进托盘后，已入队抓取继续执行。重开工作区可看到最新状态。停用后撤下入口、停止调度与进程，应用退出后无关联进程残留。 |
 | 故障与恢复 | 进程无回执、超时、退出和应用重启时，主界面可继续操作。持久化任务能够恢复，回执不明的外部操作保留待确认状态。 |
 | 授权 | 拒绝未授权站点读取、撤权后的新调用和来自其他插件会话的操作。同一个经用户确认的存草稿触发重试时只产生一份草稿。 |
 | 发布前与进度 | 本地站点和导入站点均能跑前置插件。必需检查失败时保留上一版公开站点。慢订阅和断开重连场景下，任务正常执行且最新状态可读取。 |
