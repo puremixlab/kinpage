@@ -128,17 +128,16 @@ func (a *App) View(c *ui.Context) {
 	a.viewRelatedArticlesModal(c)
 	a.viewSiteSettingsModal(c)
 	a.viewPublishModal(c)
+	a.viewOfflineModal(c)
+	a.viewOpenIPFSResourceSheet(c)
+	a.viewFoldersModal(c)
+	a.viewRemovedSitesModal(c)
+	a.viewToolsModal(c)
 	for _, plugin := range a.plugins {
 		if a.pluginEnabled(plugin) && plugin.dialogs != nil {
 			plugin.dialogs(c)
 		}
 	}
-	a.viewOfflineModal(c)
-	a.viewOpenIPFSResourceSheet(c)
-	a.viewTipCreatorSheet(c)
-	a.viewFoldersModal(c)
-	a.viewRemovedSitesModal(c)
-	a.viewToolsModal(c)
 	a.viewTemplatePreviewSheet(c)
 	a.viewUnsavedDialog(c)
 

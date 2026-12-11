@@ -11,9 +11,9 @@ func (a *App) viewToolsPlugins(c *ui.Context) {
 	macHighlightCard(c, pal, settings.highlightID == "global-plugins", func() {
 		for i, plugin := range a.plugins {
 			if i > 0 {
-				hairlineH(c, pal)
+				hairlineH(c.Key("plugin-divider-"+plugin.id), pal)
 			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
+			ui.Row(c.Key("plugin-row-" + plugin.id)).Gap(12).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
 				ui.Icon(c, plugin.icon()).Size(20, 20).TextColor(pal.prefsSecondary)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, a.t(plugin.title)).Font(macPlanetFont).FontSize(15).FontWeight(600).TextColor(pal.prefsInk)

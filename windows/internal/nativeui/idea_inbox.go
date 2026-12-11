@@ -37,13 +37,22 @@ type ideaInboxState struct {
 func (a *App) RegisterIdeaInbox(client ideaInboxClient) {
 	a.ideaInbox.client = client
 	a.plugins = append(a.plugins, nativePlugin{
-		id: ideainbox.ID, title: "idea.title", quickTitle: "idea.capture", writerTitle: "idea.writer",
-		description: "plugins.ideaDesc",
-		icon:        lucide.Lightbulb, open: a.loadIdeaInbox, quick: a.openIdeaCapture,
+		id: ideainbox.ID, title: "idea.title", description: "plugins.ideaDesc",
+		enabledByDefault: true, rail: pluginRailWorkspace,
+		icon: lucide.Lightbulb, open: a.loadIdeaInbox, menu: a.viewIdeaMenu,
 		workspace: a.viewIdeaInbox, dialogs: a.viewIdeaDialogs,
 		modalOpen: func() bool { return a.ideaInbox.captureOpen || a.ideaInbox.draftOpen },
 		stop:      a.stopIdeaInbox,
 	})
+}
+
+func (a *App) viewIdeaMenu(menu *ui.Menu) {
+	if menu.Item(a.t("idea.view")).Chosen() {
+		a.openPlugin(ideainbox.ID)
+	}
+	if menu.Item(a.t("idea.capture")).Chosen() {
+		a.openIdeaCapture()
+	}
 }
 
 func (a *App) stopIdeaInbox() {
@@ -55,6 +64,9 @@ func (a *App) stopIdeaInbox() {
 }
 
 func (a *App) openIdeaCapture() {
+	if !a.pluginEnabledByID(ideainbox.ID) {
+		return
+	}
 	s := &a.ideaInbox
 	s.captureOpen, s.completeIdea, s.validation = true, "", ""
 }
@@ -70,8 +82,7 @@ func (a *App) loadIdeaInbox() {
 
 func (a *App) runIdeaAction(method string, request ideainbox.Request) bool {
 	s := &a.ideaInbox
-	plugin, ok := a.pluginByID(ideainbox.ID)
-	if !ok || !a.pluginEnabled(plugin) || s.client == nil || s.pending != nil {
+	if !a.pluginEnabledByID(ideainbox.ID) || s.client == nil || s.pending != nil {
 		return false
 	}
 	done := make(chan ideaCallResult, 1)

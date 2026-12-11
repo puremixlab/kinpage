@@ -239,7 +239,7 @@ func (a *App) showPublicationOutcome(outcome publishModalState) {
 
 func (a *App) viewPublishHistoryButton(c *ui.Context, key string) {
 	if toolbarIconBtn(c, key, lucide.List(), a.t("publish.tasks")).Clicked() {
-		a.openPublishTasksPlugin()
+		a.openPlugin(publishTasksPluginID)
 	}
 }
 

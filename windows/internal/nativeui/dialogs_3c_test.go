@@ -16,6 +16,9 @@ func TestNativeUIToolsModalBatch3C(t *testing.T) {
 		appLogs:   []applog.Entry{{Time: "10:00:00", Category: "Kinpage", Message: "启动完成"}},
 	}
 	app := New(backend)
+	if err := app.setPluginEnabled(aiAssistantPluginID, true); err != nil {
+		t.Fatal(err)
+	}
 	tt := ui.NewTester(app.View, 1280, 900)
 	tt.Frame()
 

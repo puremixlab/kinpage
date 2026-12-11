@@ -2,13 +2,11 @@ package nativeui
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 	"github.com/lobehub/lobe-mygo/pkg/field"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
@@ -82,6 +80,9 @@ type toolsModalState struct {
 var logCategories = [...]string{"", applog.CategoryKinpage, applog.CategoryIPFS, applog.CategoryAPI}
 
 func (a *App) openToolsModal(tab int) {
+	if plugin, ok := a.pluginForSettingsTab(tab); ok && !a.pluginEnabled(plugin) {
+		return
+	}
 	a.toolsModal.open = true
 	a.toolsModal.tab = tab
 	a.toolsModal.search = ""
@@ -102,14 +103,13 @@ func (a *App) refreshToolsTab(tab int) {
 	if a.backend == nil {
 		return
 	}
-	switch tab {
-	case toolsTabAI:
-		if cfg, err := a.backend.AIConfig(); err == nil {
-			m.aiSavedBaseURL = cfg.BaseURL
-			m.aiSavedModel = cfg.Model
-			m.aiBaseURL = cfg.BaseURL
-			m.aiModel = cfg.Model
+	if plugin, ok := a.pluginForSettingsTab(tab); ok {
+		if a.pluginEnabled(plugin) && plugin.settings.refresh != nil {
+			plugin.settings.refresh()
 		}
+		return
+	}
+	switch tab {
 	case toolsTabAPI:
 		if st, err := a.backend.LocalAPIStatus(); err == nil {
 			m.apiStatus = st
@@ -196,6 +196,12 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					heading string
 					items   []navSpec
 				}
+				extensions := []navSpec{{toolsTabPlugins, a.t("plugins.tab"), lucide.Puzzle()}}
+				for _, plugin := range a.plugins {
+					if plugin.settings != nil && a.pluginEnabled(plugin) {
+						extensions = append(extensions, navSpec{plugin.settings.tab, a.t(plugin.title), plugin.icon()})
+					}
+				}
 				groups := []navGroupSpec{
 					{
 						heading: a.t("settings.groupGeneral"),
@@ -223,11 +229,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					},
 					{
 						heading: a.t("settings.groupExtensions"),
-						items: []navSpec{
-							{toolsTabPlugins, a.t("plugins.tab"), lucide.Puzzle()},
-							{toolsTabAI, a.t("nav.aiAssistant"), lucide.Sparkles()},
-							{toolsTabTip, a.t("settings.tabTip"), lucide.Heart()},
-						},
+						items:   extensions,
 					},
 				}
 
@@ -235,7 +237,7 @@ func (a *App) viewToolsModal(c *ui.Context) {
 				var searchMatches []settingsSearchItem
 				matchedTabs := map[int]bool{}
 				if searching {
-					searchMatches = a.matchSettingsSearch(m.search, globalSettingsSearchItems())
+					searchMatches = a.matchSettingsSearch(m.search, a.globalSettingsSearchItems())
 					for _, sm := range searchMatches {
 						matchedTabs[sm.tab] = true
 					}
@@ -285,18 +287,18 @@ func (a *App) viewToolsModal(c *ui.Context) {
 					toolsTabFolders:  a.t("menu.publishedFolders"),
 					toolsTabOffline:  a.t("menu.offlineStorage"),
 					toolsTabTrash:    a.t("menu.trash"),
-					toolsTabAI:       a.t("nav.aiAssistant"),
 					toolsTabAPI:      a.t("menu.localAPI"),
 					toolsTabRemote:   a.t("settings.remote.title"),
 					toolsTabKeys:     a.t("menu.keyManager"),
 					toolsTabLogs:     a.t("menu.appLogs"),
-					toolsTabTip:      a.t("settings.tabTip"),
 					toolsTabPlugins:  a.t("plugins.tab"),
 				}
 				searching := strings.TrimSpace(m.search) != ""
 				headerTitle := tabTitles[m.tab]
 				if searching {
 					headerTitle = a.t("settings.search.heading")
+				} else if plugin, ok := a.pluginForSettingsTab(m.tab); ok && a.pluginEnabled(plugin) {
+					headerTitle = a.t(plugin.title)
 				}
 				ui.Row(c).Padding(20, 20, 12, 28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Shrink(0).AlignSelf(ui.Stretch).Children(func() {
 					ui.Text(c, headerTitle).Font(macPlanetFont).FontSize(18).FontWeight(600).LetterSpacing(-0.015).TextColor(pal.prefsInk)
@@ -307,12 +309,12 @@ func (a *App) viewToolsModal(c *ui.Context) {
 				ui.Scroll(c).Grow(1).MinHeight(0).AlignSelf(ui.Stretch).Children(func() {
 					ui.Column(c).Padding(4, 28, 24, 28).Gap(14).AlignSelf(ui.Stretch).Children(func() {
 						if searching {
-							matches := a.matchSettingsSearch(m.search, globalSettingsSearchItems())
+							matches := a.matchSettingsSearch(m.search, a.globalSettingsSearchItems())
 							suggestions := []string{
 								a.t("settings.search.sugSleep"),
 								a.t("settings.search.sugPort"),
 								a.t("settings.search.sugDataRepo"),
-								a.t("nav.aiAssistant"),
+								a.t("plugins.tab"),
 							}
 							a.viewSettingsSearchResults(c, "global", m.search, matches, suggestions, func(it settingsSearchItem) {
 								m.returnSearch = strings.TrimSpace(m.search)
@@ -322,11 +324,11 @@ func (a *App) viewToolsModal(c *ui.Context) {
 								m.err = ""
 								m.msg = ""
 								a.refreshToolsTab(m.tab)
-								switch it.opensModal {
-								case "api":
+								if it.opensModal == "api" {
 									a.openAPIConfigSheet()
-								case "ai":
-									a.openAIConfigSheet()
+								}
+								if plugin, ok := a.pluginForSettingsTab(it.tab); ok && a.pluginEnabled(plugin) && plugin.settings.openSearchResult != nil {
+									plugin.settings.openSearchResult()
 								}
 							}, func(sug string) {
 								m.search = sug
@@ -344,8 +346,6 @@ func (a *App) viewToolsModal(c *ui.Context) {
 							a.viewToolsOffline(c)
 						case toolsTabTrash:
 							a.viewToolsTrash(c)
-						case toolsTabAI:
-							a.viewToolsAI(c)
 						case toolsTabAPI:
 							a.viewToolsLocalAPI(c)
 						case toolsTabRemote:
@@ -354,10 +354,12 @@ func (a *App) viewToolsModal(c *ui.Context) {
 							a.viewToolsKeys(c)
 						case toolsTabLogs:
 							a.viewToolsLogs(c)
-						case toolsTabTip:
-							a.viewToolsTip(c)
 						case toolsTabPlugins:
 							a.viewToolsPlugins(c)
+						default:
+							if plugin, ok := a.pluginForSettingsTab(m.tab); ok && a.pluginEnabled(plugin) {
+								plugin.settings.view(c)
+							}
 						}
 						if m.err != "" {
 							ui.Text(c, m.err).Font(macPlanetFont).FontSize(12).TextColor(pal.danger)
@@ -378,7 +380,6 @@ func (a *App) viewToolsModal(c *ui.Context) {
 
 	// Secondary configuration modals rendered above the Settings window so
 	// canceling or pressing Esc only closes the secondary sheet.
-	a.viewToolsAIConfigSheet(c)
 	a.viewToolsAPIConfigSheet(c)
 	a.viewToolsKeyImportSheet(c)
 	a.viewToolsFolderAddSheet(c)
@@ -723,220 +724,6 @@ func (a *App) viewToolsTrash(c *ui.Context) {
 			}
 		})
 	}
-}
-
-func (a *App) viewToolsTip(c *ui.Context) {
-	pal := a.pal
-	if settingsEmptyState(c, "settings-tip-open", lucide.Heart(), a.t("settings.tip.desc"), a.t("settings.tip.openBtn"), pal) {
-		a.openTipModal("")
-	}
-}
-
-func (a *App) openAIConfigSheet() {
-	m := &a.toolsModal
-	m.aiBaseURL = m.aiSavedBaseURL
-	m.aiModel = m.aiSavedModel
-	m.aiToken = ""
-	m.err = ""
-	m.aiModalOpen = true
-}
-
-func (a *App) probeAIService(baseURL string) {
-	m := &a.toolsModal
-	if res, err := a.backend.ProbeAI(strings.TrimSpace(baseURL)); err != nil {
-		m.aiProbeErr = err.Error()
-		m.aiProbeMsg = ""
-		m.err = err.Error()
-	} else {
-		m.aiProbe = res
-		m.aiProbeErr = ""
-		m.err = ""
-		if len(res.Models) == 0 {
-			m.aiProbeMsg = a.t("tools.ai.probeZero")
-		} else {
-			m.aiProbeMsg = a.tf("tools.ai.probeDone", len(res.Models))
-		}
-		m.msg = m.aiProbeMsg
-		if m.aiModel == "" && len(res.Models) > 0 {
-			m.aiModel = res.Models[0]
-		}
-	}
-}
-
-func (a *App) viewToolsAI(c *ui.Context) {
-	pal := a.pal
-	m := &a.toolsModal
-	configured := strings.TrimSpace(m.aiSavedBaseURL) != "" || strings.TrimSpace(m.aiSavedModel) != ""
-
-	if !configured {
-		if settingsEmptyState(c, "ai-empty-add", lucide.Sparkles(), a.t("settings.ai.emptyDesc"), a.t("tools.ai.configureBtn"), pal) {
-			a.openAIConfigSheet()
-		}
-		return
-	}
-
-	// Configured AI summary card (saved config separated from live connection test).
-	macHighlightCard(c, pal, m.highlightID == "global-ai-service", func() {
-		ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).AlignSelf(ui.Stretch).Children(func() {
-			ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-					ui.Box(c).Size(7, 7).Radius(4).Background(pal.green).Shrink(0)
-					title := m.aiSavedModel
-					if title == "" {
-						title = a.t("nav.aiAssistant")
-					}
-					ui.Text(c, title).Font(macPlanetFont).FontSize(13.5).FontWeight(600).TextColor(pal.prefsInk)
-					ui.Box(c).Padding(1, 6, 1, 6).Radius(4).Background(pal.hover).Children(func() {
-						ui.Text(c, a.t("tools.ai.savedTag")).Font(macPlanetFont).FontSize(10.5).TextColor(pal.prefsSecondary).NoWrap()
-					})
-				})
-				if m.aiSavedBaseURL != "" {
-					ui.Text(c, m.aiSavedBaseURL).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsMuted).MaxLines(1).Ellipsis("…")
-				}
-				if m.aiProbeErr != "" {
-					ui.Text(c, m.aiProbeErr).Font(macPlanetFont).FontSize(11.5).TextColor(pal.danger)
-				} else if m.aiProbeMsg != "" {
-					ui.Text(c, m.aiProbeMsg).Font(macPlanetFont).FontSize(11.5).TextColor(pal.prefsSecondary)
-				}
-			})
-			ui.Row(c).Gap(6).Shrink(0).Children(func() {
-				if macSecondaryButton(c, "ai-test-conn", a.t("tools.ai.testBtn"), pal) {
-					a.probeAIService(m.aiSavedBaseURL)
-				}
-				if len(m.aiHistory) > 0 {
-					if macSecondaryButton(c, "ai-clear", a.t("tools.ai.clearChat"), pal) {
-						m.aiHistory = nil
-					}
-				}
-				if macSecondaryButton(c, "ai-edit-btn", a.t("common.edit"), pal) {
-					a.openAIConfigSheet()
-				}
-			})
-		})
-	})
-
-	// Conversation card clearly separated from configuration above.
-	macInsetCard(c, pal, func() {
-		ui.Text(c, a.t("tools.ai.chatTitle")).Font(macPlanetFont).FontSize(12.5).FontWeight(600).TextColor(pal.prefsInk)
-		for i, msg := range m.aiHistory {
-			roleLabel := a.t("tools.ai.roleUser")
-			bg := pal.prefsCanvas
-			if msg.Role == "assistant" {
-				roleLabel = a.t("nav.aiAssistant")
-				bg = pal.prefsCard
-			}
-			ui.Column(c.Key(fmt.Sprintf("ai-msg-%d", i))).Padding(12).Gap(4).Background(bg).Border(0.5, pal.prefsCardBorder).Radius(8).AlignSelf(ui.Stretch).Children(func() {
-				ui.Text(c, roleLabel).Font(macPlanetFont).FontWeight(600).FontSize(11).TextColor(pal.prefsMuted)
-				if msg.Role == "assistant" {
-					markdown.View(c, msg.Content, &a.markdownOpts)
-				} else {
-					ui.Text(c, msg.Content).Font(macPlanetFont).FontSize(13).TextColor(pal.prefsInk)
-				}
-			})
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).AlignSelf(ui.Stretch).Children(func() {
-			if ui.TextInput(c.Key("ai-prompt"), &m.aiPrompt).Placeholder(a.t("tools.ai.promptPlaceholder")).Grow(1).Submitted() {
-				a.sendAIPrompt()
-			}
-			if macSecondaryButton(c, "ai-send", a.t("tools.ai.sendBtn"), pal) {
-				a.sendAIPrompt()
-			}
-		})
-	})
-}
-
-func (a *App) viewToolsAIConfigSheet(c *ui.Context) {
-	pal := a.pal
-	m := &a.toolsModal
-	if macSheet(c, &m.aiModalOpen, macSheetProps{
-		Title:        a.t("settings.ai.modalTitle"),
-		Width:        500,
-		PrimaryText:  a.t("tools.ai.saveBtn"),
-		CancelText:   a.t("common.cancel"),
-		CloseTooltip: a.t("common.close"),
-	}, pal, func() {
-		macInsetCard(c, pal, func() {
-			ui.Row(c).Gap(12).AlignSelf(ui.Stretch).Children(func() {
-				ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-					macField(c, "Base URL", "", pal, func() {
-						ui.TextInput(c.Key("ai-url"), &m.aiBaseURL).Placeholder("http://127.0.0.1:11434/v1").AlignSelf(ui.Stretch)
-					})
-				})
-				ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-					macField(c, a.t("tools.ai.modelField"), "", pal, func() {
-						ui.TextInput(c.Key("ai-model"), &m.aiModel).Placeholder("llama3 / qwen2.5").AlignSelf(ui.Stretch)
-					})
-				})
-			})
-			macField(c, "API Key", "", pal, func() {
-				ui.TextInput(c.Key("ai-tok"), &m.aiToken).Password().Placeholder(a.t("tools.ai.apiKeyPlaceholder")).AlignSelf(ui.Stretch)
-			})
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				if macSecondaryButton(c, "ai-probe", a.t("tools.ai.probeBtn"), pal) {
-					a.probeAIService(m.aiBaseURL)
-				}
-			})
-			if len(m.aiProbe.Models) > 0 {
-				ui.Row(c).Gap(6).Wrap().Children(func() {
-					for i, mdl := range m.aiProbe.Models {
-						if i >= 6 {
-							break
-						}
-						name := mdl
-						if macSecondaryButton(c, "ai-mdl-"+name, name, pal) {
-							m.aiModel = name
-						}
-					}
-				})
-			}
-		})
-		if m.err != "" {
-			ui.Text(c, m.err).Font(macPlanetFont).FontSize(12).TextColor(pal.danger)
-		} else if m.aiProbeMsg != "" {
-			ui.Text(c, m.aiProbeMsg).Font(macPlanetFont).FontSize(12).TextColor(pal.prefsSecondary)
-		}
-	}) {
-		cfg, err := a.backend.ConfigureAI(strings.TrimSpace(m.aiBaseURL), strings.TrimSpace(m.aiModel), strings.TrimSpace(m.aiToken))
-		if err != nil {
-			m.err = err.Error()
-			return
-		}
-		m.aiSavedBaseURL = cfg.BaseURL
-		m.aiSavedModel = cfg.Model
-		m.aiBaseURL = cfg.BaseURL
-		m.aiModel = cfg.Model
-		m.aiToken = ""
-		m.aiProbeErr = ""
-		m.err = ""
-		m.msg = a.t("tools.ai.savedMsg")
-		m.aiModalOpen = false
-	}
-}
-
-func (a *App) sendAIPrompt() {
-	m := &a.toolsModal
-	prompt := strings.TrimSpace(m.aiPrompt)
-	if prompt == "" {
-		return
-	}
-	ctxTitle, ctxBody := "", ""
-	if a.editing {
-		ctxTitle, ctxBody = a.editorTitle, a.editorBuffer.String()
-	} else if art := a.currentArticle(); art != nil {
-		ctxTitle, ctxBody = art.Title, art.Content
-	}
-	histJSON, _ := json.Marshal(m.aiHistory)
-	reply, err := a.backend.AskAI(prompt, ctxTitle, ctxBody, string(histJSON))
-	if err != nil {
-		m.err = err.Error()
-		return
-	}
-	m.err = ""
-	m.aiPrompt = ""
-	m.aiHistory = append(m.aiHistory,
-		services.AIChatMessage{Role: "user", Content: prompt},
-		services.AIChatMessage{Role: "assistant", Content: reply},
-	)
 }
 
 func (a *App) openAPIConfigSheet() {

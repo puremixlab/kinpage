@@ -36,6 +36,7 @@ type layoutPrefs struct {
 	LastSubItemKey     string              `json:"lastSubItemKey,omitempty"`
 	SiteOrder          []string            `json:"siteOrder,omitempty"`
 	SubOrder           []string            `json:"subOrder,omitempty"`
+	EnabledPlugins     []string            `json:"enabledPlugins,omitempty"`
 	DisabledPlugins    []string            `json:"disabledPlugins,omitempty"`
 	BadgesHidden       bool                `json:"badgesHidden,omitempty"`
 	BadgePositions     map[string]badgePos `json:"badgePositions,omitempty"`
@@ -61,6 +62,7 @@ func layoutPrefsEqual(a, b layoutPrefs) bool {
 		a.LastSubItemKey == b.LastSubItemKey &&
 		slices.Equal(a.SiteOrder, b.SiteOrder) &&
 		slices.Equal(a.SubOrder, b.SubOrder) &&
+		slices.Equal(a.EnabledPlugins, b.EnabledPlugins) &&
 		slices.Equal(a.DisabledPlugins, b.DisabledPlugins) &&
 		a.BadgesHidden == b.BadgesHidden &&
 		maps.Equal(a.BadgePositions, b.BadgePositions) &&
@@ -108,6 +110,7 @@ func (a *App) EnablePrefsPersistence(path string) {
 	a.postsCollapsed = p.PostsCollapsed
 	a.siteOrder = append([]string(nil), p.SiteOrder...)
 	a.subOrder = append([]string(nil), p.SubOrder...)
+	a.enabledPlugins = slices.Clone(p.EnabledPlugins)
 	a.disabledPlugins = slices.Clone(p.DisabledPlugins)
 	a.sortedSubs = nil
 	a.badgesHidden = p.BadgesHidden
@@ -207,6 +210,7 @@ func (a *App) currentLayoutPrefs() layoutPrefs {
 		LastSubItemKey:     a.selectedSubItemKey,
 		SiteOrder:          append([]string(nil), a.siteOrder...),
 		SubOrder:           append([]string(nil), a.subOrder...),
+		EnabledPlugins:     slices.Clone(a.enabledPlugins),
 		DisabledPlugins:    slices.Clone(a.disabledPlugins),
 		BadgesHidden:       a.badgesHidden,
 		BadgePositions:     badgePosMap,

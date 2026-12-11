@@ -10,15 +10,33 @@ import (
 
 const publishTasksPluginID = "kinpage.publish-tasks"
 
+type pluginRailPosition int
+
+const (
+	pluginRailHidden pluginRailPosition = iota
+	pluginRailWorkspace
+	pluginRailTools
+)
+
 // nativePlugin contributes a trusted, bundled surface to the native shell.
 type nativePlugin struct {
-	id, title, description  string
-	quickTitle, writerTitle string
-	required                bool
-	icon                    func() *ui.SVG
-	open, quick, stop       func()
-	workspace, dialogs      func(*ui.Context)
-	modalOpen               func() bool
+	id, title, description     string
+	required, enabledByDefault bool
+	icon                       func() *ui.SVG
+	rail                       pluginRailPosition
+	menu                       func(*ui.Menu)
+	open, stop                 func()
+	workspace, dialogs         func(*ui.Context)
+	modalOpen                  func() bool
+	settings                   *nativePluginSettings
+}
+
+type nativePluginSettings struct {
+	tab                       int
+	targetID                  string
+	keywords                  []string
+	view                      func(*ui.Context)
+	refresh, openSearchResult func()
 }
 
 func (a *App) registerPublishTasksPlugin() {
@@ -45,7 +63,22 @@ func (a *App) pluginByID(id string) (nativePlugin, bool) {
 }
 
 func (a *App) pluginEnabled(plugin nativePlugin) bool {
-	return plugin.required || !slices.Contains(a.disabledPlugins, plugin.id)
+	return plugin.required || !slices.Contains(a.disabledPlugins, plugin.id) &&
+		(plugin.enabledByDefault || slices.Contains(a.enabledPlugins, plugin.id))
+}
+
+func (a *App) pluginEnabledByID(id string) bool {
+	plugin, ok := a.pluginByID(id)
+	return ok && a.pluginEnabled(plugin)
+}
+
+func (a *App) pluginForSettingsTab(tab int) (nativePlugin, bool) {
+	for _, plugin := range a.plugins {
+		if plugin.settings != nil && plugin.settings.tab == tab {
+			return plugin, true
+		}
+	}
+	return nativePlugin{}, false
 }
 
 func (a *App) setPluginEnabled(id string, enabled bool) error {
@@ -57,14 +90,17 @@ func (a *App) setPluginEnabled(id string, enabled bool) error {
 		return nil
 	}
 
-	previous := a.disabledPlugins
+	previousEnabled, previousDisabled := a.enabledPlugins, a.disabledPlugins
+	matchesID := func(value string) bool { return value == id }
+	a.enabledPlugins = slices.DeleteFunc(slices.Clone(previousEnabled), matchesID)
+	a.disabledPlugins = slices.DeleteFunc(slices.Clone(previousDisabled), matchesID)
 	if enabled {
-		a.disabledPlugins = slices.DeleteFunc(slices.Clone(previous), func(value string) bool { return value == id })
+		a.enabledPlugins = append(a.enabledPlugins, id)
 	} else {
-		a.disabledPlugins = append(slices.Clone(previous), id)
+		a.disabledPlugins = append(a.disabledPlugins, id)
 	}
 	if err := a.maybeSaveLayoutPrefs(); err != nil {
-		a.disabledPlugins = previous
+		a.enabledPlugins, a.disabledPlugins = previousEnabled, previousDisabled
 		return err
 	}
 	if !enabled {
@@ -75,18 +111,16 @@ func (a *App) setPluginEnabled(id string, enabled bool) error {
 			a.mode, a.activePlugin = viewOverview, ""
 			a.clearStatus()
 		}
+		if plugin.settings != nil && a.toolsModal.open && a.toolsModal.tab == plugin.settings.tab {
+			a.openToolsModal(toolsTabPlugins)
+		}
 	}
 	return nil
 }
 
-func (a *App) openPublishTasksPlugin() {
-	if plugin, ok := a.pluginByID(publishTasksPluginID); ok {
-		a.openPlugin(plugin)
-	}
-}
-
-func (a *App) openPlugin(plugin nativePlugin) {
-	if !a.pluginEnabled(plugin) {
+func (a *App) openPlugin(id string) {
+	plugin, ok := a.pluginByID(id)
+	if !ok || !a.pluginEnabled(plugin) || plugin.open == nil {
 		return
 	}
 	if plugin.workspace == nil {

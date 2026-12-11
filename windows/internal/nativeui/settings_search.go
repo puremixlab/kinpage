@@ -18,8 +18,8 @@ type settingsSearchItem struct {
 	opensModal string
 }
 
-func globalSettingsSearchItems() []settingsSearchItem {
-	return []settingsSearchItem{
+func (a *App) globalSettingsSearchItems() []settingsSearchItem {
+	items := []settingsSearchItem{
 		{
 			tab: toolsTabGeneral, targetID: "global-language",
 			groupKey: "settings.groupGeneral", tabKey: "settings.tabGeneral",
@@ -105,20 +105,22 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			titleKey: "plugins.builtIn", summaryKey: "plugins.ideaDesc",
 			keywords: []string{"plugin", "extension", "idea inbox", "插件", "外掛", "擴充", "灵感收集箱", "靈感收集箱", "启用", "停用", "啟用"},
 		},
-		{
-			tab: toolsTabAI, targetID: "global-ai-service",
-			groupKey: "settings.groupExtensions", tabKey: "nav.aiAssistant",
-			titleKey: "nav.aiAssistant", summaryKey: "settings.ai.emptyDesc",
-			keywords:   []string{"ai", "llm", "model", "openai", "ollama", "token", "模型", "助手", "智能", "服务地址"},
-			opensModal: "ai",
-		},
-		{
-			tab: toolsTabTip, targetID: "global-tip",
-			groupKey: "settings.groupExtensions", tabKey: "settings.tabTip",
-			titleKey: "settings.tabTip", summaryKey: "settings.tip.desc",
-			keywords: []string{"tip", "donate", "eth", "打赏", "创作者", "赞助"},
-		},
 	}
+	for _, plugin := range a.plugins {
+		if plugin.settings == nil {
+			continue
+		}
+		item := settingsSearchItem{
+			tab: toolsTabPlugins, targetID: "global-plugins",
+			groupKey: "settings.groupExtensions", tabKey: "plugins.tab",
+			titleKey: plugin.title, summaryKey: plugin.description, keywords: plugin.settings.keywords,
+		}
+		if a.pluginEnabled(plugin) {
+			item.tab, item.targetID, item.tabKey = plugin.settings.tab, plugin.settings.targetID, plugin.title
+		}
+		items = append(items, item)
+	}
+	return items
 }
 
 func siteSettingsSearchItems() []settingsSearchItem {

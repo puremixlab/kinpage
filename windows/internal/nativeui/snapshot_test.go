@@ -167,7 +167,7 @@ func TestNativeUIRenderSnapshots(t *testing.T) {
 	app.siteSettings.open = false
 
 	// System tools two-column macOS Preferences sheet snapshot.
-	app.openToolsModal(toolsTabAI)
+	app.openToolsModal(toolsTabPlugins)
 	tt.Frame()
 	savePNG(t, outDir, "09-sheet-tools.png", tt)
 	app.toolsModal.open = false

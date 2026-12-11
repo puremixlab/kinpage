@@ -18,7 +18,7 @@ func TestGlobalSettingsFieldSearchLocateAndReturn(t *testing.T) {
 	app := New(backend)
 	tt := ui.NewTester(app.View, 1360, 860)
 
-	app.openToolsModal(toolsTabAI)
+	app.openToolsModal(toolsTabGeneral)
 	tt.Frame()
 
 	// Search for "休眠" -> should return Prevent Sleep under General.
@@ -150,6 +150,9 @@ func TestGlobalSettingsAIDraftIsolationAndLogsInPageSearch(t *testing.T) {
 	tt := ui.NewTester(app.View, 1360, 860)
 
 	// Open AI Assistant: canceling modal draft must preserve saved summary.
+	if err := app.setPluginEnabled(aiAssistantPluginID, true); err != nil {
+		t.Fatal(err)
+	}
 	app.openToolsModal(toolsTabAI)
 	tt.Frame()
 	if !tt.HasText("llama3") {

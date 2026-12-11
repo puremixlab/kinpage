@@ -50,6 +50,7 @@ const (
 type App struct {
 	backend         Backend
 	plugins         []nativePlugin
+	enabledPlugins  []string
 	disabledPlugins []string
 	activePlugin    string
 	ideaInbox       ideaInboxState
@@ -352,6 +353,8 @@ func newApp(backend Backend) *App {
 	}
 	a.syncEditorLocale()
 	a.registerPublishTasksPlugin()
+	a.registerAIAssistantPlugin()
+	a.registerTipCreatorPlugin()
 	return a
 }
 
@@ -900,7 +903,7 @@ func (a *App) anyModalOpen() bool {
 		a.searchModalOpen || a.relatedModalOpen ||
 		a.siteSettings.open || a.siteSettings.removeConfirm ||
 		a.publishModal.open || a.ipfsModal.open || a.offlineModal.open ||
-		a.openIPFSResOpen || a.tipModalOpen || a.foldersModal.open || a.removedSites.open ||
+		a.openIPFSResOpen || a.foldersModal.open || a.removedSites.open ||
 		a.toolsModal.open || a.templatePreview.open
 }
 

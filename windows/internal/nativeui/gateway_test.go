@@ -170,7 +170,7 @@ func TestPublicGatewayPersistsAndRendersInSettingsAndPublishModal(t *testing.T) 
 	}
 
 	// Verify Global & Site Settings search find the new gateway and address entries.
-	if matches := reloaded.matchSettingsSearch("网关", globalSettingsSearchItems()); len(matches) == 0 || !strings.Contains(matches[0].targetID, "gateway") {
+	if matches := reloaded.matchSettingsSearch("网关", reloaded.globalSettingsSearchItems()); len(matches) == 0 || !strings.Contains(matches[0].targetID, "gateway") {
 		t.Fatalf("expected global settings search for 网关 to match global-gateway, got %+v", matches)
 	}
 	if matches := reloaded.matchSettingsSearch("地址", siteSettingsSearchItems()); len(matches) == 0 {
