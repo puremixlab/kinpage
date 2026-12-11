@@ -1,0 +1,222 @@
+# Kinpage Windows 应用级插件系统设计
+
+**状态**　设计提案。现有 Windows 应用已具备原生工作区、后台任务和共享发布队列。插件宿主、原生视图协议和发布插件接口待实现与联调。 [原生工作区](../internal/nativeui/shell.go) · [应用入口](../main.go) · [发布队列](../library_publish_queue.go)
+
+一个插件包可以声明原生工作区页面、操作命令、后台服务和发布扩展点，按需要组合。安装并启用后，插件出现在 Kinpage 的导航或相关业务入口，可以经授权使用站点、草稿等应用能力。页面交给 MyGo 原生渲染，后台任务由桌面应用管理。WebView2 作为需要浏览器能力的页面兜底。
+
+## 宿主结构
+
+```mermaid
+flowchart LR
+    Package["插件清单、视图和程序"] --> Registry["安装注册、版本与授权"]
+    Registry --> Views["MyGo 原生工作区与设置"]
+    Registry --> Runner["进程管理与任务调度"]
+    Views -->|"页面操作"| Runner
+    Runner -->|"进度和结果"| Views
+    Runner <-->|"授权请求与业务结果"| API["Kinpage 宿主 API"]
+    Domains["编辑器、订阅与发布入口"] -->|"命令、事件、钩子和目标"| Runner
+    API --> Library["既有业务接口与资料库"]
+```
+
+| 部分 | 职责与接入位置 |
+| --- | --- |
+| 插件注册与管理 | 解析安装包，保存版本、权限与启用状态。原生「设置 → 插件」负责安装、启停、查看诊断和卸载。 [全局设置](../internal/nativeui/dialogs_tools.go) |
+| 视图与命令 | 在左侧导航提供统一的「插件」入口，在主工作区打开插件页面。按声明为文章等上下文追加操作，继续使用宿主导航和未保存草稿提示。 [原生导航](../internal/nativeui/nav_rail.go) · [主视图](../internal/nativeui/shell.go) · [文章菜单](../internal/nativeui/menus.go) |
+| 进程和任务 | 管理持续运行的服务和单次调用，负责启动、取消、超时、任务恢复及日志。后台工作接入应用退出流程。 [应用生命周期](../main.go) |
+| 宿主 API 与业务扩展点 | 通过产品语义清晰的接口读取站点和创建草稿。编辑器、订阅、发布分别定义可用的上下文与事件。触发时机、写入校验和业务结果由对应业务入口处理。 [草稿接口](../library_editor.go) · [订阅接口](../library_subscriptions.go) · [发布插件协议](plugin-system.md) |
+
+### 安装、启用和版本
+
+首版通过「设置 → 插件」从本机导入 ZIP 包。根目录包含 `plugin.json`，包内可包含原生视图描述、图标和 Windows 程序。安装按当前 Windows 用户生效。导入时展示来源、插件标识、版本、可用功能与申请的权限，由用户确认启用。发布扩展点还需要在对应站点开启，按站点保存插件顺序、失败策略和目标实例配置。已有站点的外部插件默认关闭。
+
+宿主逐条校验 ZIP 路径，再解包到临时目录，校验大小、文件数、入口、运行平台及清单版本。路径穿越、绝对路径、Windows 重解析点及大小写冲突会使导入失败。校验完成后才发布版本目录和安装记录。失败时清理临时目录。宿主分别保存版本目录、插件数据和调用工作目录，包的来源、摘要与批准记录保存在宿主侧。可执行程序的权限范围见[运行权限](#运行权限)。
+
+同一插件 ID 可保留多个已安装版本，以一个版本作为新调用的默认版本。升级先校验新包和新增权限，再暂停为旧版服务登记新任务，等旧服务任务收尾或由用户处理待确认任务后切换。切换失败可继续启用上一版本。发布单次调用按任务记录使用原版本，安装包保留到相应重试期结束。停用后撤下页面和命令、取消定时触发、撤销宿主 API 访问并停止关联服务。等待执行的发布动作按发布方案中的必需或可选规则处理。卸载时由用户决定是否清理该插件的数据。
+
+### 清单
+
+示例插件「素材收集器」同时提供原生工作台和定时服务。它使用用户授权的素材来源，并可由用户选择将单条素材存为草稿。
+
+```json
+{
+  "id": "com.example.material-collector",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "hostApiVersion": 1,
+  "views": [
+    {
+      "id": "workbench",
+      "title": "素材收集",
+      "slot": "workspace",
+      "renderer": "native",
+      "layout": "ui/workbench.json"
+    }
+  ],
+  "commands": [
+    { "id": "open-workbench", "title": "打开素材收集", "slot": "article.menu", "viewId": "workbench" }
+  ],
+  "service": {
+    "runtime": "windows-exe",
+    "entrypoint": "bin/collector.exe",
+    "activation": "onDemand",
+    "schedule": { "intervalSeconds": 900 }
+  },
+  "settings": {
+    "fields": [
+      { "key": "sourceUrl", "label": "素材来源", "type": "url", "required": true },
+      { "key": "siteId", "label": "草稿站点", "type": "site", "required": true }
+    ]
+  },
+  "permissions": ["sites.read", "drafts.create", "network.fetch"]
+}
+```
+
+- `id` 是稳定插件标识，`version` 是插件包版本。页面、命令和动作标识均在该插件内定义，由宿主按插件 ID 命名和路由。
+- `protocolVersion` 约束程序通信消息。使用应用级接口的插件声明 `hostApiVersion`，用于匹配宿主业务接口版本。原生布局文件独立声明 `schemaVersion`。兼容变更使用可选字段，破坏性变更提升对应版本。版本不兼容时在设置中显示原因，保留包供用户切换兼容版本。
+- `views`、`service` 和 `commands` 可按功能声明。原生渲染是视图的默认值。静态页面可以用布局中的文本等固定属性渲染。首版的文章菜单命令通过 `viewId` 打开同一插件的已注册工作区，宿主按当前上下文决定是否显示。
+- 宿主按 `settings.fields` 生成原生表单并验证配置。示例中，`sourceUrl` 是请求来源，`siteId` 是后台计划和创建草稿使用的站点。用户填写有效配置并批准定时运行后，宿主登记计划。
+- 发布专用插件继续使用既有顶层 `entrypoint`、`hooks`、`subscriptions` 和 `publishTargets`。只声明这些字段的清单按发布协议加载。应用级常驻服务使用自己的 `service.entrypoint`，同一包可以同时声明两套入口。 [既有发布清单](plugin-system.md#安装和启用)
+
+## 插件界面
+
+### 原生工作区
+
+首版开放插件工作区页面及由宿主生成的设置表单。运行中的插件可接收原生页面操作，返回页面快照、任务状态或业务操作建议。列表、表单、按钮、状态、进度和图表均使用宿主的 MyGo 组件。宿主负责暗色主题、语言切换、键盘焦点、可访问性和布局，插件供应内容、数据和动作标识。现有活动热力图及发布历史可用来核对设计与原生交互。 [活动概览](../internal/nativeui/dashboard_view.go) · [发布历史](../internal/nativeui/publish_tasks.go) · [MyGo 原生组件](https://github.com/egoist/mygo/blob/v0.10.0/docs/ui/README.md)
+
+视图布局的输入限定为注册组件及其属性。工作台示例声明状态、柱状图、素材表格和采集按钮。状态绑定到 `summary`，图表绑定到 `dailyCounts`，表格绑定到 `items`。首版支持固定组件集合与有界的数据量。长列表采用分页，每一行有稳定的 `id`。表格行操作把该 ID 与当前上下文提交给宿主。
+
+```json
+{
+  "schemaVersion": 1,
+  "components": [
+    { "id": "summary", "type": "status", "bind": "summary" },
+    { "id": "trend", "type": "chart", "kind": "bar", "bind": "dailyCounts" },
+    {
+      "id": "items",
+      "type": "table",
+      "bind": "items",
+      "columns": [{ "key": "title", "label": "标题" }],
+      "rowActions": [{ "action": "save-draft", "label": "存为草稿" }]
+    },
+    {
+      "id": "collect",
+      "type": "button",
+      "label": "立即收集",
+      "action": "collect",
+      "execution": "task"
+    }
+  ]
+}
+```
+
+页面打开时，宿主创建 `viewInstanceId`，发送 `view.open` 并获取带 `revision` 的数据快照。状态绑定值使用含 `text` 的对象，图表绑定值是一组 `label` 和 `value`，表格绑定值是一组带行 ID 的对象。布局与快照通过验证后交给 UI 线程渲染。
+
+用户点击时，宿主验证所选站点、组件声明和页面修订号。普通操作通过 `view.action` 发送，载荷包含 `viewId`、`viewInstanceId`、`revision`、`actionId`、`invocationId` 及适用的 `rowId` 或表单值。标记为 `execution: "task"` 的动作先持久化任务，再由调度器调用 `task.run`。耗时动作在后台处理，页面保持可导航。
+
+服务用 `view.state` 推送递增修订号的快照。宿主按页面实例、进程会话与修订号接收更新，丢弃过期或已关闭页面的消息。重新打开页面、切换站点或重启服务时，宿主重新建立页面会话并请求快照，任务进度来自已保存状态。服务未就绪、超时、配置无效时在插件页显示原因及重试入口。插件停用后关闭它的工作区，返回宿主页面。
+
+专用编辑器、画布等需求优先扩充可复用原生组件。需要直接编写任意 Go/MyGo 界面的官方模块可随 App 构建，并复用注册、设置与业务接口。独立安装包可使用宿主已发布的组件及视图协议。组件扩展按兼容规则演进。 [MyGo 原生视图](https://github.com/egoist/mygo/blob/v0.10.0/docs/ui/README.md)
+
+### WebView2 兜底
+
+需要在应用内显示第三方提供的可嵌入工具，或必须依赖浏览器 API 的单个页面，可以显式声明 `renderer: "webview"`、包内 `entryPage` 及额外允许的来源 `allowedOrigins`。启用前说明浏览器依赖、导航来源和所需权限。原生布局校验失败时显示原生错误状态。WebView2 的创建只由已批准的网页视图声明触发。
+
+网页视图使用独立的 MyGo `Untrusted` WebView。包内资源通过按插件标识隔离的自定义协议提供，宿主用 `CallerPage` 验证请求对应的页面、来源、插件身份和权限，使用 `EmitPage` 定向回传事件。业务通信限定于宿主定义的方法及消息大小，远程第三方页面仅获得展示所需的导航权限。页面和进程分别管理，销毁视图时撤销页面会话。首版原生验收通过后，再按真实需求实现并验证该兜底路径。 [当前 WebView 封装](../internal/nativeui/webview_host.go) · [MyGo 页面通信](https://github.com/egoist/mygo/blob/v0.10.0/docs/frontend.md#untrusted-pages) · [WebView2 安全指导](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)
+
+## 后台服务与运行时
+
+| 方式 | 选型 |
+| --- | --- |
+| 受管原生 Windows 进程 | 首版默认。示例插件可用 Go 编译为独立 `.exe`，使用标准输入输出交换 UTF-8 JSON。可用于持续同步、定时任务、发布钩子和外部发布目标。结合 Windows Job Object 限制资源并清理进程树。 [发布程序接口](plugin-system.md#外部程序接口) · [现有 Kubo 进程清理](../internal/ipfs/job_windows.go) · [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) |
+| WebAssembly | 面向陌生第三方时优先验证的后台选项。可用 Go 的 wazero 执行 `.wasm`，宿主按权限提供网络、存储和业务调用，并设置内存与执行时长上限。后台选择 Wasm 时，界面仍通过同一套 MyGo 原生组件渲染。 [wazero 文档](https://wazero.io/docs/) · [运行时配置](https://pkg.go.dev/github.com/tetratelabs/wazero#RuntimeConfig) |
+| Windows AppContainer 中的原生进程 | 适用于公开插件确实需要原生依赖的场景。需单独验证文件、网络、凭据和进程隔离，以及安装版和便携版的实际表现。 [AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation) |
+
+后台运行时通过应用级宿主接口接入业务。首版实现原生进程的单次调用和持续运行两种模式。采用 Wasm 时复用同一批业务请求、授权和结果语义，执行入口与传输可按运行时适配。插件界面的渲染方式由视图声明决定。
+
+### 启停与恢复
+
+每个已启用插件在一个 Kinpage 会话中最多有一个常驻服务。默认 `onDemand` 在工作区打开、命令触发、已订阅事件到达或定时任务到期时启动。明确配置为 `appStart` 的服务在应用就绪后异步启动。宿主记录定时计划的下次执行时间，与任务入队在同一次写入中更新。应用恢复运行时将错过的触发合并为一次到期任务，同一计划的任务按顺序执行。退出工作区或收进托盘时，任务可继续。完全退出应用时，先取消调度，再在有限宽限期内通知程序结束，最后清理该插件的进程树。 [启动与后台维护](../main.go) · [退出入口](../internal/nativeui/dialogs_article.go)
+
+限额由宿主配置。首版可按 5 秒握手、2 秒退出宽限和单条 256 KiB 的常驻服务消息作为初值，按 Windows 测试数据调整。宿主同时限制并发任务数、单次任务时长和日志保留。挂起、异常退出或协议错误由宿主记为插件故障，按有限次数退避重启，达到上限后在设置中显示故障并支持手动重启。插件进程等待与流式消息在 UI 线程和共享资料锁之外处理。
+
+需要恢复的任务在首次调用前保存插件 ID、版本、站点范围、配置引用、稳定输入和 `invocationId`，记录为「排队」。宿主原子领取任务并更新为「运行中」。后续重试沿用标识和输入，重新核验权限。确定可重试的调用可以退避重试。有外部副作用且回执丢失时按「待确认」处理，支持幂等的调用才使用同一标识自动重试。普通进度可合并，最终结果以持久化记录为准。
+
+### 服务通信
+
+常驻服务使用双向 JSON Lines。宿主启动程序后发送 `hello`，程序用 `ready` 确认插件、版本和 API。握手成功后，双方可以发送带 `requestId` 的 `request`，以匹配的 `result` 回执。事件使用 `event`。宿主请求 ID 使用 `host-` 前缀，服务请求 ID 使用 `svc-` 前缀。插件身份从启动时登记的连接判定。握手声明用于核对。标准错误用于诊断。
+
+```jsonl
+{"protocolVersion":1,"type":"hello","hostApiVersion":1,"pluginId":"com.example.material-collector","pluginVersion":"1.0.0"}
+{"protocolVersion":1,"type":"ready","hostApiVersion":1,"pluginId":"com.example.material-collector","pluginVersion":"1.0.0"}
+{"protocolVersion":1,"type":"request","requestId":"host-1","method":"view.open","payload":{"viewId":"workbench","viewInstanceId":"view-001","siteId":"site-001"}}
+{"protocolVersion":1,"type":"result","requestId":"host-1","status":"ok","payload":{"viewId":"workbench","viewInstanceId":"view-001","revision":1,"data":{"summary":{"text":"等待收集"},"dailyCounts":[],"items":[]}}}
+{"protocolVersion":1,"type":"request","requestId":"host-2","method":"task.run","payload":{"taskId":"collect-001","invocationId":"collect-001","actionId":"collect","trigger":"manual","siteId":"site-001","settings":{"sourceUrl":"https://sources.example.net/feed.json"}}}
+{"protocolVersion":1,"type":"event","event":"task.progress","payload":{"taskId":"collect-001","completed":1,"total":1,"unit":"items"}}
+{"protocolVersion":1,"type":"result","requestId":"host-2","status":"ok","payload":{"collected":1}}
+{"protocolVersion":1,"type":"event","event":"view.state","payload":{"viewId":"workbench","viewInstanceId":"view-001","revision":2,"data":{"summary":{"text":"已收集 1 条"},"dailyCounts":[{"label":"今天","value":1}],"items":[{"id":"item-001","title":"示例素材"}]}}}
+```
+
+上例中 `taskId`、`invocationId` 由宿主在任务入队时分配。定时任务同样使用 `task.run`，`trigger` 为 `schedule`，站点来自已保存的计划。取消使用带原 `requestId` 的 `cancel`，程序返回最终 `result`。结果状态可为 `ok`、`error`、`cancelled` 或 `unknown`。宿主根据回执与业务语义记录完成、失败、取消或待确认。失败回执附带可机读的 `error.code` 和可展示的 `error.message`。迟到的回执须验证进程会话与该任务的当前调用。宿主用 `shutdown` 请求退出服务。
+
+## 运行权限
+
+安装、启用和授权是独立状态。宿主 API 只接受登记的插件会话，逐次校验声明权限、用户授权、操作上下文和站点范围。停用或撤权即时影响后续调用。配置、任务状态和日志按插件隔离，站点配置按站点保存。资料库路径、IPNS 私钥和内建发布目标凭据留在宿主，由各业务入口使用。当前权限不足、参数无效和当前版本不兼容使用可区分的错误码。
+
+| 示例权限 | 允许的调用 |
+| --- | --- |
+| `sites.read` | 按授权站点 ID 请求站点名称及公开元数据。 |
+| `drafts.create` | 用户在已授权站点确认创建后，插件按操作的 `invocationId` 提交站点 ID、标题和 Markdown。宿主沿用已有的草稿保存规则，将调用结果和草稿一起写入。相同插件及操作 ID 重试须提交相同输入，并返回同一草稿 ID。 |
+| `network.fetch` | 只向用户为该插件配置的 HTTPS 来源发送获准请求。宿主校验目标与跳转，限制响应大小。 |
+
+以下消息接续工作台示例。用户点击「存为草稿」后，服务在处理 `view.action` 时调用宿主。宿主按已登记的页面操作核对 `invocationId` 和站点，向用户展示待保存内容，确认后写入草稿。
+
+```jsonl
+{"protocolVersion":1,"type":"request","requestId":"host-3","method":"view.action","payload":{"viewId":"workbench","viewInstanceId":"view-001","revision":2,"actionId":"save-draft","invocationId":"action-002","rowId":"item-001","siteId":"site-001"}}
+{"protocolVersion":1,"type":"request","requestId":"svc-1","method":"drafts.create","payload":{"invocationId":"action-002","siteId":"site-001","title":"示例素材","markdown":"素材正文"}}
+{"protocolVersion":1,"type":"result","requestId":"svc-1","status":"ok","payload":{"draftId":"draft-001","siteId":"site-001"}}
+{"protocolVersion":1,"type":"result","requestId":"host-3","status":"ok","payload":{"draftId":"draft-001"}}
+```
+
+服务请求由独立的消息读取循环分发。宿主等待一个 `view.action` 回执时仍可处理服务发来的授权请求。每条请求使用各自的截止时间。对于需用户确认的操作，截止时间覆盖交互所需时间，超时后由宿主撤销尚未执行的确认。
+
+首版 `.exe` 面向官方或来源明确、由用户确认信任的插件。普通 Windows 进程继承当前用户的访问权限。上述权限约束宿主 API，独立进程和 Job Object 提供故障与生命周期管理。宿主为进程提供独立工作目录和最小运行环境。面向陌生来源开放前，需要验证 Wasm 或 AppContainer 的实际隔离，包含文件和网络的默认拒绝、按项授权、资源上限与异常回收。 [现有执行权限说明](plugin-system.md#执行权限) · [AppContainer 隔离](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation)
+
+插件配置中的普通值和凭据分开保存。宿主只向获准的服务调用或目标实例交付需要的凭据。任务和日志记录凭据引用、执行状态和筛选后的诊断。设置页展示安装来源、启用与授权范围、最近运行、错误码和耗时，可定位到对应插件任务。
+
+## 现有发布插件接入
+
+发布流程作为应用级宿主的一个业务接入方。应用宿主负责识别清单、选取版本、授权、启动进程和记录诊断。发布队列持有站点配置、本次快照、逐目标结果、任务完成条件和可重试记录。既有发布专用清单、消息样式和策略定义见 [发布插件方案](plugin-system.md)。
+
+| 接入点 | 接入位置与结果 |
+| --- | --- |
+| `pre-publish` | 本地站点与导入站点暂存完成后汇合，释放暂存锁再启动外部程序。每个前置插件拿到与构建缓存分离的独立输入副本及输出目录。宿主校验产物后合入站点，固定待发布快照。必需插件失败时在上传前阻断，可选插件按站点策略告警继续。 [发布准备](../library_publish.go) · [构建缓存](../internal/buildcache/cache.go) |
+| `publish.progress` | 把现有阶段回调、队列核验进度及目标进度映射为只读事件。沿用每任务的订阅程序和 `taskId`、`streamId`、`sequence`。重连先发最新状态，有界队列合并中间更新。慢订阅与退出单独处理，发布继续执行。 [阶段回调](../internal/publisher/stage.go) · [进度协议](plugin-system.md#订阅只读进度) |
+| 自定义发布目标 | 按清单注册目标类型，并从声明字段生成原生配置表单，用户可添加多个目标实例。宿主给实例分配独立 `targetId`，各目标使用同一 `snapshotId` 对应的站点版本。自定义目标由受管进程上传并返回进度、回执及适用的 HTTPS 地址。宿主保存单个目标的成功、失败、取消或结果待确认，目标重试复用原快照。 [内建目标](../deployment.go) · [目标协议](plugin-system.md#接入自定义发布目标) |
+| `post-publish` | 发布队列按照成功目标和适用核验判定任务完成。启用 KinPin 托管核验且本次有 CID 时，等待此次 CID 核验通过。队列在保存首次 `completed` 的同一次写入登记后置动作。后台执行使用已保存的结果，动作可单独恢复和重试。 [核验与完成](../library_publish_queue.go) · [发布任务写入](../internal/store/publish_tasks.go) |
+
+当前暂存目录会在发布调用结束时清理，内建部署执行位于发布流程的锁范围内。接入自定义目标时，先在宿主控制下固定可重用快照和配置引用，再在共享资料锁之外执行插件，完成后由宿主校验并持久化回执。快照保留到相应目标的重试期结束。发布队列继续串行处理站点进度，旧任务的目标重试遇到该目标已接收的更新版本时标记为已被取代。自定义目标单独成功应能满足发布条件，混合目标保留部分失败的记录。 [发布执行](../library_publish.go) · [目标汇总](../library_publish_queue.go) · [中断与重试](plugin-system.md#中断重试和重复执行)
+
+首个接入范围覆盖进入同一站点发布队列的 Windows 界面、配对手机和本地 API 请求。桌面应用执行插件，手机与 API 按共享任务接口读取状态。插件使用的版本、配置、顺序和目标实例在任务首次准备时固定。需要展示多任务的原生插件页面可经授权读取发布任务快照。常驻服务可在 `service.events` 声明同名的 `publish.progress` 事件，由宿主按站点授权投递，使用相同的进度字段和尽力投递规则。可靠的成功通知使用持久化的后置动作。 [API 接线](../library_tools.go) · [手机协同发布](mobile-publish-tasks.md) · [发布清单与任务配置](plugin-system.md#安装和启用)
+
+## 实施顺序
+
+1. **应用级宿主与原生工作台。** 实现本地导入、注册、启停、应用级权限、原生视图和服务协议。用同一个「素材收集器」覆盖原生列表和图表、用户触发、宿主定时调度、进度回传与创建草稿。先用可控的素材来源验证。
+2. **发布流程接入。** 使用现有发布清单样例验证前置钩子、只读进度、单独目标和后置恢复。补齐发布快照保留、目标局部重试及后置动作原子登记。走实际桌面、手机和本地 API 入口验证共享结果。
+3. **更多扩展能力。** 按场景增加原生组件及宿主 API。确有浏览器依赖的页面按单页验证 WebView2 兜底。面向第三方开放前独立验证后台隔离。
+
+## 验收
+
+| 场景 | 通过条件 |
+| --- | --- |
+| 安装和兼容 | 加载兼容包后出现插件页、设置及适用菜单。校验失败的安装不产生可启动入口。只含发布字段的清单仍可验证、按站点启用。 |
+| 升级和停用 | 旧版发布任务可按登记版本恢复，新增权限需要确认。升级失败可继续使用原版本，停用后任务与视图遵循各自的停用规则。 |
+| 原生集成 | 首个插件的导航、列表、表单、图表与动作均由 MyGo 渲染。切换主题、键盘操作、高 DPI 和切换站点时行为可用。过期页面消息不会应用到其他页面实例。 |
+| 后台生命周期 | 页面关闭或窗口收进托盘后，已启用的定时任务持续运行。重开页面可看到最新状态。停用后撤下入口、停止调度与进程，应用退出后无关联进程残留。 |
+| 故障与恢复 | 进程无回执、超时、退出和应用重启时，主界面可继续操作。持久化任务能够恢复，回执不明的外部操作保留待确认状态。 |
+| 授权 | 拒绝未授权站点读取、撤权后的新调用和来自其他插件会话的操作。同一个经用户确认的存草稿触发重试时只产生一份草稿。 |
+| 发布前与进度 | 本地站点和导入站点均能跑前置插件。必需检查失败时保留上一版公开站点。慢订阅和断开重连场景下，任务正常执行且最新状态可读取。 |
+| 目标与后置动作 | 仅自定义目标、混合目标与部分失败均有逐目标结果。失败的目标可使用原快照重试。配置 KinPin 时，只有本次 CID 核验成功才登记后置动作。重启后只恢复该动作。 |
+| 共享发布入口 | Windows、手机和本地 API 发起的共享队列任务使用对应站点的插件配置，任务状态和适用的托管结果一致。 |
+| WebView2 兜底 | 启用明确声明的网页视图时，验证导航范围、页面身份及停用销毁。原生视图加载错误时显示原生错误状态。 |
+
+实现后从 `windows/` 运行 `bun run check`，并按上表保存 Windows 实机证据。根据引入的依赖运行 `bun run security:check`。涉及公开发布、真实模板或外部目标的验收，记录实际配置和执行范围。 [仓库检查指引](../../docs/git-workflow.md) · [发布插件验收](plugin-system.md#实施与验收)
