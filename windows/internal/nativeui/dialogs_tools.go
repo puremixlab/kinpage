@@ -323,12 +323,13 @@ func (a *App) viewToolsModal(c *ui.Context) {
 								m.highlightID = it.targetID
 								m.err = ""
 								m.msg = ""
-								a.refreshToolsTab(m.tab)
+								if plugin, ok := a.pluginForSettingsTab(it.tab); ok && plugin.configure != nil {
+									a.openPluginConfiguration(plugin)
+								} else {
+									a.refreshToolsTab(m.tab)
+								}
 								if it.opensModal == "api" {
 									a.openAPIConfigSheet()
-								}
-								if plugin, ok := a.pluginForSettingsTab(it.tab); ok && a.pluginEnabled(plugin) && plugin.settings.openSearchResult != nil {
-									plugin.settings.openSearchResult()
 								}
 							}, func(sug string) {
 								m.search = sug

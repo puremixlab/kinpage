@@ -17,16 +17,17 @@ func (a *App) registerAIAssistantPlugin() {
 	a.plugins = append(a.plugins, nativePlugin{
 		id: aiAssistantPluginID, title: "nav.aiAssistant", description: "plugins.aiDesc",
 		icon: lucide.Sparkles, rail: pluginRailTools,
-		open:    func() { a.openToolsModal(toolsTabAI) },
-		stop:    a.stopAIAssistant,
-		dialogs: a.viewToolsAIConfigSheet,
+		open:      func() { a.openToolsModal(toolsTabAI) },
+		stop:      a.stopAIAssistant,
+		configure: a.openAIConfigSheet,
+		dialogs:   a.viewToolsAIConfigSheet,
 		modalOpen: func() bool {
 			return a.toolsModal.open && a.toolsModal.tab == toolsTabAI
 		},
 		settings: &nativePluginSettings{
 			tab: toolsTabAI, targetID: "global-ai-service",
 			keywords: []string{"ai", "llm", "model", "openai", "ollama", "token", "模型", "助手", "智能", "服务地址", "服務位址"},
-			view:     a.viewToolsAI, refresh: a.refreshAISettings, openSearchResult: a.openAIConfigSheet,
+			view:     a.viewToolsAI, refresh: a.refreshAISettings,
 		},
 	})
 }

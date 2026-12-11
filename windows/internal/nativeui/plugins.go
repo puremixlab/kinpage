@@ -25,17 +25,18 @@ type nativePlugin struct {
 	icon                       func() *ui.SVG
 	rail                       pluginRailPosition
 	open, stop                 func()
+	configure                  func()
 	workspace, dialogs         func(*ui.Context)
 	modalOpen                  func() bool
 	settings                   *nativePluginSettings
 }
 
 type nativePluginSettings struct {
-	tab                       int
-	targetID                  string
-	keywords                  []string
-	view                      func(*ui.Context)
-	refresh, openSearchResult func()
+	tab      int
+	targetID string
+	keywords []string
+	view     func(*ui.Context)
+	refresh  func()
 }
 
 func (a *App) registerPublishTasksPlugin() {
@@ -135,6 +136,16 @@ func (a *App) openPlugin(id string) {
 		a.clearStatus()
 		plugin.open()
 	})
+}
+
+func (a *App) openPluginConfiguration(plugin nativePlugin) {
+	if !a.pluginEnabled(plugin) || plugin.configure == nil {
+		return
+	}
+	if plugin.settings != nil {
+		a.refreshToolsTab(plugin.settings.tab)
+	}
+	plugin.configure()
 }
 
 func (a *App) viewPluginWorkspace(c *ui.Context) {

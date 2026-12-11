@@ -213,6 +213,73 @@ func TestOptionalBuiltInPluginsActivation(t *testing.T) {
 	}
 }
 
+func TestNativePluginConfigurationFromList(t *testing.T) {
+	const baseURL = "http://127.0.0.1:11434/v1"
+	backend := &fakeBackend{aiConfig: services.AIConfig{BaseURL: baseURL, Model: "saved-model", HasKey: true}}
+	app := New(backend)
+	defer app.Close()
+	app.RegisterIdeaInbox(&testIdeaClient{})
+	app.openToolsModal(toolsTabPlugins)
+	tt := ui.NewTester(app.View, 1100, 760)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+	}
+	const configureAI = "设置AI 助手"
+	if _, found := tt.Find(configureAI); found {
+		t.Fatal("disabled AI has a settings button")
+	}
+	if _, found := tt.Find("设置灵感收集箱"); found {
+		t.Fatal("a plugin without a configuration form has a settings button")
+	}
+	click("启用AI 助手")
+	outDir := os.Getenv("PLANET_SNAPSHOT_DIR")
+	if outDir != "" {
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(350 * time.Millisecond)
+		tt.Frame()
+		savePNG(t, outDir, "plugin-settings-entry.png", tt)
+	}
+	click(configureAI)
+	m := &app.toolsModal
+	if !m.aiModalOpen || m.tab != toolsTabPlugins || m.aiBaseURL != baseURL || m.aiModel != "saved-model" || m.aiToken != "" {
+		t.Fatal("plugin settings should open on the list with saved values and an empty key input")
+	}
+	m.aiModel = "unsaved-model"
+	click("取消")
+	if m.aiModalOpen || m.tab != toolsTabPlugins || backend.aiConfig.Model != "saved-model" {
+		t.Fatal("cancel should return to the plugin list and preserve the saved configuration")
+	}
+	click(configureAI)
+	if m.aiModel != "saved-model" {
+		t.Fatal("reopening the form should load the saved model")
+	}
+	m.aiModel = "updated-model"
+	tt.Frame()
+	click("保存 AI 配置")
+	if m.aiModalOpen || m.tab != toolsTabPlugins || backend.aiConfig.Model != "updated-model" {
+		t.Fatal("save should apply the chosen model and return to the plugin list")
+	}
+	click(configureAI)
+	if err := app.setPluginEnabled(aiAssistantPluginID, false); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, found := tt.Find(configureAI); m.aiModalOpen || found {
+		t.Fatal("disabling the plugin should close the form and hide the settings button")
+	}
+	click("启用AI 助手")
+	click(configureAI)
+	if !m.aiModalOpen || m.aiModel != "updated-model" {
+		t.Fatal("reenabling the plugin should reload the last saved settings")
+	}
+}
+
 func TestPluginPreferenceWriteFailureLeavesPluginEnabled(t *testing.T) {
 	app := New(&fakeBackend{})
 	app.RegisterIdeaInbox(&testIdeaClient{})

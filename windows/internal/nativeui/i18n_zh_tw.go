@@ -8,6 +8,7 @@ var i18nZhTW = map[string]string{
 	"plugins.aiDesc":           "連線至 AI 服務，就目前的文章或草稿提問。",
 	"plugins.publishTasksDesc": "查看站點發佈進度、歷史結果和核驗詳情。",
 	"plugins.toggle":           "啟用%s",
+	"plugins.configure":        "設定%s",
 	"plugins.saveFailed":       "無法儲存外掛設定。",
 
 	"idea.title":        "靈感收集箱",

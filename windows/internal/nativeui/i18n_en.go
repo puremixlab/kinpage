@@ -8,6 +8,7 @@ var i18nEn = map[string]string{
 	"plugins.aiDesc":           "Connect an AI service to ask questions about the current article or draft.",
 	"plugins.publishTasksDesc": "View publishing progress, results, and verification details.",
 	"plugins.toggle":           "Enable %s",
+	"plugins.configure":        "Configure %s",
 	"plugins.saveFailed":       "Couldn't save the plugin setting.",
 
 	"idea.title":        "Ideas",
