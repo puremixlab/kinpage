@@ -16,6 +16,10 @@ User-facing changes are recorded here. Release entries use `MAJOR.MINOR.PATCH` w
 
 - Update the IPFS indicator in the left navigation as soon as the local node starts, without opening its status panel.
 
+### Security
+
+- Rebuild bundled Kubo with Go 1.27.5 and updated Go networking and JOSE dependencies to address security advisories.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

@@ -1,5 +1,5 @@
-Kubo (devel) linked Go module license evidence (go1.27.4)
-Binary SHA-256: 0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b
+Kubo (devel) linked Go module license evidence (go1.27.5)
+Binary SHA-256: 341d77a1f6903a21cdf77a6646e4895377035c9f1f7b0b3bc0fc30ccd9fd09a1
 Root license texts and exact-identity supplemental evidence; collection is not distribution approval. Other nested licensing, source/relinking and non-Go obligations still require independent review.
 
 ========================================================================
@@ -3630,7 +3630,7 @@ SOFTWARE.
 
 
 ========================================================================
-github.com/go-jose/go-jose/v4 v4.1.4 h1:moDMcTHmvE6Groj34emNPLs/qtYXRVcd6S7NHbHz3kA=
+github.com/go-jose/go-jose/v4 v4.1.6 h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4=
 
 --- LICENSE ---
 
@@ -8480,7 +8480,7 @@ github.com/ipshipyard/p2p-forge v0.10.1 h1:P7n1zcxIscEmB0/pucJXBrLof+waNqozE2eho
 
 --- Supplemental collection evidence ---
 Missing-root-file collection gap only; this does not approve distribution or settle other license obligations.
-Scope: p2p-forge/client only; not a license conclusion for the server packages. Reviewed Kubo 0.43.2 build with the Kinpage dependency patch and Go 1.27.4 (Windows/amd64, CGO_ENABLED=0, go list -mod=readonly -deps ./cmd/ipfs) includes only the client package from p2p-forge. Kubo imports it in core/node/libp2p/{transport,addrs}.go and config/autotls.go: https://github.com/ipfs/kubo/tree/6be1da369a4706377b06e39bbe698d03b5f3e0b5 . The client does not import other packages in this module. Reviewed binary SHA-256: 0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b
+Scope: p2p-forge/client only; not a license conclusion for the server packages. Reviewed Kubo 0.43.2 build with the Kinpage dependency patch and Go 1.27.5 (Windows/amd64, CGO_ENABLED=0, go list -mod=readonly -deps ./cmd/ipfs) includes only the client package from p2p-forge. Kubo imports it in core/node/libp2p/{transport,addrs}.go and config/autotls.go: https://github.com/ipfs/kubo/tree/6be1da369a4706377b06e39bbe698d03b5f3e0b5 . The client does not import other packages in this module. Reviewed binary SHA-256: 341d77a1f6903a21cdf77a6646e4895377035c9f1f7b0b3bc0fc30ccd9fd09a1
 
 --- client/LICENSE.md ---
 Source: https://github.com/ipshipyard/p2p-forge/blob/1743bb9549758e26bf22ddb2876f2e3d457780ea/client/LICENSE.md
@@ -18994,7 +18994,7 @@ go4.org v0.0.0-20230225012048-214862532bf5 h1:nifaUDeh+rPaBCMPMQHZmvJf+QdpLFnuQP
 
 
 ========================================================================
-golang.org/x/crypto v0.59.0 h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=
+golang.org/x/crypto v0.60.0 h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=
 
 --- LICENSE ---
 Copyright 2009 The Go Authors.
@@ -19060,7 +19060,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ========================================================================
-golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=
+golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
 
 --- LICENSE ---
 Copyright 2009 The Go Authors.

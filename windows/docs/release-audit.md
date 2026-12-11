@@ -12,7 +12,7 @@
 
 该次开发安装包 SHA-256 为 `1d4a8cb66be5e34b6c1dd7d18bb3c2d9fd89f479a5418cbf928251f71e9c683e`。这次升级不是正式发布；当时仍存在未签名、Kubo 许可材料缺项和完整原生安装/升级/卸载验收未完成的限制。当前 Kubo 材料范围见下文，alpha 的验收范围见上述独立记录。
 
-在 `windows/` 目录运行 `bun run build`，构建结束会打印唯一发行目录 `.mygo/releases/<GUID>/windows-amd64/`，检查通过后还会同步到固定的 `build/windows-amd64/`。两个目录均包含独立安装器和所需 payload。MyGo 默认生成的安装器因进程关闭和目录处理行为不能作为交付包。`prepare-kubo.ps1` 验证 Kubo 源码归档的 SHA-512，应用固定的 `go.mod` 与 `go.sum` 补丁，用 Go 1.27.4 构建 Windows x64 二进制并核对 SHA-256。MyGo 的构建前置命令调用 `prepare-notices.ps1`，生成 `LICENSE-PLANET.txt`、`THIRD-PARTY-NOTICES.txt` 和 `KUBO-BUILDINFO.txt`，并校验及复制 `KUBO-DEPENDENCY-LICENSES.txt`。 [Kubo 依赖补丁](../scripts/release-audit/kubo-dependencies.patch)
+在 `windows/` 目录运行 `bun run build`，构建结束会打印唯一发行目录 `.mygo/releases/<GUID>/windows-amd64/`，检查通过后还会同步到固定的 `build/windows-amd64/`。两个目录均包含独立安装器和所需 payload。MyGo 默认生成的安装器因进程关闭和目录处理行为不能作为交付包。`prepare-kubo.ps1` 验证 Kubo 源码归档的 SHA-512，应用固定的 `go.mod` 与 `go.sum` 补丁，用 Go 1.27.5 构建 Windows x64 二进制并核对 SHA-256。MyGo 的构建前置命令调用 `prepare-notices.ps1`，生成 `LICENSE-PLANET.txt`、`THIRD-PARTY-NOTICES.txt` 和 `KUBO-BUILDINFO.txt`，并校验及复制 `KUBO-DEPENDENCY-LICENSES.txt`。 [Kubo 依赖补丁](../scripts/release-audit/kubo-dependencies.patch)
 
 ```powershell
 $releaseDir = Read-Host '粘贴构建结束时显示的发行目录'
