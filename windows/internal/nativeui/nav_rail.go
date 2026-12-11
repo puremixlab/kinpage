@@ -61,6 +61,18 @@ func (a *App) viewNavRail(c *ui.Context) {
 			})
 		}
 
+		for _, plugin := range a.plugins {
+			title := a.t(plugin.title)
+			if railBtn("rail-plugin-"+plugin.id, plugin.icon(), title, title,
+				a.mode == viewPlugin && a.activePlugin == plugin.id).Clicked() {
+				a.openPlugin(plugin)
+			}
+			quickTitle := a.t(plugin.quickTitle)
+			if railBtn("rail-plugin-quick-"+plugin.id, lucide.NotebookPen(), quickTitle, quickTitle, plugin.modalOpen()).Clicked() {
+				plugin.quick()
+			}
+		}
+
 		if railBtn("rail-write", lucide.SquarePen(), a.t("toolbar.writePost"), a.t("toolbar.writePost"), a.editing).Clicked() {
 			if a.mode == viewSite && a.selectedSiteID != "" {
 				siteID := a.selectedSiteID

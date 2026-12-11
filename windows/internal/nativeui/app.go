@@ -26,6 +26,7 @@ const (
 	viewUnread
 	viewStarred
 	viewSubscription
+	viewPlugin
 )
 
 const (
@@ -47,7 +48,10 @@ const (
 
 // App holds the UI state for the MyGo Native UI shell and editor.
 type App struct {
-	backend Backend
+	backend      Backend
+	plugins      []nativePlugin
+	activePlugin string
+	ideaInbox    ideaInboxState
 
 	mode           viewMode
 	selectedSiteID string
@@ -878,6 +882,11 @@ func (a *App) currentArticle() *store.Article {
 }
 
 func (a *App) anyModalOpen() bool {
+	for _, plugin := range a.plugins {
+		if plugin.modalOpen() {
+			return true
+		}
+	}
 	return a.createSiteOpen || a.composePickerOpen || a.badgeWallOpen || a.yearReviewOpen || a.articleSettingsOpen ||
 		a.moveArticleOpen || a.quickPostOpen || a.deleteArticleOpen || a.unsavedDialogOpen ||
 		a.followModalOpen || a.editSubOpen || a.unfollowOpen ||

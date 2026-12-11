@@ -26,6 +26,7 @@ func (a *App) View(c *ui.Context) {
 		a.reloadSubscriptions()
 	}
 	a.finishSubscriptionTask()
+	a.finishIdeaAction()
 	a.finishVideoCompression()
 	a.refreshIPFSStatusIfDirty()
 	a.refreshPublicationJobs()
@@ -79,6 +80,8 @@ func (a *App) View(c *ui.Context) {
 	renderMain := func() {
 		ui.Column(c).Fill().MinWidth(0).Background(pal.canvas).Children(func() {
 			switch a.mode {
+			case viewPlugin:
+				a.viewPluginWorkspace(c)
 			case viewToday, viewUnread, viewStarred, viewSubscription:
 				a.viewSubscriptionWorkspace(c)
 			case viewSite:
@@ -112,6 +115,9 @@ func (a *App) View(c *ui.Context) {
 
 	a.viewCreateSiteModal(c)
 	a.viewComposePickerModal(c)
+	for _, plugin := range a.plugins {
+		plugin.dialogs(c)
+	}
 	a.viewBadgeWallModal(c)
 	a.viewYearReviewModal(c)
 	a.viewArticleSettingsModal(c)

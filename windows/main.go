@@ -13,7 +13,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"windows/internal/applog"
+	"windows/internal/appplugin"
 	"windows/internal/desktopshortcut"
+	"windows/internal/ideainbox"
 	"windows/internal/nativeui"
 	"windows/internal/services"
 	"windows/internal/store"
@@ -21,6 +23,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--idea-inbox-worker" {
+		if err := ideainbox.Serve(os.Stdin, os.Stdout, os.Args[2]); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	// MyGo CLI invokes the executable with MYGO_GENERATE set during builds.
 	// Return early before touching user data directories or acquiring locks.
 	if os.Getenv("MYGO_GENERATE") != "" {
@@ -96,6 +104,21 @@ func main() {
 		applog.Global.Append(applog.CategoryKinpage, fmt.Sprintf("邻页已启动（%s）", appVersion))
 		nativeApp := nativeui.NewDeferred(library)
 		library.publicGateway = nativeApp.PublicGateway
+		if executable, err := os.Executable(); err == nil && defaultUserDataDir != "" {
+			manifest := ideainbox.Manifest()
+			dataDir := filepath.Join(defaultUserDataDir, "plugins", manifest.ID)
+			nativeApp.EnableIdeaInbox(&ideainbox.Client{
+				Runner: appplugin.NewRunner(manifest, executable, "--idea-inbox-worker", dataDir),
+				SaveDraft: func(input ideainbox.Draft) (ideainbox.DraftRef, error) {
+					s, err := library.open()
+					if err != nil {
+						return ideainbox.DraftRef{}, err
+					}
+					draft, err := s.SavePluginDraft(input.SiteID, manifest.ID+":"+input.IdeaID, input.Title, input.Markdown)
+					return ideainbox.DraftRef{SiteID: draft.SiteID, DraftID: draft.ID}, err
+				},
+			})
+		}
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			nativeApp.EnablePrefsPersistence(filepath.Join(root, "nativeui-layout.json"))
 		}

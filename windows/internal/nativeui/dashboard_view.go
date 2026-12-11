@@ -143,6 +143,11 @@ func (a *App) viewDashboardToolbar(c *ui.Context) {
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 				a.viewPublishHistoryButton(c, "dash-tb-publish-tasks")
+				for _, plugin := range a.plugins {
+					if macSecondaryButton(c, "dash-plugin-"+plugin.id, a.t(plugin.writerTitle), pal) {
+						a.openPlugin(plugin)
+					}
+				}
 				if toolbarIconBtn(c, "dash-tb-search", lucide.Search(), a.t("toolbar.searchPosts")).Clicked() {
 					a.openGlobalSearch()
 				}
