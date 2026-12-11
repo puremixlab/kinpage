@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -74,7 +73,7 @@ func TestNativeBuiltInPluginSettings(t *testing.T) {
 		savePNG(t, outDir, "plugins-dark-disabled.png", tt)
 	}
 	click(tt, "关闭")
-	for _, label := range []string{"灵感收集箱", "记录灵感", "查看灵感"} {
+	for _, label := range []string{"灵感收集箱", "记录灵感"} {
 		if _, found := tt.Find(label); found {
 			t.Errorf("disabled plugin entry %q is still visible", label)
 		}
@@ -96,12 +95,6 @@ func TestNativeBuiltInPluginSettings(t *testing.T) {
 	}
 	click(tt, "关闭")
 	click(tt, "灵感收集箱")
-	if got := tt.Menu(); !slices.Equal(got, []string{"查看灵感", "记录灵感"}) {
-		t.Fatalf("unexpected Idea Inbox menu: %v", got)
-	}
-	if err := tt.ChooseMenuItem("查看灵感"); err != nil {
-		t.Fatal(err)
-	}
 	deadline := time.Now().Add(time.Second)
 	for app.ideaInbox.pending != nil && time.Now().Before(deadline) {
 		tt.Frame()
@@ -109,6 +102,11 @@ func TestNativeBuiltInPluginSettings(t *testing.T) {
 	}
 	if _, found := tt.Find("已保存的写作灵感"); !found {
 		t.Fatal("re-enabled plugin did not display the saved idea")
+	}
+	if outDir != "" {
+		tt.Advance(350 * time.Millisecond)
+		tt.Frame()
+		savePNG(t, outDir, "idea-inbox-workspace.png", tt)
 	}
 	restarted, _ := openApp()
 	defer restarted.Close()

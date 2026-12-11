@@ -57,13 +57,6 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 			t.Fatalf("click %q: %v", label, err)
 		}
 	}
-	choose := func(label string) {
-		t.Helper()
-		click("灵感收集箱")
-		if err := tt.ChooseMenuItem(label); err != nil {
-			t.Fatalf("choose %q: %v", label, err)
-		}
-	}
 	wait := func() {
 		t.Helper()
 		deadline := time.Now().Add(2 * time.Second)
@@ -78,29 +71,34 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 	}
 	tt.Frame()
 	if _, found := tt.Find("记录灵感"); found {
-		t.Fatal("quick capture should only appear in the Idea Inbox menu on the writing desk")
+		t.Fatal("capture should only be available within the Idea Inbox workspace")
 	}
 	if _, found := tt.Find("从灵感起草"); found {
 		t.Fatal("the writing desk still has a separate Idea Inbox entry")
 	}
-	choose("查看灵感")
+	click("灵感收集箱")
 	wait()
-	if app.mode != viewPlugin || app.activePlugin != ideainbox.ID {
-		t.Fatal("left navigation did not open Idea Inbox")
+	if app.mode != viewPlugin || app.activePlugin != ideainbox.ID || len(tt.Menu()) != 0 || app.ideaInbox.captureOpen {
+		t.Fatal("left navigation should open the workspace directly")
+	}
+	click("记录灵感")
+	app.ideaInbox.captureText = "随时记录的想法"
+	tt.Frame()
+	click("保存灵感")
+	wait()
+	if len(client.entries) != 1 || app.ideaInbox.captureOpen || app.mode != viewPlugin {
+		t.Fatal("capture did not save the idea and return to the workspace")
 	}
 	click("写作台")
 	app.startNewDraft("s1")
 	app.editorTitle = "未保存的文字"
 	tt.Frame()
-	choose("记录灵感")
-	app.ideaInbox.captureText = "随时记录的想法"
-	tt.Frame()
-	click("保存灵感")
-	wait()
-	if len(client.entries) != 1 || app.ideaInbox.captureOpen || !app.editing || app.editorTitle != "未保存的文字" {
-		t.Fatal("quick capture did not save the idea without disturbing the editor")
+	click("灵感收集箱")
+	click("取消")
+	if !app.editing || app.editorTitle != "未保存的文字" {
+		t.Fatal("canceling navigation should keep unsaved edits")
 	}
-	choose("查看灵感")
+	click("灵感收集箱")
 	click("放弃更改")
 	wait()
 	click("记录灵感")

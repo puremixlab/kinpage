@@ -54,10 +54,7 @@ func (a *App) viewNavRail(c *ui.Context) {
 			title := a.t(plugin.title)
 			active := a.mode == viewPlugin && a.activePlugin == plugin.id ||
 				plugin.modalOpen != nil && plugin.modalOpen()
-			button := railBtn("rail-plugin-"+plugin.id, plugin.icon(), title, title, active)
-			if plugin.menu != nil {
-				button.Menu(plugin.menu)
-			} else if button.Clicked() {
+			if railBtn("rail-plugin-"+plugin.id, plugin.icon(), title, title, active).Clicked() {
 				a.openPlugin(plugin.id)
 			}
 		}

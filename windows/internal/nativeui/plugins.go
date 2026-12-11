@@ -24,7 +24,6 @@ type nativePlugin struct {
 	required, enabledByDefault bool
 	icon                       func() *ui.SVG
 	rail                       pluginRailPosition
-	menu                       func(*ui.Menu)
 	open, stop                 func()
 	workspace, dialogs         func(*ui.Context)
 	modalOpen                  func() bool

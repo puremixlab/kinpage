@@ -13,7 +13,6 @@ var i18nEn = map[string]string{
 	"idea.title":        "Ideas",
 	"idea.workspace":    "Idea Inbox",
 	"idea.capture":      "Capture idea",
-	"idea.view":         "View ideas",
 	"idea.working":      "Working on your idea…",
 	"idea.empty":        "No ideas yet",
 	"idea.select":       "Select an idea to read it",

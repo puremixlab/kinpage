@@ -13,7 +13,6 @@ var i18nZhTW = map[string]string{
 	"idea.title":        "靈感收集箱",
 	"idea.workspace":    "靈感收集箱",
 	"idea.capture":      "記錄靈感",
-	"idea.view":         "查看靈感",
 	"idea.working":      "正在處理…",
 	"idea.empty":        "收集箱還是空的",
 	"idea.select":       "選擇一則靈感查看詳情",
