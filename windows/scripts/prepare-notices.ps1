@@ -33,7 +33,7 @@ if ($runtimeNames.Count -ne 0) {
     throw 'Runtime frontend dependencies changed; update the notice collector before distributing.'
 }
 $cliPackage = Get-Content -Raw -Encoding UTF8 (Join-Path $projectRoot 'node_modules/mygo-cli/package.json') | ConvertFrom-Json
-if ($cliPackage.version -ne '0.10.0') { throw 'The MyGo CLI version changed; re-audit the installer hook before building.' }
+if ($cliPackage.version -ne '0.11.1') { throw 'The MyGo CLI version changed; re-audit the installer hook before building.' }
 $goLicense = Join-Path $goRoot 'LICENSE'
 if (-not (Test-Path -LiteralPath $goLicense -PathType Leaf)) { throw 'Go LICENSE is missing.' }
 $kuboExecutable = Join-Path $projectRoot 'resources/windows-amd64/ipfs.exe'
