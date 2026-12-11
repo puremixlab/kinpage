@@ -99,8 +99,6 @@ func main() {
 		if root, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			nativeApp.EnablePrefsPersistence(filepath.Join(root, "nativeui-layout.json"))
 		}
-		maintenance.Add(1)
-		go func() { defer maintenance.Done(); library.maintainPublished(maintenanceCtx) }()
 		maintenance.Go(func() {
 			if library.PreventSleep() && maintenanceCtx.Err() == nil {
 				mygo.RunOnMain(func() {
@@ -119,6 +117,13 @@ func main() {
 		}
 		win := mygo.NewWindow(opts)
 		nativeApp.SetBackgroundContext(maintenanceCtx, win.Invalidate)
+		library.ipfsStarted = func() {
+			if maintenanceCtx.Err() == nil {
+				nativeApp.MarkIPFSStatusDirty()
+				win.Invalidate()
+			}
+		}
+		maintenance.Go(func() { library.maintainPublished(maintenanceCtx) })
 		maintenance.Go(func() {
 			if s, err := library.open(); err == nil {
 				s.WatchExternalChanges(maintenanceCtx, 2*time.Second, func() {

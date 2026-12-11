@@ -6,13 +6,13 @@
 
 ## 构建和静态校验
 
-当前已审查的 MyGo Go 模块及 CLI 版本为 `0.10.0`。上游 [NSIS 模板](https://github.com/egoist/mygo/blob/v0.10.0/cmd/mygo/nsis.go) 仍在 `customUnInstall` 后执行 `RMDir /r "$INSTDIR"`，现有 hook 的目录重定向保护继续适用。升级只更新精确版本检查，不移除重新审查要求；最终交付包仍由本仓库的安全安装器脚本构建。
+当前审查覆盖 MyGo Go 模块 `0.10.0` 和 CLI `0.11.1`。已核对 CLI 二进制的源码修订 `a6b1443931c10e6308c5fec726ec9544ee54bba5`。该模板新增安装目录选择和卸载页钩子，在 `customUnInstall` 后执行递归清理，现有 hook 会先重定向清理路径。版本变化需重新核对模板和 hook 后更新对应的精确版本检查。交付包由本仓库的独立安全安装器脚本构建。 [NSIS 模板](https://github.com/egoist/mygo/blob/a6b1443931c10e6308c5fec726ec9544ee54bba5/cmd/mygo/nsis.go)
 
 2026-11-05 的升级验证包括：冻结锁文件安装、生成绑定无差异、本地安全扫描、Windows 原生构建、10 项安装内容哈希一致，以及合成安装包的正常接受/篡改拒绝测试。隔离资料库中的真实窗口通过启动、中文表单输入、本地站点创建和退出检查；测试数据未提交。检查应用互斥锁的单元测试应在测试应用退出后执行。
 
 该次开发安装包 SHA-256 为 `1d4a8cb66be5e34b6c1dd7d18bb3c2d9fd89f479a5418cbf928251f71e9c683e`。这次升级不是正式发布；当时仍存在未签名、Kubo 许可材料缺项和完整原生安装/升级/卸载验收未完成的限制。当前 Kubo 材料范围见下文，alpha 的验收范围见上述独立记录。
 
-在 `windows/` 目录运行 `bun run build`，构建结束会打印唯一发行目录 `.mygo/releases/<GUID>/windows-amd64/`，检查通过后还会同步到固定的 `build/windows-amd64/`。两个目录均包含独立安装器和所需 payload。MyGo 默认生成的安装器因进程关闭和目录处理行为不能作为交付包。`prepare-kubo.ps1` 验证 Kubo 源码归档的 SHA-512，应用固定的 `go.mod` 与 `go.sum` 补丁，用 Go 1.27.4 构建 Windows x64 二进制并核对 SHA-256。MyGo 的构建前置命令调用 `prepare-notices.ps1`，生成 `LICENSE-PLANET.txt`、`THIRD-PARTY-NOTICES.txt` 和 `KUBO-BUILDINFO.txt`，并校验及复制 `KUBO-DEPENDENCY-LICENSES.txt`。 [Kubo 依赖补丁](../scripts/release-audit/kubo-dependencies.patch)
+在 `windows/` 目录运行 `bun run build`，构建结束会打印唯一发行目录 `.mygo/releases/<GUID>/windows-amd64/`，检查通过后还会同步到固定的 `build/windows-amd64/`。两个目录均包含独立安装器和所需 payload。MyGo 默认生成的安装器因进程关闭和目录处理行为不能作为交付包。`prepare-kubo.ps1` 验证 Kubo 源码归档的 SHA-512，应用固定的 `go.mod` 与 `go.sum` 补丁，用 Go 1.27.5 构建 Windows x64 二进制并核对 SHA-256。MyGo 的构建前置命令调用 `prepare-notices.ps1`，生成 `LICENSE-PLANET.txt`、`THIRD-PARTY-NOTICES.txt` 和 `KUBO-BUILDINFO.txt`，并校验及复制 `KUBO-DEPENDENCY-LICENSES.txt`。 [Kubo 依赖补丁](../scripts/release-audit/kubo-dependencies.patch)
 
 ```powershell
 $releaseDir = Read-Host '粘贴构建结束时显示的发行目录'

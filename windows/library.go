@@ -29,6 +29,7 @@ type Library struct {
 	feedSnapshots       sync.RWMutex
 	nodeMu              sync.RWMutex
 	node                *ipfs.Client
+	ipfsStarted         func()
 	provideMu           sync.Mutex
 	provideCtx          context.Context
 	provideCancel       context.CancelFunc

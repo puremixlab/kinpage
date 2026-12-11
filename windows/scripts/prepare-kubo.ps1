@@ -4,12 +4,12 @@ Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsof
 $projectRoot = [System.IO.Directory]::GetParent($PSScriptRoot).FullName
 $cache = [System.IO.Path]::Combine($projectRoot, '.mygo', 'kubo')
 $version = '0.43.2'
-$goVersion = 'go1.27.4'
+$goVersion = 'go1.27.5'
 $archiveName = "kubo-v$version-source.tar.gz"
 $archive = [System.IO.Path]::Combine($cache, $archiveName)
 $destination = [System.IO.Path]::Combine($projectRoot, 'resources', 'windows-amd64')
 $sourceSHA512 = 'bfc6918ee74bd34345456a43ffe238f1abe194e656289bff3807042a1cedb6ac0ca36e3f815f444f015a886506bda4690cb127394810b338a7e771db5f02e9ff'
-$binarySHA256 = '0a12a7ed5daa390aa863442d3d8b14f63698394eb8e6f9ced5f2fbfe5342df4b'
+$binarySHA256 = '341d77a1f6903a21cdf77a6646e4895377035c9f1f7b0b3bc0fc30ccd9fd09a1'
 $licenseChecksums = [ordered]@{
     'LICENSE'        = '56335a02b2804431431ae9a268db48d16d959f7ccf927a03e0c8862dcccc46ef'
     'LICENSE-APACHE' = '30fdfde4dbde73c66123aba24487366771ffc54bba09566b313338199c3eb7dc'
