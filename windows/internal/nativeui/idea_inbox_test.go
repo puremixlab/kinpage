@@ -70,13 +70,13 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 		tt.Frame()
 	}
 	tt.Frame()
-	click("点子")
+	click("灵感收集箱")
 	wait()
 	if app.mode != viewPlugin || app.activePlugin != ideainbox.ID {
 		t.Fatal("left navigation did not open Idea Inbox")
 	}
 	click("写作台")
-	click("从点子开始")
+	click("从灵感起草")
 	wait()
 	if app.mode != viewPlugin {
 		t.Fatal("writing desk did not open Idea Inbox")
@@ -84,18 +84,18 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 	app.startNewDraft("s1")
 	app.editorTitle = "未保存的文字"
 	tt.Frame()
-	click("记点子")
+	click("记录灵感")
 	app.ideaInbox.captureText = "随时记录的想法"
 	tt.Frame()
-	click("保存点子")
+	click("保存灵感")
 	wait()
 	if len(client.entries) != 1 || app.ideaInbox.captureOpen || !app.editing || app.editorTitle != "未保存的文字" {
 		t.Fatal("quick capture did not save the idea without disturbing the editor")
 	}
-	click("点子")
+	click("灵感收集箱")
 	click("放弃更改")
 	wait()
-	click("记点子")
+	click("记录灵感")
 	click("文章链接")
 	app.ideaInbox.captureURL = source
 	tt.Frame()
@@ -104,7 +104,7 @@ func TestIdeaInboxNativeFlow(t *testing.T) {
 	if app.ideaInbox.data.Selected == nil || app.ideaInbox.data.Selected.SourceURL != source {
 		t.Fatal("captured article was not selectable in the workspace")
 	}
-	click("用这个点子写草稿")
+	click("写成草稿")
 	click("个人站点")
 	if app.ideaInbox.draftSiteID != "s2" {
 		t.Fatal("destination site selector did not change the target")

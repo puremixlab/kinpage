@@ -103,7 +103,7 @@ func globalSettingsSearchItems() []settingsSearchItem {
 			tab: toolsTabPlugins, targetID: "global-plugins",
 			groupKey: "settings.groupExtensions", tabKey: "plugins.tab",
 			titleKey: "plugins.builtIn", summaryKey: "plugins.ideaDesc",
-			keywords: []string{"plugin", "extension", "idea inbox", "插件", "外掛", "擴充", "点子", "點子", "启用", "停用", "啟用"},
+			keywords: []string{"plugin", "extension", "idea inbox", "插件", "外掛", "擴充", "灵感收集箱", "靈感收集箱", "启用", "停用", "啟用"},
 		},
 		{
 			tab: toolsTabAI, targetID: "global-ai-service",

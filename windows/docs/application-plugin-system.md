@@ -25,19 +25,19 @@ flowchart LR
 | 进程和任务 | 管理持续运行的服务和单次调用，负责启动、取消、超时、任务恢复及日志。后台工作接入应用退出流程。 [应用生命周期](../main.go) |
 | 宿主 API 与业务扩展点 | 通过应用接口抓取文章、读取站点和创建草稿。编辑器、订阅、发布分别定义可用的上下文与事件。触发时机、写入校验和业务结果由对应业务入口处理。 [草稿接口](../library_editor.go) · [订阅接口](../library_subscriptions.go) · [发布插件协议](plugin-system.md) |
 
-## 首个插件 Idea Inbox
+## 首个插件「灵感收集箱」
 
 当前实现采用随应用分发的可信原生插件。Kinpage 注册默认导航、快捷命令和原生视图，通过按调用启动的受管子进程执行插件动作。独立 ZIP 安装、声明式视图渲染和常驻服务仍属于下文的通用宿主设计。
 
-「设置 → 更多设置 → 插件」列出已注册的内置插件。Idea Inbox 默认启用，用户可通过开关停用并在下次启动沿用这一设置。停用时宿主撤下插件入口、关闭其视图并取消在途调用。发布任务以系统必需插件注册，始终启用。 [插件设置](../internal/nativeui/plugin_settings.go)
+「设置 → 更多设置 → 插件」列出已注册的内置插件。灵感收集箱默认启用，用户可通过开关停用并在下次启动沿用这一设置。停用时宿主撤下插件入口、关闭其视图并取消在途调用。发布任务以系统必需插件注册，始终启用。 [插件设置](../internal/nativeui/plugin_settings.go)
 
-中文导航和工作区名称用「点子」。英文导航用 **Ideas**，工作区用 **Idea Inbox**，单条记录叫 **Idea**。文章内部的要点可用 **Key Points**。
+中文导航、工作区和插件设置用「灵感收集箱」，单条记录叫「灵感」。英文导航用 **Ideas**，工作区用 **Idea Inbox**，单条记录叫 **Idea**。文章内部的要点可用 **Key Points**。
 
-1. **随手记录。** 插件启用后，左侧导航默认固定「点子」。从任何页面打开「记点子」原生弹窗，可以直接写下一个想法，也可以粘贴第三方文章链接并提交抓取。弹窗关闭后，已入队的抓取继续运行。
-2. **选一条查看。** 「点子」工作区提供列表和详情，按最近收集顺序排列。手写点子保存用户输入。链接点子保存来源标题、URL、可用的来源信息和正文摘录，用户可据此补上自己的写作方向。文章访问失败或正文不足时保留链接和状态，允许重试或手动补充一段内容。已收录的同一文章链接打开已有点子，去重时保留会影响页面内容的查询参数。
-3. **写成站点草稿。** 写作台提供「从点子开始」，也可直接从左侧进入点子工作区。在详情选择「用这个点子写草稿」，选择目标站点并确认内容后，Kinpage 保存草稿并打开现有编辑器。初始稿保留点子的写作方向、可编辑提纲和来源链接。成功后点子详情显示对应草稿入口，重复提交同一确认返回原草稿。
+1. **随手记录。** 插件启用后，左侧导航默认固定「灵感收集箱」。从任何页面打开「记录灵感」原生弹窗，可以直接写下一个想法，也可以粘贴第三方文章链接并提交抓取。弹窗关闭后，已入队的抓取继续运行。
+2. **选一条查看。** 「灵感收集箱」提供列表和详情，按最近收集顺序排列。随手记保存用户输入。通过链接收集的灵感保存来源标题、URL、可用的来源信息和正文摘录，用户可据此补上自己的写作方向。文章访问失败或正文不足时保留链接和状态，允许重试或手动补充一段内容。提交已收录的文章链接会打开已有灵感，去重时保留会影响页面内容的查询参数。
+3. **写成站点草稿。** 从写作台选择「从灵感起草」，或从左侧直接进入收集箱。在详情点击「写成草稿」，选择目标站点并确认内容后，Kinpage 保存草稿并打开现有编辑器。初始稿保留写作方向、可编辑提纲和来源链接。成功后，灵感详情显示对应草稿入口，重复提交同一确认返回原草稿。
 
-点子作为插件自己的持久数据，收集时可跨站点使用。写草稿时才绑定具体站点。首版网页提取面向公开 HTTP(S) 文章，由用户提交链接触发。现有订阅流程提供有界 HTTP 读取的参考，现有转换器可将正文 HTML 转成可读 Markdown。单篇文章的主体提取和宿主抓取入口需实现。详情使用 MyGo 原生阅读组件。 [订阅 HTTP 读取](../internal/feeds/feeds.go) · [HTML 转 Markdown](../internal/nativeui/subscription_markdown.go) · [原生 Markdown 预览](../internal/nativeui/editor.go) · [草稿打开逻辑](../internal/nativeui/app.go)
+灵感作为插件自己的持久数据，收集时可跨站点使用。写草稿时才绑定具体站点。首版网页提取面向公开 HTTP(S) 文章，由用户提交链接触发。现有订阅流程提供有界 HTTP 读取的参考，现有转换器可将正文 HTML 转成可读 Markdown。单篇文章的主体提取和宿主抓取入口需实现。详情使用 MyGo 原生阅读组件。 [订阅 HTTP 读取](../internal/feeds/feeds.go) · [HTML 转 Markdown](../internal/nativeui/subscription_markdown.go) · [原生 Markdown 预览](../internal/nativeui/editor.go) · [草稿打开逻辑](../internal/nativeui/app.go)
 
 ### 安装、启用和版本
 
@@ -49,7 +49,7 @@ flowchart LR
 
 ### 清单
 
-Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和按需启动的后台服务。
+灵感收集箱的清单声明原生工作区、随手记录弹窗、写作入口和按需启动的后台服务。
 
 ```json
 {
@@ -60,7 +60,7 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
   "views": [
     {
       "id": "inbox",
-      "title": "点子",
+      "title": "灵感收集箱",
       "slot": "workspace",
       "renderer": "native",
       "pinByDefault": true,
@@ -68,15 +68,15 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
     },
     {
       "id": "capture",
-      "title": "记点子",
+      "title": "记录灵感",
       "slot": "dialog",
       "renderer": "native",
       "layout": "ui/capture.json"
     }
   ],
   "commands": [
-    { "id": "capture-idea", "title": "记点子", "slot": "app.quickActions", "viewId": "capture" },
-    { "id": "draft-from-idea", "title": "从点子开始", "slot": "writer.newDraft", "viewId": "inbox" }
+    { "id": "capture-idea", "title": "记录灵感", "slot": "app.quickActions", "viewId": "capture" },
+    { "id": "draft-from-idea", "title": "从灵感起草", "slot": "writer.newDraft", "viewId": "inbox" }
   ],
   "service": {
     "runtime": "windows-exe",
@@ -99,7 +99,7 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
 
 首版开放插件工作区页面及由宿主生成的设置表单。运行中的插件可接收原生页面操作，返回页面快照、任务状态或业务操作建议。列表、表单、按钮、状态、进度和图表均使用宿主的 MyGo 组件。宿主负责暗色主题、语言切换、键盘焦点、可访问性和布局，插件供应内容、数据和动作标识。现有活动热力图及发布历史可用来核对设计与原生交互。 [活动概览](../internal/nativeui/dashboard_view.go) · [发布历史](../internal/nativeui/publish_tasks.go) · [MyGo 原生组件](https://github.com/egoist/mygo/blob/v0.10.0/docs/ui/README.md)
 
-视图布局的输入限定为注册组件及其属性。以下是 `ui/inbox.json`。状态绑定到 `summary`，点子列表绑定到 `ideas`，详情绑定到只读原生 Markdown。长列表采用分页，每条点子有稳定的 `id`。用户选中一条时以 `open-idea` 加载详情，草稿表单从 `selectedIdeaId` 取得当前点子，站点选项由宿主按权限提供。
+视图布局的输入限定为注册组件及其属性。以下是 `ui/inbox.json`。状态绑定到 `summary`，灵感列表绑定到 `ideas`，详情绑定到只读原生 Markdown。长列表采用分页，每条灵感有稳定的 `id`。用户选中一条时以 `open-idea` 加载详情，草稿表单从 `selectedIdeaId` 取得当前灵感，站点选项由宿主按权限提供。
 
 ```json
 {
@@ -110,7 +110,7 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
       "id": "ideas",
       "type": "table",
       "bind": "ideas",
-      "columns": [{ "key": "title", "label": "点子" }],
+      "columns": [{ "key": "title", "label": "灵感" }],
       "onSelect": "open-idea"
     },
     { "id": "detail", "type": "markdown", "bind": "detail" },
@@ -119,13 +119,13 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
       "type": "form",
       "rowIdFrom": "selectedIdeaId",
       "fields": [{ "key": "siteId", "type": "site", "label": "目标站点", "required": true }],
-      "submit": { "label": "用这个点子写草稿", "action": "write-draft" }
+      "submit": { "label": "写成草稿", "action": "write-draft" }
     }
   ]
 }
 ```
 
-以下是「记点子」弹窗 `ui/capture.json`。手写内容保存后即出现在列表里。提交文章链接会在后台入队，用户可以继续写作。
+以下是「记录灵感」弹窗 `ui/capture.json`。手写内容保存后即出现在列表里。提交文章链接会在后台入队，用户可以继续写作。
 
 ```json
 {
@@ -135,7 +135,7 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
       "id": "note",
       "type": "form",
       "fields": [{ "key": "text", "type": "text", "label": "你的想法", "required": true }],
-      "submit": { "label": "保存点子", "action": "add-idea" }
+      "submit": { "label": "保存灵感", "action": "add-idea" }
     },
     {
       "id": "link",
@@ -187,16 +187,16 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
 {"protocolVersion":1,"type":"hello","hostApiVersion":1,"pluginId":"com.example.idea-inbox","pluginVersion":"1.0.0"}
 {"protocolVersion":1,"type":"ready","hostApiVersion":1,"pluginId":"com.example.idea-inbox","pluginVersion":"1.0.0"}
 {"protocolVersion":1,"type":"request","requestId":"host-1","method":"view.open","payload":{"viewId":"inbox","viewInstanceId":"view-001"}}
-{"protocolVersion":1,"type":"result","requestId":"host-1","status":"ok","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":1,"data":{"summary":{"text":"暂无点子"},"ideas":[],"detail":"","selectedIdeaId":null}}}
+{"protocolVersion":1,"type":"result","requestId":"host-1","status":"ok","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":1,"data":{"summary":{"text":"收集箱还是空的"},"ideas":[],"detail":"","selectedIdeaId":null}}}
 {"protocolVersion":1,"type":"request","requestId":"host-2","method":"task.run","payload":{"taskId":"capture-001","invocationId":"capture-001","actionId":"capture-link","trigger":"manual","input":{"url":"https://example.net/draft-and-edit"}}}
 {"protocolVersion":1,"type":"event","event":"task.progress","payload":{"taskId":"capture-001","stage":"fetching"}}
 {"protocolVersion":1,"type":"request","requestId":"svc-1","method":"web.fetchArticle","payload":{"invocationId":"capture-001","url":"https://example.net/draft-and-edit"}}
 {"protocolVersion":1,"type":"result","requestId":"svc-1","status":"ok","payload":{"sourceUrl":"https://example.net/draft-and-edit","title":"把起草与校对分开","excerpt":"先把想法写下，下一轮再集中校对。"}}
 {"protocolVersion":1,"type":"result","requestId":"host-2","status":"ok","payload":{"ideaId":"idea-001"}}
-{"protocolVersion":1,"type":"event","event":"view.state","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":2,"data":{"summary":{"text":"已收录 1 条点子"},"ideas":[{"id":"idea-001","title":"把起草与校对分开"}],"detail":"","selectedIdeaId":null}}}
+{"protocolVersion":1,"type":"event","event":"view.state","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":2,"data":{"summary":{"text":"已收录 1 条灵感"},"ideas":[{"id":"idea-001","title":"把起草与校对分开"}],"detail":"","selectedIdeaId":null}}}
 ```
 
-上例中 `taskId`、`invocationId` 由宿主在抓取动作入队时分配，点子服务先持久化点子再回执，恢复时用同一任务标识查询已有结果。服务在有活动工作区时推送新列表，重开工作区时返回已保存的列表。手写点子使用 `add-idea` 保存表单输入，可在保存完成后关闭弹窗。
+上例中 `taskId`、`invocationId` 由宿主在抓取动作入队时分配。服务先保存灵感再回执，恢复时用同一任务标识查询已有结果。服务在有活动工作区时推送新列表，重开工作区时返回已保存的列表。随手记使用 `add-idea` 保存表单输入，可在保存完成后关闭弹窗。
 
 定时任务同样使用 `task.run`，`trigger` 为 `schedule`，适用参数来自已保存的计划。取消使用带原 `requestId` 的 `cancel`，程序返回最终 `result`。结果状态可为 `ok`、`error`、`cancelled` 或 `unknown`。宿主根据回执与业务语义记录完成、失败、取消或待确认。失败回执附带可机读的 `error.code` 和可展示的 `error.message`。迟到的回执须验证进程会话与该任务的当前调用。宿主用 `shutdown` 请求退出服务。
 
@@ -212,11 +212,11 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
 
 文章读取限定为公开 HTTP(S) 网页。连接与跳转均核验目标和实际连接地址，资料库所在设备、局域网和保留地址不在授权范围。宿主限制响应体、跳转次数和耗时，按媒体类型提取文章，以清理后的文本和 Markdown 展示内容。日志只记录必要的来源域与诊断。 [OWASP URL 请求防护](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 
-以下消息接续工作区示例。用户选中点子查看详情后选择目标站点。服务处理 `write-draft` 时调用宿主。宿主按已登记的操作核对 `invocationId` 和站点，向用户展示待保存内容，确认后写入草稿。写入完成后，宿主用同次调用返回的站点 ID 和草稿 ID 打开编辑器。
+以下消息接续工作区示例。用户选中一条灵感，查看详情后选择目标站点。服务处理 `write-draft` 时调用宿主。宿主按已登记的操作核对 `invocationId` 和站点，向用户展示待保存内容，确认后写入草稿。写入完成后，宿主用同次调用返回的站点 ID 和草稿 ID 打开编辑器。
 
 ```jsonl
 {"protocolVersion":1,"type":"request","requestId":"host-3","method":"view.action","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":2,"actionId":"open-idea","invocationId":"action-001","rowId":"idea-001"}}
-{"protocolVersion":1,"type":"result","requestId":"host-3","status":"ok","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":3,"data":{"summary":{"text":"已收录 1 条点子"},"ideas":[{"id":"idea-001","title":"把起草与校对分开"}],"detail":"先把想法写下，下一轮再集中校对。\n\n[查看原文](https://example.net/draft-and-edit)","selectedIdeaId":"idea-001"}}}
+{"protocolVersion":1,"type":"result","requestId":"host-3","status":"ok","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":3,"data":{"summary":{"text":"已收录 1 条灵感"},"ideas":[{"id":"idea-001","title":"把起草与校对分开"}],"detail":"先把想法写下，下一轮再集中校对。\n\n[查看原文](https://example.net/draft-and-edit)","selectedIdeaId":"idea-001"}}}
 {"protocolVersion":1,"type":"request","requestId":"host-4","method":"view.action","payload":{"viewId":"inbox","viewInstanceId":"view-001","revision":3,"actionId":"write-draft","invocationId":"action-002","rowId":"idea-001","siteId":"site-001"}}
 {"protocolVersion":1,"type":"request","requestId":"svc-2","method":"drafts.create","payload":{"invocationId":"action-002","siteId":"site-001","title":"我的起草与校对流程","markdown":"## 写作角度\n\n我在哪些时候边写边改？分两轮会有什么变化？\n\n## 提纲\n\n- 记录一次自己的写作过程\n- 比较两种安排\n\n## 来源\n\n[把起草与校对分开](https://example.net/draft-and-edit)"}}
 {"protocolVersion":1,"type":"result","requestId":"svc-2","status":"ok","payload":{"draftId":"draft-001","siteId":"site-001"}}
@@ -246,7 +246,7 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
 
 ## 实施顺序
 
-1. **应用级宿主与原生工作台。** 实现本地导入、注册、启停、应用级权限、原生视图和服务协议。用 Idea Inbox 验证默认左侧入口、跨页面记点子、写作台选用、后台抓取、原生列表详情和创建站点草稿。先用可控的 HTML 样例验证，再做公开文章兼容验收。
+1. **应用级宿主与原生工作台。** 实现本地导入、注册、启停、应用级权限、原生视图和服务协议。用灵感收集箱验证默认左侧入口、跨页面记录灵感、写作台选用、后台抓取、原生列表详情和创建站点草稿。先用可控的 HTML 样例验证，再做公开文章兼容验收。
 2. **发布流程接入。** 使用现有发布清单样例验证前置钩子、只读进度、单独目标和后置恢复。补齐发布快照保留、目标局部重试及后置动作原子登记。走实际桌面、手机和本地 API 入口验证共享结果。
 3. **更多扩展能力。** 按场景增加原生组件及宿主 API。确有浏览器依赖的页面按单页验证 WebView2 兜底。面向第三方开放前独立验证后台隔离。
 
@@ -256,10 +256,10 @@ Idea Inbox 的清单声明原生工作区、随手记录弹窗、写作入口和
 | --- | --- |
 | 安装和兼容 | 加载兼容包后出现插件页、设置及适用菜单。校验失败的安装不产生可启动入口。只含发布字段的清单仍可验证、按站点启用。 |
 | 升级和停用 | 旧版发布任务可按登记版本恢复，新增权限需要确认。升级失败可继续使用原版本，停用后任务与视图遵循各自的停用规则。 |
-| 导航和随手记录 | 启用后左侧默认出现「点子」。写作台可从已有点子起草。编辑其他内容时可打开原生「记点子」弹窗，关闭后回到原位置。 |
-| 原生集成 | MyGo 渲染点子列表、原生 Markdown 详情、目标站点表单和操作。切换主题、键盘操作和高 DPI 下行为可用。过期消息不会应用到其他页面实例。 |
-| 点子和草稿 | 手写点子可立即查看。公开文章链接收录后有可读摘录及来源。重复链接复用点子。无法抓取时能保留链接并补充内容。选择一个点子和站点后，能保存并在现有编辑器打开草稿。 |
-| 后台生命周期 | 关闭记点子弹窗或收进托盘后，已入队抓取继续执行。重开工作区可看到最新状态。停用后撤下入口、停止调度与进程，应用退出后无关联进程残留。 |
+| 导航和随手记录 | 启用后左侧默认出现「灵感收集箱」。写作台可从已有灵感起草。编辑其他内容时可打开原生「记录灵感」弹窗，关闭后回到原位置。 |
+| 原生集成 | MyGo 渲染灵感列表、原生 Markdown 详情、目标站点表单和操作。切换主题、键盘操作和高 DPI 下行为可用。过期消息不会应用到其他页面实例。 |
+| 灵感和草稿 | 随手记保存后可立即查看。公开文章链接收录后有可读摘录及来源。重复链接复用已有记录。无法抓取时能保留链接并补充内容。选择一条灵感和目标站点后，能保存并在现有编辑器打开草稿。 |
+| 后台生命周期 | 关闭「记录灵感」弹窗或收进托盘后，已入队抓取继续执行。重开工作区可看到最新状态。停用后撤下入口、停止调度与进程，应用退出后无关联进程残留。 |
 | 故障与恢复 | 进程无回执、超时、退出和应用重启时，主界面可继续操作。持久化任务能够恢复，回执不明的外部操作保留待确认状态。 |
 | 授权 | 拒绝未授权站点读取、撤权后的新调用和来自其他插件会话的操作。同一个经用户确认的存草稿触发重试时只产生一份草稿。 |
 | 发布前与进度 | 本地站点和导入站点均能跑前置插件。必需检查失败时保留上一版公开站点。慢订阅和断开重连场景下，任务正常执行且最新状态可读取。 |

@@ -13,7 +13,7 @@ import (
 
 func TestNativeBuiltInPluginSettings(t *testing.T) {
 	prefsPath := filepath.Join(t.TempDir(), "nativeui-layout.json")
-	client := &testIdeaClient{entries: []ideainbox.Entry{{ID: "kept", Title: "已保存的写作点子"}}}
+	client := &testIdeaClient{entries: []ideainbox.Entry{{ID: "kept", Title: "已保存的写作灵感"}}}
 	// A stale or manually edited preference cannot disable a required plugin.
 	if err := writeLayoutPrefs(prefsPath, layoutPrefs{DisabledPlugins: []string{publishTasksPluginID}}); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestNativeBuiltInPluginSettings(t *testing.T) {
 		tt.Frame()
 		savePNG(t, outDir, "plugins-light-enabled.png", tt)
 	}
-	click(tt, "启用点子")
+	click(tt, "启用灵感收集箱")
 	if app.pluginEnabled(idea) {
 		t.Fatal("did not disable Idea Inbox through settings")
 	}
@@ -72,7 +72,7 @@ func TestNativeBuiltInPluginSettings(t *testing.T) {
 		savePNG(t, outDir, "plugins-dark-disabled.png", tt)
 	}
 	click(tt, "关闭")
-	for _, label := range []string{"点子", "记点子", "从点子开始"} {
+	for _, label := range []string{"灵感收集箱", "记录灵感", "从灵感起草"} {
 		if _, found := tt.Find(label); found {
 			t.Errorf("disabled plugin entry %q is still visible", label)
 		}
@@ -88,23 +88,23 @@ func TestNativeBuiltInPluginSettings(t *testing.T) {
 	if app.pluginEnabled(idea) {
 		t.Fatal("disabled state was lost after restarting")
 	}
-	click(tt, "启用点子")
+	click(tt, "启用灵感收集箱")
 	if !app.pluginEnabled(idea) {
 		t.Fatal("did not enable Idea Inbox through settings")
 	}
 	click(tt, "关闭")
-	for _, label := range []string{"点子", "记点子", "从点子开始"} {
+	for _, label := range []string{"灵感收集箱", "记录灵感", "从灵感起草"} {
 		if _, found := tt.Find(label); !found {
 			t.Errorf("re-enabled plugin entry %q is missing", label)
 		}
 	}
-	click(tt, "点子")
+	click(tt, "灵感收集箱")
 	deadline := time.Now().Add(time.Second)
 	for app.ideaInbox.pending != nil && time.Now().Before(deadline) {
 		tt.Frame()
 		time.Sleep(time.Millisecond)
 	}
-	if _, found := tt.Find("已保存的写作点子"); !found {
+	if _, found := tt.Find("已保存的写作灵感"); !found {
 		t.Fatal("re-enabled plugin did not display the saved idea")
 	}
 	restarted, _ := openApp()
